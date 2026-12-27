@@ -1,0 +1,360 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Clock, History, Search, X } from 'lucide-react';
+import { getCategoryMeta, TOOL_BY_ID } from '../data/toolRegistry';
+import { getRecentToolIds } from '../lib/recentTools';
+import { getPopularTools, searchTools } from '../lib/toolSearch';
+import type { AppRoute, ToolDefinition } from '../types/toolnova';
+import { ToolIcon } from './ToolIcon';
+
+const RECENT_KEY = 'aahora-recent-searches';
+const MAX_RECENTS = 5;
+
+function loadRecents(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string').slice(0, MAX_RECENTS) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecent(term: string) {
+  const clean = term.trim();
+  if (clean.length < 2) return;
+  try {
+    const prev = loadRecents().filter((x) => x.toLowerCase() !== clean.toLowerCase());
+    localStorage.setItem(RECENT_KEY, JSON.stringify([clean, ...prev].slice(0, MAX_RECENTS)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+interface GlobalSearchBarProps {
+  onNavigate: (r: AppRoute) => void;
+  disabledTools?: string[];
+  placeholder?: string;
+  className?: string;
+}
+
+export function GlobalSearchBar({
+  onNavigate,
+  disabledTools = [],
+  placeholder = 'Search any tool, task, or typo (e.g. pdf edit, merg, json)...',
+  className = '',
+}: GlobalSearchBarProps) {
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [recents, setRecents] = useState<string[]>(() => (typeof window !== 'undefined' ? loadRecents() : []));
+  const [recentToolIds, setRecentToolIds] = useState<string[]>(() =>
+    typeof window !== 'undefined' ? getRecentToolIds() : []
+  );
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const disabledSet = useMemo(() => new Set(disabledTools), [disabledTools]);
+
+  useEffect(() => {
+    if (open) setRecentToolIds(getRecentToolIds());
+  }, [open]);
+
+  const allMatches = useMemo(() => {
+    if (!query.trim()) return [];
+    return searchTools(query, { disabledIds: disabledSet });
+  }, [query, disabledSet]);
+
+  const displayedResults = useMemo(() => allMatches.slice(0, 8), [allMatches]);
+  const recentToolsList = useMemo(
+    () =>
+      recentToolIds
+        .map((id) => TOOL_BY_ID[id])
+        .filter((t): t is ToolDefinition => Boolean(t && !disabledSet.has(t.id)))
+        .slice(0, 4),
+    [recentToolIds, disabledSet]
+  );
+  const popularTools = useMemo(() => {
+    const used = new Set(recentToolsList.map((t) => t.id));
+    return getPopularTools(8, disabledSet)
+      .filter((t) => !used.has(t.id))
+      .slice(0, 6);
+  }, [disabledSet, recentToolsList]);
+
+  const listItems: ToolDefinition[] = query.trim()
+    ? displayedResults.map((r) => r.tool)
+    : [...recentToolsList, ...popularTools];
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query, open]);
+
+  // Global keyboard shortcut: Ctrl/Cmd+K or "/" focuses the top search bar
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        inputRef.current?.focus();
+        setOpen(true);
+        return;
+      }
+      if (e.key === '/' && !open) {
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName?.toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return;
+        e.preventDefault();
+        inputRef.current?.focus();
+        setOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open]);
+
+  // Close dropdown on click outside
+  useEffect(() => {
+    const onClickOutside = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onClickOutside);
+    return () => document.removeEventListener('mousedown', onClickOutside);
+  }, []);
+
+  const openTool = (tool: ToolDefinition) => {
+    if (query.trim()) {
+      saveRecent(query);
+      setRecents(loadRecents());
+    }
+    setOpen(false);
+    setQuery('');
+    inputRef.current?.blur();
+    onNavigate(tool.id === 'pdf-studio' ? { page: 'pdf-studio' } : { page: 'tool', toolId: tool.id });
+  };
+
+  const openAllResults = (term = query) => {
+    const clean = term.trim();
+    if (clean) {
+      saveRecent(clean);
+      setRecents(loadRecents());
+    }
+    setOpen(false);
+    inputRef.current?.blur();
+    onNavigate({ page: 'tools', category: 'all', query: clean || undefined });
+  };
+
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      if (query) setQuery('');
+      else {
+        setOpen(false);
+        inputRef.current?.blur();
+      }
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!open) setOpen(true);
+      if (listItems.length) setActiveIndex((i) => (i + 1) % listItems.length);
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (listItems.length) setActiveIndex((i) => (i - 1 + listItems.length) % listItems.length);
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (listItems[activeIndex]) openTool(listItems[activeIndex]);
+      else openAllResults();
+    }
+  };
+
+  return (
+    <div ref={rootRef} className={`relative w-full ${className}`}>
+      <div className="relative flex items-center">
+        <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+        <input
+          ref={inputRef}
+          type="text"
+          role="combobox"
+          aria-expanded={open}
+          aria-autocomplete="list"
+          aria-label="Search tools"
+          value={query}
+          onFocus={() => setOpen(true)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            if (!open) setOpen(true);
+          }}
+          onKeyDown={handleInputKeyDown}
+          placeholder={placeholder}
+          className="aa-input w-full h-9 pl-9 pr-16 rounded-xl text-sm transition-all"
+        />
+        {query ? (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery('');
+              inputRef.current?.focus();
+            }}
+            aria-label="Clear search"
+            className="absolute right-2.5 p-1 rounded text-slate-400 hover:text-white cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        ) : (
+          <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded border border-white/[0.1] bg-[#090B14] text-[10px] font-mono text-slate-400 absolute right-2.5 pointer-events-none">
+            ⌘K
+          </kbd>
+        )}
+      </div>
+
+      {open && (
+        <div
+          role="listbox"
+          className="absolute left-0 right-0 top-full mt-2 z-50 rounded-2xl border border-white/[0.1] bg-[#0C101E]/98 backdrop-blur-xl shadow-[0_24px_60px_rgba(0,0,0,0.65)] overflow-hidden"
+        >
+          {/* Recent searches when query is empty */}
+          {!query.trim() && recents.length > 0 && (
+            <div className="px-3 pt-3 pb-2 border-b border-white/[0.06]">
+              <div className="flex items-center justify-between text-[11px] font-semibold tracking-wide text-slate-400 mb-2">
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="w-3 h-3" /> Recent searches
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    localStorage.removeItem(RECENT_KEY);
+                    setRecents([]);
+                  }}
+                  className="text-[10px] font-medium hover:text-slate-200 cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {recents.map((term) => (
+                  <button
+                    key={term}
+                    type="button"
+                    onClick={() => {
+                      setQuery(term);
+                      inputRef.current?.focus();
+                    }}
+                    className="px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-[#7654F6]/20 hover:text-[#C4B5FD] text-xs text-slate-300 cursor-pointer transition-colors"
+                  >
+                    {term}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {!query.trim() && recentToolsList.length > 0 && (
+            <div className="px-3 pt-2.5 pb-1.5 border-b border-white/[0.06]">
+              <div className="px-1 pb-1 text-[11px] font-semibold tracking-wide text-[#38BDF8] inline-flex items-center gap-1.5">
+                <History className="w-3 h-3" /> Recently opened
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                {recentToolsList.map((tool, idx) => {
+                  const active = idx === activeIndex;
+                  return (
+                    <button
+                      key={`rec-${tool.id}`}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      onMouseEnter={() => setActiveIndex(idx)}
+                      onClick={() => openTool(tool)}
+                      className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center gap-2.5 transition-colors cursor-pointer ${
+                        active ? 'bg-[#7654F6]/15 text-white' : 'hover:bg-white/[0.05] text-slate-200'
+                      }`}
+                    >
+                      <ToolIcon name={tool.icon} className="w-3.5 h-3.5 text-[#A78BFA] shrink-0" />
+                      <span className="text-xs font-medium truncate">{tool.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="max-h-[360px] overflow-y-auto p-1.5">
+            <div className="px-2.5 py-1.5 text-[11px] font-semibold tracking-wide text-slate-400 flex items-center justify-between">
+              <span>{query.trim() ? `Matches (${allMatches.length})` : 'Popular tools'}</span>
+              {query.trim() && <span className="font-normal text-slate-500">Fuzzy &amp; typo-tolerant</span>}
+            </div>
+
+            {(query.trim() ? displayedResults.map((r) => r.tool) : popularTools).length === 0 ? (
+              <div className="p-5 text-center space-y-2">
+                <div className="text-sm font-medium text-slate-200">
+                  No close matches for &ldquo;{query.trim()}&rdquo;
+                </div>
+                <p className="text-xs text-slate-400">
+                  Try broader words like <button type="button" onClick={() => setQuery('pdf')} className="text-[#A78BFA] hover:underline cursor-pointer">pdf</button>,{' '}
+                  <button type="button" onClick={() => setQuery('image')} className="text-[#A78BFA] hover:underline cursor-pointer">image</button>,{' '}
+                  <button type="button" onClick={() => setQuery('json')} className="text-[#A78BFA] hover:underline cursor-pointer">json</button>, or{' '}
+                  <button type="button" onClick={() => setQuery('qr')} className="text-[#A78BFA] hover:underline cursor-pointer">qr</button>.
+                </p>
+              </div>
+            ) : (
+              (query.trim() ? displayedResults.map((r) => r.tool) : popularTools).map((tool, idx) => {
+                const realIdx = query.trim() ? idx : recentToolsList.length + idx;
+                const active = realIdx === activeIndex;
+                const cat = getCategoryMeta(tool.category);
+                return (
+                  <button
+                    key={tool.id}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    onMouseEnter={() => setActiveIndex(realIdx)}
+                    onClick={() => openTool(tool)}
+                    className={`w-full text-left px-3 py-2.5 rounded-lg flex items-center gap-3 transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#7654F6]/15 text-white'
+                        : 'hover:bg-white/[0.05] text-slate-200'
+                    }`}
+                  >
+                    <span className="w-8 h-8 rounded-lg bg-white/[0.05] border border-white/[0.07] flex items-center justify-center shrink-0">
+                      <ToolIcon name={tool.icon} className="w-4 h-4 text-[#A78BFA]" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-sm truncate">{tool.name}</span>
+                        <span className="text-[11px] text-slate-400 shrink-0">{cat.shortName}</span>
+                      </div>
+                      <div className="text-xs text-slate-400 truncate">
+                        {tool.description}
+                      </div>
+                    </div>
+                    <ArrowRight
+                      className={`w-3.5 h-3.5 shrink-0 transition-opacity ${
+                        active ? 'opacity-100 text-[#A78BFA]' : 'opacity-0'
+                      }`}
+                    />
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {query.trim() && (
+            <div className="border-t border-white/[0.07] px-3 py-2 bg-[#080B14]/90 flex items-center justify-between text-xs">
+              <span className="text-slate-500 hidden sm:inline">↑↓ to move · Enter to open · Esc to close</span>
+              <button
+                type="button"
+                onClick={() => openAllResults()}
+                className="font-medium text-[#A78BFA] hover:underline inline-flex items-center gap-1 ml-auto cursor-pointer"
+              >
+                {allMatches.length > 0 ? `See all ${allMatches.length} results` : 'Browse all tools'}
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

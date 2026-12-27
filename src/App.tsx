@@ -1,0 +1,516 @@
+import { useCallback, useEffect, useState } from 'react';
+import { AdminDashboard, AuthView, PricingView, UserDashboard } from './components/DashboardViews';
+import { HomeView } from './components/HomeView';
+import { ContactView, DeployKitView, HelpView, LegalView } from './components/InfoPages';
+import { Layout } from './components/Layout';
+import { PdfStudio } from './components/pdf-studio/PdfStudio';
+import { ToolDirectory } from './components/ToolDirectory';
+import { ToolRunner } from './components/ToolRunner';
+import { getCategoryMeta, TOOL_BY_ID } from './data/toolRegistry';
+import { api, setAuthToken } from './lib/api';
+import { recordRecentToolId } from './lib/recentTools';
+import {
+  applyPageSeo,
+  BRAND_NAME,
+  buildOrganizationJsonLd,
+  buildWebsiteJsonLd,
+  COMPANY_NAME,
+  getCanonicalOrigin,
+  HOME_SEO_DESCRIPTION,
+  HOME_SEO_TITLE,
+} from './lib/seo';
+import type { AnnouncementItem, AppRoute, PlanDefinition, PublicConfig, ToolCategoryId, UserProfile } from './types/toolnova';
+
+const FALLBACK_PLANS: PlanDefinition[] = [
+  {
+    id: 'free',
+    name: 'Free',
+    audience: 'For individuals & quick tasks',
+    priceMonthly: 0,
+    priceAnnual: 0,
+    dailyOperations: 40,
+    maxUploadMb: 15,
+    batchLimit: 3,
+    features: [
+      'Full access to Developer, Text & QR tools',
+      'PDF Studio text editing, annotations & signatures',
+      'FileForge PDF & Image conversions up to 15 MB',
+      'Favorite tools & instant browser processing',
+    ],
+  },
+  {
+    id: 'pro',
+    name: 'Pro',
+    audience: 'For power users & freelancers',
+    priceMonthly: 4.99,
+    priceAnnual: 49.99,
+    dailyOperations: 500,
+    maxUploadMb: 100,
+    batchLimit: 25,
+    features: [
+      'Unlimited PDF Studio multi-document workflows',
+      'Batch FileForge conversions & ZIP exports',
+      'AcroForm creation, watermarks & flattening',
+      'Complete usage history & saved tool presets',
+      'Higher SEO & Network inspection quotas',
+    ],
+  },
+  {
+    id: 'business',
+    name: 'Business',
+    audience: 'For teams & client operations',
+    priceMonthly: 9.99,
+    priceAnnual: 99.99,
+    dailyOperations: 2500,
+    maxUploadMb: 250,
+    batchLimit: 100,
+    features: [
+      'Everything in Pro plus priority processing',
+      'Team workspace & shared tool presets',
+      'Higher daily limits & 100-file batch jobs',
+      'REST API keys & webhook integration support',
+      'Dedicated audit trail & priority support',
+    ],
+  },
+];
+
+function parseRouteFromLocation(): AppRoute {
+  const rawHash = window.location.hash.replace(/^#\/?/, '');
+  const rawPath = window.location.pathname.replace(/^\/+/, '');
+  const raw = rawHash || rawPath;
+  if (!raw || raw === '/') return { page: 'home' };
+
+  const [pathOnly, queryString] = raw.split('?');
+  const params = new URLSearchParams(queryString || '');
+  const query = params.get('q') || undefined;
+  const segments = pathOnly.split('/').filter(Boolean);
+  const [seg, arg] = segments;
+
+  if (!seg) return { page: 'home' };
+  if (seg === 'pdf-studio') return { page: 'pdf-studio' };
+  if (seg === 'tools' && arg) {
+    const validCat = getCategoryMeta(arg as ToolCategoryId);
+    if (arg === 'all' || validCat.id === arg) {
+      return { page: 'tools', category: arg as ToolCategoryId | 'all', query };
+    }
+    return { page: 'not-found', path: `/${pathOnly}` };
+  }
+  if (seg === 'tools') return { page: 'tools', category: 'all', query };
+  if (seg === 'tool' && arg) {
+    if (!TOOL_BY_ID[arg]) return { page: 'not-found', path: `/${pathOnly}` };
+    return { page: 'tool', toolId: arg };
+  }
+  if (seg === 'pricing') return { page: 'pricing' };
+  if (seg === 'login') return { page: 'auth', mode: 'login' };
+  if (seg === 'register') return { page: 'auth', mode: 'register' };
+  if (seg === 'forgot-password') return { page: 'auth', mode: 'forgot' };
+  if (seg === 'dashboard') {
+    const allowed = ['overview', 'projects', 'history', 'favorites', 'billing', 'settings'];
+    const tab = arg && allowed.includes(arg) ? (arg as 'overview') : 'overview';
+    return { page: 'dashboard', tab };
+  }
+  if (seg === 'admin') {
+    const allowed = ['overview', 'tools', 'users', 'plans', 'tickets', 'announcements', 'audit', 'system'];
+    const tab = arg && allowed.includes(arg) ? (arg as 'overview') : 'overview';
+    return { page: 'admin', tab };
+  }
+  if (seg === 'help') return { page: 'help' };
+  if (seg === 'contact') return { page: 'contact' };
+  if (seg === 'privacy') return { page: 'privacy' };
+  if (seg === 'terms') return { page: 'terms' };
+  if (seg === 'deploy') return { page: 'deploy' };
+  return { page: 'not-found', path: `/${pathOnly}` };
+}
+
+function routeToHash(r: AppRoute): string {
+  switch (r.page) {
+    case 'home': return '#/';
+    case 'pdf-studio': return '#/pdf-studio';
+    case 'tools': {
+      const base = r.category && r.category !== 'all' ? `#/tools/${r.category}` : '#/tools';
+      return r.query ? `${base}?q=${encodeURIComponent(r.query)}` : base;
+    }
+    case 'tool': return `#/tool/${r.toolId}`;
+    case 'pricing': return '#/pricing';
+    case 'auth': return r.mode === 'register' ? '#/register' : r.mode === 'forgot' ? '#/forgot-password' : '#/login';
+    case 'dashboard': return `#/dashboard/${r.tab || 'overview'}`;
+    case 'admin': return `#/admin/${r.tab || 'overview'}`;
+    case 'help': return '#/help';
+    case 'contact': return '#/contact';
+    case 'privacy': return '#/privacy';
+    case 'terms': return '#/terms';
+    case 'deploy': return '#/deploy';
+    case 'not-found': return `#${r.path || '/404'}`;
+  }
+}
+
+function applyOptionalAnalytics(analytics?: PublicConfig['analytics']) {
+  if (!analytics || typeof document === 'undefined') return;
+  const setVerify = (name: string, content?: string) => {
+    if (!content) return;
+    let el = document.querySelector(`meta[name="${name}"]`) as HTMLMetaElement | null;
+    if (!el) {
+      el = document.createElement('meta');
+      el.setAttribute('name', name);
+      document.head.appendChild(el);
+    }
+    el.setAttribute('content', content);
+  };
+  setVerify('google-site-verification', analytics.gscVerification);
+  setVerify('msvalidate.01', analytics.bingVerification);
+
+  const gaId = analytics.gaMeasurementId;
+  if (gaId && /^G-[A-Z0-9]+$/i.test(gaId) && !document.querySelector(`script[data-aahora-ga="${gaId}"]`)) {
+    const s = document.createElement('script');
+    s.async = true;
+    s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`;
+    s.setAttribute('data-aahora-ga', gaId);
+    document.head.appendChild(s);
+    const w = window as unknown as { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
+    w.dataLayer = w.dataLayer || [];
+    w.gtag = (...args: unknown[]) => {
+      w.dataLayer!.push(args);
+    };
+    w.gtag('js', new Date());
+    w.gtag('config', gaId, { anonymize_ip: true });
+  }
+}
+
+export default function App() {
+  const [route, setRoute] = useState<AppRoute>(() => parseRouteFromLocation());
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [localFavorites, setLocalFavorites] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('aahora-favs') ?? localStorage.getItem('toolnova-favs');
+      return JSON.parse(saved || '["pdf-studio","merge-pdf","json-formatter"]');
+    } catch {
+      return [];
+    }
+  });
+  const [plans, setPlans] = useState<PlanDefinition[]>(FALLBACK_PLANS);
+  const [disabledTools, setDisabledTools] = useState<string[]>([]);
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
+
+  useEffect(() => {
+    document.documentElement.classList.add('dark');
+    localStorage.removeItem('aahora-theme');
+    localStorage.removeItem('toolnova-theme');
+  }, []);
+
+  useEffect(() => {
+    const onNav = () => setRoute(parseRouteFromLocation());
+    window.addEventListener('hashchange', onNav);
+    window.addEventListener('popstate', onNav);
+    return () => {
+      window.removeEventListener('hashchange', onNav);
+      window.removeEventListener('popstate', onNav);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (route.page === 'tool') {
+      recordRecentToolId(route.toolId);
+    } else if (route.page === 'pdf-studio') {
+      recordRecentToolId('pdf-studio');
+    }
+  }, [route]);
+
+  // Route-level SEO metadata (ToolRunner manages its own richer tool-specific schema)
+  useEffect(() => {
+    if (route.page === 'tool') return;
+    const origin = getCanonicalOrigin();
+    switch (route.page) {
+      case 'home':
+        applyPageSeo({
+          title: HOME_SEO_TITLE,
+          description: HOME_SEO_DESCRIPTION,
+          canonicalPath: '/',
+          jsonLd: [buildOrganizationJsonLd(origin), buildWebsiteJsonLd(origin)],
+        });
+        break;
+      case 'tools': {
+        const isCat = route.category && route.category !== 'all';
+        const cat = isCat ? getCategoryMeta(route.category as ToolCategoryId) : null;
+        applyPageSeo({
+          title: cat ? `${cat.name} | ${BRAND_NAME}` : `All Online Tools | ${BRAND_NAME}`,
+          description: cat
+            ? `${cat.description} Browse free browser-first utilities from ${COMPANY_NAME}.`
+            : `Browse the complete directory of ${BRAND_NAME} PDF, image, developer, text, SEO, network, QR, and productivity tools.`,
+          canonicalPath: cat ? `/tools/${cat.id}` : '/tools',
+          jsonLd: [
+            {
+              '@context': 'https://schema.org',
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: BRAND_NAME, item: `${origin}/` },
+                { '@type': 'ListItem', position: 2, name: 'All Tools', item: `${origin}/tools` },
+                ...(cat
+                  ? [{ '@type': 'ListItem', position: 3, name: cat.name, item: `${origin}/tools/${cat.id}` }]
+                  : []),
+              ],
+            },
+          ],
+        });
+        break;
+      }
+      case 'pdf-studio':
+        applyPageSeo({
+          title: `AAHORA PDF Studio – Online PDF Editor & Form Filler | ${BRAND_NAME}`,
+          description:
+            'Edit PDFs directly in your browser with visual text cover-and-replace overlays, annotations, signatures, AcroForms, page management, and export.',
+          canonicalPath: '/pdf-studio',
+          jsonLd: [
+            {
+              '@context': 'https://schema.org',
+              '@type': 'SoftwareApplication',
+              name: 'AAHORA PDF Studio',
+              applicationCategory: 'UtilitiesApplication',
+              operatingSystem: 'Web Browser',
+              url: `${origin}/pdf-studio`,
+              publisher: { '@type': 'Organization', name: COMPANY_NAME },
+              offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+            },
+            {
+              '@context': 'https://schema.org',
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: BRAND_NAME, item: `${origin}/` },
+                { '@type': 'ListItem', position: 2, name: 'AAHORA PDF Studio', item: `${origin}/pdf-studio` },
+              ],
+            },
+          ],
+        });
+        break;
+      case 'pricing':
+        applyPageSeo({
+          title: `Pricing Plans – Free, Pro & Business | ${BRAND_NAME}`,
+          description: `Compare ${BRAND_NAME} plans for daily operations, file size limits, and batch workflows. Start free with no software installation.`,
+          canonicalPath: '/pricing',
+        });
+        break;
+      case 'help':
+        applyPageSeo({
+          title: `Help Center & FAQ | ${BRAND_NAME}`,
+          description: `Answers to common questions about ${BRAND_NAME} PDF Studio, browser-first privacy, file tools, and plans.`,
+          canonicalPath: '/help',
+        });
+        break;
+      case 'contact':
+        applyPageSeo({
+          title: `Contact Support | ${BRAND_NAME}`,
+          description: `Reach ${COMPANY_NAME} support with feedback, bug reports, or business inquiries.`,
+          canonicalPath: '/contact',
+        });
+        break;
+      case 'privacy':
+        applyPageSeo({
+          title: `Privacy Policy | ${BRAND_NAME}`,
+          description: `How ${COMPANY_NAME} handles in-browser processing, server lookup safeguards, and account data.`,
+          canonicalPath: '/privacy',
+        });
+        break;
+      case 'terms':
+        applyPageSeo({
+          title: `Terms of Service | ${BRAND_NAME}`,
+          description: `Terms governing the use of ${COMPANY_NAME} online tools, PDF Studio, and API utilities.`,
+          canonicalPath: '/terms',
+        });
+        break;
+      case 'auth':
+        applyPageSeo({
+          title: `${route.mode === 'register' ? 'Create Account' : route.mode === 'forgot' ? 'Password Recovery' : 'Sign In'} | ${BRAND_NAME}`,
+          description: `Access your ${BRAND_NAME} account.`,
+          canonicalPath: route.mode === 'register' ? '/register' : route.mode === 'forgot' ? '/forgot-password' : '/login',
+          noindex: true,
+        });
+        break;
+      case 'dashboard':
+        applyPageSeo({
+          title: `Dashboard | ${BRAND_NAME}`,
+          description: `Manage your ${BRAND_NAME} projects, favorites, and settings.`,
+          canonicalPath: '/dashboard',
+          noindex: true,
+        });
+        break;
+      case 'admin':
+        applyPageSeo({
+          title: `Restricted | ${BRAND_NAME}`,
+          description: `Restricted area.`,
+          canonicalPath: '/admin',
+          noindex: true,
+        });
+        break;
+      case 'deploy':
+        applyPageSeo({
+          title: `Deployment Reference | ${BRAND_NAME}`,
+          description: `Reference deployment configuration for ${COMPANY_NAME}.`,
+          canonicalPath: '/deploy',
+          noindex: true,
+        });
+        break;
+      case 'not-found':
+        applyPageSeo({
+          title: `Page Not Found (404) | ${BRAND_NAME}`,
+          description: `The requested page could not be found on ${BRAND_NAME}.`,
+          canonicalPath: route.path || '/404',
+          noindex: true,
+        });
+        break;
+    }
+  }, [route]);
+
+  const loadPublicConfig = useCallback(() => {
+    api
+      .getPublicConfig()
+      .then((cfg) => {
+        if (cfg.plans?.length) setPlans(cfg.plans);
+        setDisabledTools(cfg.disabledTools || []);
+        setAnnouncements(cfg.announcements || []);
+        applyOptionalAnalytics(cfg.analytics);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    loadPublicConfig();
+  }, [loadPublicConfig]);
+
+  const navigate = useCallback((next: AppRoute) => {
+    setRoute(next);
+    window.location.hash = routeToHash(next);
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, []);
+
+  const handleAuthSuccess = (token: string, u: UserProfile) => {
+    setAuthToken(token);
+    setUser(u);
+  };
+
+  const handleLogout = async () => {
+    await api.logout().catch(() => {});
+    setAuthToken(null);
+    setUser(null);
+    navigate({ page: 'home' });
+  };
+
+  const favorites = user ? user.favorites : localFavorites;
+
+  const handleToggleFavorite = async (toolId: string) => {
+    if (user) {
+      try {
+        const res = await api.toggleFavorite(toolId);
+        setUser({ ...user, favorites: res.favorites });
+      } catch {
+        // Ignore
+      }
+      return;
+    }
+    setLocalFavorites((prev) => {
+      const next = prev.includes(toolId) ? prev.filter((id) => id !== toolId) : [...prev, toolId];
+      localStorage.setItem('aahora-favs', JSON.stringify(next));
+      return next;
+    });
+  };
+
+  return (
+    <Layout
+      route={route}
+      onNavigate={navigate}
+      user={user}
+      disabledTools={disabledTools}
+    >
+      {route.page === 'home' && (
+        <HomeView
+          onNavigate={navigate}
+          plans={plans}
+          disabledTools={disabledTools}
+          announcements={announcements}
+        />
+      )}
+      {route.page === 'tools' && (
+        <ToolDirectory
+          key={`${route.category || 'all'}-${route.query || ''}`}
+          initialCategory={route.category || 'all'}
+          initialQuery={route.query || ''}
+          disabledTools={disabledTools}
+          favorites={favorites}
+          onToggleFavorite={handleToggleFavorite}
+          onNavigate={navigate}
+        />
+      )}
+      {route.page === 'tool' && (
+        <ToolRunner
+          key={route.toolId}
+          toolId={route.toolId}
+          user={user}
+          favorites={favorites}
+          disabledTools={disabledTools}
+          onToggleFavorite={handleToggleFavorite}
+          onNavigate={navigate}
+        />
+      )}
+      {route.page === 'pdf-studio' && <PdfStudio onNavigate={navigate} />}
+      {route.page === 'pricing' && (
+        <PricingView
+          plans={plans}
+          user={user}
+          onUserUpdate={setUser}
+          onNavigate={navigate}
+        />
+      )}
+      {route.page === 'auth' && (
+        <AuthView
+          mode={route.mode}
+          onAuthSuccess={handleAuthSuccess}
+          onNavigate={navigate}
+        />
+      )}
+      {route.page === 'dashboard' && (
+        <UserDashboard
+          user={user}
+          plans={plans}
+          initialTab={route.tab}
+          onUserUpdate={setUser}
+          onLogout={handleLogout}
+          onNavigate={navigate}
+        />
+      )}
+      {route.page === 'admin' && (
+        <AdminDashboard
+          user={user}
+          onAuthSuccess={handleAuthSuccess}
+          onLogout={handleLogout}
+          onConfigChanged={loadPublicConfig}
+        />
+      )}
+      {route.page === 'help' && <HelpView onNavigate={navigate} />}
+      {route.page === 'contact' && <ContactView onNavigate={navigate} />}
+      {route.page === 'privacy' && <LegalView type="privacy" onNavigate={navigate} />}
+      {route.page === 'terms' && <LegalView type="terms" onNavigate={navigate} />}
+      {route.page === 'deploy' && <DeployKitView />}
+      {route.page === 'not-found' && (
+        <div className="max-w-xl mx-auto px-6 py-24 text-center space-y-4">
+          <div className="font-mono text-sm font-semibold text-[#A78BFA]">404</div>
+          <h1 className="font-display text-3xl font-bold text-white">Page not found</h1>
+          <p className="text-sm text-slate-400">
+            We couldn&apos;t find <span className="font-mono text-xs">{route.path || 'this page'}</span> on {BRAND_NAME}.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              onClick={() => navigate({ page: 'home' })}
+              className="px-5 py-2.5 rounded-lg bg-[#7654F6] hover:bg-[#6442e8] text-white text-sm font-medium cursor-pointer transition-colors"
+            >
+              Go Home
+            </button>
+            <button
+              onClick={() => navigate({ page: 'tools', category: 'all' })}
+              className="px-5 py-2.5 rounded-lg border border-white/[0.12] text-slate-200 text-sm font-medium cursor-pointer hover:bg-white/[0.06] transition-colors"
+            >
+              Browse AAHORA Tools
+            </button>
+          </div>
+        </div>
+      )}
+    </Layout>
+  );
+}

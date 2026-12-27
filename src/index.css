@@ -1,0 +1,239 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root,
+  .dark {
+    color-scheme: dark;
+    --tn-bg: #090B14;
+    --tn-surface: #111827;
+    --tn-surface-2: #0F1320;
+    --tn-border: rgba(148, 163, 184, 0.14);
+    --tn-text: #F8FAFC;
+    --tn-muted: #94A3B8;
+    --tn-primary: #7654F6;
+    --tn-accent: #A78BFA;
+    --tn-highlight: #38BDF8;
+  }
+
+  html {
+    font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  code, pre, textarea.font-mono, input.font-mono, .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  .font-signature {
+    font-family: 'Caveat', cursive;
+  }
+
+  h1, h2 {
+    text-wrap: balance;
+  }
+
+  /* Tabular numerals utility for metrics and data tables */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Accessible visible focus rings */
+  :focus-visible {
+    outline: 2px solid var(--tn-primary);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Subtle custom scrollbars for editor panes */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+/* Markdown preview styling */
+.tn-prose h1 { font-size: 1.75rem; font-weight: 700; margin: 1rem 0 0.5rem; }
+.tn-prose h2 { font-size: 1.35rem; font-weight: 700; margin: 0.9rem 0 0.4rem; }
+.tn-prose h3 { font-size: 1.1rem; font-weight: 600; margin: 0.75rem 0 0.35rem; }
+.tn-prose p { margin: 0.5rem 0; line-height: 1.65; }
+.tn-prose ul { list-style: disc; padding-left: 1.5rem; margin: 0.5rem 0; }
+.tn-prose ol { list-style: decimal; padding-left: 1.5rem; margin: 0.5rem 0; }
+.tn-prose code {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.875em;
+  padding: 0.15rem 0.35rem;
+  border-radius: 0.25rem;
+  background: rgba(118, 84, 246, 0.14);
+}
+.tn-prose pre {
+  padding: 0.9rem 1rem;
+  border-radius: 0.5rem;
+  background: #0F1320;
+  color: #F8FAFC;
+  overflow-x: auto;
+  margin: 0.75rem 0;
+}
+.tn-prose pre code { background: transparent; padding: 0; color: inherit; }
+.tn-prose blockquote {
+  padding-left: 1rem;
+  margin: 0.75rem 0;
+  border-left: 2px solid #7654F6;
+  opacity: 0.85;
+}
+.tn-prose table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; }
+.tn-prose th, .tn-prose td {
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  padding: 0.45rem 0.65rem;
+  text-align: left;
+  font-size: 0.875rem;
+}
+.tn-prose a { color: #38BDF8; text-decoration: underline; }
+
+/* Elevated obsidian card surfaces (single-level depth, subtle top rim light) */
+.aa-card {
+  position: relative;
+  background: linear-gradient(180deg, rgba(22, 28, 46, 0.92) 0%, rgba(13, 17, 29, 0.96) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 10px 28px -14px rgba(0, 0, 0, 0.65);
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    background 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.aa-card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: rgba(139, 92, 246, 0.48);
+  background: linear-gradient(180deg, rgba(28, 35, 58, 0.95) 0%, rgba(15, 20, 35, 0.98) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(196, 181, 253, 0.18),
+    0 20px 40px -18px rgba(0, 0, 0, 0.8),
+    0 0 0 1px rgba(118, 84, 246, 0.16);
+}
+
+.aa-card-featured {
+  position: relative;
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(118, 84, 246, 0.18) 0%, transparent 58%),
+    linear-gradient(180deg, rgba(24, 29, 51, 0.96) 0%, rgba(12, 16, 28, 0.98) 100%);
+  border: 1px solid rgba(139, 92, 246, 0.52);
+  box-shadow:
+    inset 0 1px 0 rgba(216, 180, 254, 0.25),
+    0 24px 60px -20px rgba(118, 84, 246, 0.28),
+    0 18px 40px -20px rgba(0, 0, 0, 0.85);
+}
+
+.aa-card-rim {
+  position: relative;
+  overflow: hidden;
+}
+
+.aa-card-rim::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 5%, rgba(167, 139, 250, 0.55) 38%, rgba(56, 189, 248, 0.45) 62%, transparent 95%);
+  opacity: 0.65;
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.aa-card-rim:hover::before {
+  opacity: 1;
+}
+
+.aa-input {
+  background: rgba(9, 12, 22, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  color: #F8FAFC;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.aa-input::placeholder {
+  color: #64748B;
+}
+
+.aa-input:focus {
+  outline: none;
+  background: rgba(11, 15, 28, 0.96);
+  border-color: rgba(139, 92, 246, 0.72);
+  box-shadow: 0 0 0 3px rgba(118, 84, 246, 0.18);
+}
+
+.aa-studio-desk {
+  background-color: #101421;
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(118, 84, 246, 0.08), transparent 55%),
+    radial-gradient(rgba(148, 163, 184, 0.12) 1px, transparent 1px);
+  background-size: 100% 100%, 22px 22px;
+}
+
+.aa-paper-shadow {
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.35),
+    0 16px 40px rgba(0, 0, 0, 0.48),
+    0 36px 80px rgba(0, 0, 0, 0.42),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* Crisp obsidian scrollbars & accessible keyboard focus outlines */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.22) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(167, 139, 250, 0.42);
+}
+
+:focus-visible {
+  outline: 2px solid rgba(167, 139, 250, 0.72);
+  outline-offset: 2px;
+}
+

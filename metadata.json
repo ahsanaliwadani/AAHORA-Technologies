@@ -1,0 +1,6 @@
+{
+  "name": "TOOLNOVA",
+  "description": "One Platform. Hundreds of Possibilities. All-in-one online tools SaaS with a full-featured browser PDF Studio, Developer Toolkit, FileForge converters, SEO, Network, Data, QR, and Productivity utilities.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
