@@ -83,7 +83,6 @@ if ensure_env_secret "ADMIN_PASSCODE" 20; then
   echo "Generated initial ADMIN_PASSCODE in .env"
 fi
 
-# Ensure runtime defaults exist if missing
 for pair in "PORT=3000" "MAX_CONCURRENT_JOBS=2" "MAX_UPLOAD_MB=25" "DATA_DIR=./data"; do
   k="${pair%%=*}"
   v="${pair#*=}"
@@ -97,6 +96,16 @@ chmod 600 .env
 if [[ "${ENV_ONLY}" == true ]]; then
   echo ".env setup complete. Update ADMIN_EMAIL and ADMIN_PASSCODE in .env anytime."
   exit 0
+fi
+
+SUDO=""
+if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
+  if command -v sudo >/dev/null 2>&1; then
+    SUDO="sudo"
+  else
+    echo "Error: Run as root or install sudo to configure Docker."
+    exit 1
+  fi
 fi
 
 ARCH="$(uname -m)"
@@ -117,20 +126,66 @@ fi
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "Installing Docker Engine..."
-  curl -fsSL https://get.docker.com | sh
+  curl -fsSL https://get.docker.com | ${SUDO} sh
 fi
 
-if ! docker compose version >/dev/null 2>&1; then
-  echo "Installing Docker Compose plugin..."
-  apt-get update -y && apt-get install -y docker-compose-plugin
+if command -v systemctl >/dev/null 2>&1; then
+  ${SUDO} systemctl enable --now docker >/dev/null 2>&1 || true
 fi
+
+DOCKER="docker"
+if ! docker info >/dev/null 2>&1; then
+  if [[ -n "${SUDO}" ]] && ${SUDO} docker info >/dev/null 2>&1; then
+    DOCKER="${SUDO} docker"
+    if [[ -n "${USER:-}" ]]; then
+      ${SUDO} usermod -aG docker "${USER}" >/dev/null 2>&1 || true
+    fi
+  else
+    echo "Error: Docker daemon is not accessible."
+    exit 1
+  fi
+fi
+
+if ! ${DOCKER} compose version >/dev/null 2>&1; then
+  echo "Installing Docker Compose v2 plugin..."
+  if command -v apt-get >/dev/null 2>&1; then
+    ${SUDO} apt-get update -y
+    ${SUDO} DEBIAN_FRONTEND=noninteractive apt-get install -y docker-compose-plugin >/dev/null 2>&1 \
+      || ${SUDO} DEBIAN_FRONTEND=noninteractive apt-get install -y docker-compose-v2 >/dev/null 2>&1 \
+      || true
+  fi
+fi
+
+if ! ${DOCKER} compose version >/dev/null 2>&1; then
+  echo "Installing Docker Compose v2 binary directly for ${ARCH}..."
+  COMPOSE_VER="v2.32.4"
+  COMPOSE_ARCH="${ARCH}"
+  case "${ARCH}" in
+    aarch64|arm64) COMPOSE_ARCH="aarch64" ;;
+    x86_64|amd64) COMPOSE_ARCH="x86_64" ;;
+  esac
+  ${SUDO} mkdir -p /usr/local/lib/docker/cli-plugins
+  ${SUDO} curl -fsSL "https://github.com/docker/compose/releases/download/${COMPOSE_VER}/docker-compose-linux-${COMPOSE_ARCH}" \
+    -o /usr/local/lib/docker/cli-plugins/docker-compose
+  ${SUDO} chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+fi
+
+if ! ${DOCKER} compose version >/dev/null 2>&1; then
+  echo "Error: Failed to install Docker Compose v2."
+  exit 1
+fi
+
+set -a
+# shellcheck disable=SC1091
+. ./.env
+set +a
 
 echo "Building and starting AAHORA stack..."
-docker compose --env-file .env -f deploy/docker-compose.yml up -d --build
+${DOCKER} compose --env-file .env -f deploy/docker-compose.yml up -d --build
 
 echo "Waiting for AAHORA health endpoint..."
 READY=false
-for _ in $(seq 1 30); do
+for _ in $(seq 1 40); do
   if curl -fsS http://127.0.0.1/api/health >/dev/null 2>&1; then
     READY=true
     break
@@ -139,8 +194,8 @@ for _ in $(seq 1 30); do
 done
 
 if [[ "${READY}" != true ]]; then
-  echo "Error: AAHORA did not pass health check within 60s. Check logs:"
-  docker compose --env-file .env -f deploy/docker-compose.yml logs --tail=50 aahora
+  echo "Error: AAHORA did not pass health check within 80s. Check logs:"
+  ${DOCKER} compose --env-file .env -f deploy/docker-compose.yml logs --tail=60 aahora
   exit 1
 fi
 
@@ -154,4 +209,4 @@ fi
 echo ""
 echo "To customize ADMIN_EMAIL & ADMIN_PASSCODE anytime:"
 echo "  nano .env"
-echo "  docker compose --env-file .env -f deploy/docker-compose.yml up -d --force-recreate aahora"
+echo "  ${DOCKER} compose --env-file .env -f deploy/docker-compose.yml up -d --force-recreate aahora"
