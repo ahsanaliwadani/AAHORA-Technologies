@@ -24,4 +24,4 @@ RUN mkdir -p /data && chown -R aahora:aahora /data
 USER aahora
 EXPOSE 3000
 ENTRYPOINT ["/sbin/tini", "--"]
-CMD ["node", "server.ts"]
+CMD ["node", "--experimental-strip-types", "server.ts"]
