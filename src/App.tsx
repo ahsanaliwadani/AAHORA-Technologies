@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AdminDashboard, AuthView, PricingView, UserDashboard } from './components/DashboardViews';
+import { AdminConsole } from './components/AdminConsole';
+import { AuthView, PricingView, UserDashboard } from './components/DashboardViews';
 import { HomeView } from './components/HomeView';
 import { ContactView, DeployKitView, HelpView, LegalView } from './components/InfoPages';
 import { Layout } from './components/Layout';
@@ -19,7 +20,17 @@ import {
   HOME_SEO_DESCRIPTION,
   HOME_SEO_TITLE,
 } from './lib/seo';
-import type { AnnouncementItem, AppRoute, PlanDefinition, PublicConfig, ToolCategoryId, UserProfile } from './types/toolnova';
+import type {
+  AdminTabId,
+  AnnouncementItem,
+  AppRoute,
+  PlanDefinition,
+  PublicConfig,
+  SeoSettings,
+  ToolCategoryId,
+  ToolOverrideConfig,
+  UserProfile,
+} from './types/toolnova';
 
 const FALLBACK_PLANS: PlanDefinition[] = [
   {
@@ -110,8 +121,28 @@ function parseRouteFromLocation(): AppRoute {
     return { page: 'dashboard', tab };
   }
   if (seg === 'admin') {
-    const allowed = ['overview', 'tools', 'users', 'plans', 'tickets', 'announcements', 'audit', 'system'];
-    const tab = arg && allowed.includes(arg) ? (arg as 'overview') : 'overview';
+    const allowed: AdminTabId[] = [
+      'overview',
+      'analytics',
+      'users',
+      'tools',
+      'billing',
+      'payments',
+      'plans',
+      'coupons',
+      'seo',
+      'marketing',
+      'announcements',
+      'tickets',
+      'system',
+      'security',
+      'audit',
+      'integrations',
+      'settings',
+      'backups',
+      'developer',
+    ];
+    const tab = arg && allowed.includes(arg as AdminTabId) ? (arg as AdminTabId) : 'overview';
     return { page: 'admin', tab };
   }
   if (seg === 'help') return { page: 'help' };
@@ -189,7 +220,11 @@ export default function App() {
   });
   const [plans, setPlans] = useState<PlanDefinition[]>(FALLBACK_PLANS);
   const [disabledTools, setDisabledTools] = useState<string[]>([]);
+  const [toolOverrides, setToolOverrides] = useState<Record<string, ToolOverrideConfig>>({});
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [registrationOpen, setRegistrationOpen] = useState(true);
+  const [seoSettings, setSeoSettings] = useState<Partial<SeoSettings> | undefined>(undefined);
 
   useEffect(() => {
     document.documentElement.classList.add('dark');
@@ -222,8 +257,8 @@ export default function App() {
     switch (route.page) {
       case 'home':
         applyPageSeo({
-          title: HOME_SEO_TITLE,
-          description: HOME_SEO_DESCRIPTION,
+          title: seoSettings?.homeTitle || HOME_SEO_TITLE,
+          description: seoSettings?.homeDescription || HOME_SEO_DESCRIPTION,
           canonicalPath: '/',
           jsonLd: [buildOrganizationJsonLd(origin), buildWebsiteJsonLd(origin)],
         });
@@ -357,7 +392,7 @@ export default function App() {
         });
         break;
     }
-  }, [route]);
+  }, [route, seoSettings]);
 
   const loadPublicConfig = useCallback(() => {
     api
@@ -365,7 +400,11 @@ export default function App() {
       .then((cfg) => {
         if (cfg.plans?.length) setPlans(cfg.plans);
         setDisabledTools(cfg.disabledTools || []);
+        setToolOverrides(cfg.toolOverrides || {});
         setAnnouncements(cfg.announcements || []);
+        setMaintenanceMode(Boolean(cfg.maintenanceMode));
+        setRegistrationOpen(cfg.siteSettings?.registrationOpen !== false);
+        setSeoSettings(cfg.seoSettings);
         applyOptionalAnalytics(cfg.analytics);
       })
       .catch(() => {});
@@ -418,6 +457,7 @@ export default function App() {
       onNavigate={navigate}
       user={user}
       disabledTools={disabledTools}
+      maintenanceMode={maintenanceMode}
     >
       {route.page === 'home' && (
         <HomeView
@@ -433,6 +473,7 @@ export default function App() {
           initialCategory={route.category || 'all'}
           initialQuery={route.query || ''}
           disabledTools={disabledTools}
+          toolOverrides={toolOverrides}
           favorites={favorites}
           onToggleFavorite={handleToggleFavorite}
           onNavigate={navigate}
@@ -445,6 +486,7 @@ export default function App() {
           user={user}
           favorites={favorites}
           disabledTools={disabledTools}
+          toolOverrides={toolOverrides}
           onToggleFavorite={handleToggleFavorite}
           onNavigate={navigate}
         />
@@ -461,6 +503,7 @@ export default function App() {
       {route.page === 'auth' && (
         <AuthView
           mode={route.mode}
+          registrationOpen={registrationOpen}
           onAuthSuccess={handleAuthSuccess}
           onNavigate={navigate}
         />
@@ -476,11 +519,13 @@ export default function App() {
         />
       )}
       {route.page === 'admin' && (
-        <AdminDashboard
+        <AdminConsole
           user={user}
+          initialTab={route.tab}
           onAuthSuccess={handleAuthSuccess}
           onLogout={handleLogout}
           onConfigChanged={loadPublicConfig}
+          onNavigate={navigate}
         />
       )}
       {route.page === 'help' && <HelpView onNavigate={navigate} />}

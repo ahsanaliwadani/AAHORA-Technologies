@@ -1,5 +1,5 @@
 import { TOOL_CATEGORIES, TOOL_REGISTRY } from '../data/toolRegistry.ts';
-import type { ToolDefinition } from '../types/toolnova.ts';
+import type { SeoSettings, ToolDefinition } from '../types/toolnova.ts';
 
 export const BRAND_NAME = 'AAHORA';
 export const COMPANY_NAME = 'AAHORA Technologies';
@@ -200,7 +200,7 @@ export function applyPageSeo(meta: PageSeoMeta) {
   }
 }
 
-export function generateSitemapXml(baseUrl: string): string {
+export function generateSitemapXml(baseUrl: string, seoSettings?: Partial<SeoSettings>): string {
   const cleanBase = baseUrl.replace(/\/+$/, '');
   const today = new Date().toISOString().slice(0, 10);
 
@@ -227,7 +227,12 @@ export function generateSitemapXml(baseUrl: string): string {
     changefreq: 'monthly',
   }));
 
-  const all = [...staticPaths, ...categoryEntries, ...toolEntries];
+  const knownPaths = new Set([...staticPaths, ...categoryEntries, ...toolEntries].map((e) => e.path));
+  const customEntries = (seoSettings?.customPages || [])
+    .filter((p) => !p.noindex && p.path.startsWith('/') && !p.path.startsWith('/admin') && !p.path.startsWith('/dashboard') && !knownPaths.has(p.path))
+    .map((p) => ({ path: p.path, priority: '0.6', changefreq: 'monthly' }));
+
+  const all = [...staticPaths, ...categoryEntries, ...toolEntries, ...customEntries];
   const urls = all
     .map(
       (entry) =>
@@ -238,14 +243,16 @@ export function generateSitemapXml(baseUrl: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
 
-export function generateRobotsTxt(baseUrl: string): string {
+export function generateRobotsTxt(baseUrl: string, seoSettings?: Partial<SeoSettings>): string {
   const cleanBase = baseUrl.replace(/\/+$/, '');
+  const extra = (seoSettings?.robotsExtraRules || '').trim();
   return [
     'User-agent: *',
     'Allow: /',
     'Disallow: /api/',
     'Disallow: /admin',
     'Disallow: /dashboard',
+    ...(extra ? ['', extra] : []),
     '',
     `Sitemap: ${cleanBase}/sitemap.xml`,
     '',

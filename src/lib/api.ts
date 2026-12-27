@@ -1,14 +1,36 @@
 import type {
+  ActiveSessionView,
+  AdminNotification,
+  AdminPermission,
+  AdminRoleId,
+  AdminUserNote,
+  AdminUserSummary,
   AnnouncementItem,
+  AuditLogEntry,
+  BackupSummary,
+  CouponCode,
+  DeveloperApiKey,
+  GmailPaymentEvent,
+  IpAccessRule,
   JobRecord,
+  LoginHistoryEntry,
+  PaymentOrder,
+  PaymentSettings,
   PlanDefinition,
   PlanTier,
   PublicConfig,
   SavedProject,
+  SeoRedirectRule,
+  SeoSettings,
+  SiteSettingsConfig,
   SupportTicket,
+  TicketReply,
   ToolCategoryId,
+  ToolOverrideConfig,
   UsageLogEntry,
   UserProfile,
+  WebhookDelivery,
+  WebhookEndpoint,
 } from '../types/toolnova';
 
 // Hold Bearer session token strictly in memory (never in localStorage/sessionStorage)
@@ -38,6 +60,107 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
+export interface AdminOverviewResponse {
+  range: string;
+  stats: {
+    totalUsers: number;
+    bannedUsersCount: number;
+    proUsers: number;
+    businessUsers: number;
+    paidUsersCount: number;
+    freeUsersCount: number;
+    totalProjects: number;
+    totalOperations: number;
+    periodOperations: number;
+    periodErrors: number;
+    periodSignups: number;
+    periodRevenuePkr: number;
+    periodRevenueUsd: number;
+    openTickets: number;
+    disabledToolsCount: number;
+    activeToolsCount: number;
+    totalToolsCount: number;
+    activeJobs: number;
+    queuedJobs: number;
+    activeSessionsCount: number;
+    pendingOtpCount: number;
+    pendingPayments: number;
+    verifiedPayments: number;
+    verifiedRevenuePkr: number;
+    deltas: {
+      signupsPct: number | null;
+      operationsPct: number | null;
+      revenuePct: number | null;
+      errorsPct: number | null;
+    };
+  };
+  topTools: Array<{
+    toolId: string;
+    name: string;
+    category: string;
+    count: number;
+    errors: number;
+    avgMs: number;
+  }>;
+  dailyActivity: Array<{
+    date: string;
+    label: string;
+    runs: number;
+    errors: number;
+    signups: number;
+    activeUsers: number;
+    verifiedOrders: number;
+    revenuePkr: number;
+  }>;
+  users: AdminUserSummary[];
+  plans: PlanDefinition[];
+  disabledTools: string[];
+  toolOverrides: Record<string, ToolOverrideConfig>;
+  coupons: CouponCode[];
+  announcements: AnnouncementItem[];
+  tickets: SupportTicket[];
+  auditLogs: AuditLogEntry[];
+  jobs: JobRecord[];
+  siteSettings: SiteSettingsConfig;
+  seoSettings: SeoSettings;
+  paymentOrders: PaymentOrder[];
+  gmailEvents: GmailPaymentEvent[];
+  paymentSettings: PaymentSettings;
+  notifications: AdminNotification[];
+  unreadNotificationsCount: number;
+  securityEvents: LoginHistoryEntry[];
+  integrations: {
+    resendConfigured: boolean;
+    resendFrom: string;
+    appUrl: string;
+    webhookSecretConfigured: boolean;
+    apiKeysCount: number;
+    webhooksCount: number;
+  };
+  system: {
+    environment: 'production' | 'development';
+    arch: string;
+    platform: string;
+    nodeVersion: string;
+    uptimeSec: number;
+    memoryRssMb: number;
+    heapUsedMb: number;
+    heapTotalMb: number;
+    osTotalMemMb: number;
+    osFreeMemMb: number;
+    cpuCount: number;
+    loadAvg: number[];
+    disk: { totalGb: number; usedGb: number; freeGb: number; usedPct: number } | null;
+    maxConcurrentJobs: number;
+    activeJobs: number;
+    queuedJobs: number;
+    totalRequests: number;
+    errorResponses: number;
+    errorRatePct: number;
+    avgResponseMs: number;
+  };
+}
+
 export const api = {
   getPublicConfig: () => request<PublicConfig>('/api/config/public'),
   health: () =>
@@ -51,7 +174,34 @@ export const api = {
       queuedJobs: number;
     }>('/api/health'),
 
-  register: (payload: { name: string; email: string; password: string }) =>
+  requestOtp: (payload: { name: string; email: string; password: string }) =>
+    request<{
+      challengeId: string;
+      email: string;
+      expiresInSec: number;
+      resendCooldownSec: number;
+      message: string;
+    }>('/api/auth/request-otp', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  resendOtp: (challengeId: string) =>
+    request<{
+      challengeId: string;
+      email: string;
+      expiresInSec: number;
+      resendCooldownSec: number;
+      message: string;
+    }>('/api/auth/resend-otp', {
+      method: 'POST',
+      body: JSON.stringify({ challengeId }),
+    }),
+  verifyOtp: (payload: { challengeId: string; otp: string }) =>
+    request<{ token: string; user: UserProfile }>('/api/auth/verify-otp', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  register: (payload: { challengeId: string; otp: string }) =>
     request<{ token: string; user: UserProfile }>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -80,49 +230,200 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ passcode, email }),
     }),
-  adminOverview: () =>
+  adminOverview: (range: '24h' | '7d' | '30d' | '90d' | '365d' | 'all' = '7d') =>
+    request<AdminOverviewResponse>(`/api/admin/overview?range=${encodeURIComponent(range)}`),
+  adminGlobalSearch: (q: string) =>
     request<{
-      stats: {
-        totalUsers: number;
-        proUsers: number;
-        businessUsers: number;
-        totalProjects: number;
-        totalOperations: number;
-        openTickets: number;
-        disabledToolsCount: number;
-        activeJobs: number;
-      };
-      topTools: Array<{ toolId: string; count: number }>;
-      users: UserProfile[];
-      plans: PlanDefinition[];
-      disabledTools: string[];
-      announcements: AnnouncementItem[];
-      tickets: SupportTicket[];
-      auditLogs: Array<{ id: string; actor: string; action: string; target: string; createdAt: string }>;
-      jobs: JobRecord[];
-      siteSettings: { siteTitle: string; maintenanceMode: boolean };
-      system: {
-        arch: string;
-        platform: string;
-        nodeVersion: string;
-        uptimeSec: number;
-        memoryRssMb: number;
-        maxConcurrentJobs: number;
-      };
-    }>('/api/admin/overview'),
-  adminToggleTool: (toolId: string, enabled: boolean) =>
-    request<{ disabledTools: string[] }>(`/api/admin/tools/${encodeURIComponent(toolId)}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ enabled }),
+      users: Array<{ id: string; name: string; email: string; plan: PlanTier; role: 'user' | 'admin'; banned: boolean }>;
+      tools: Array<{ id: string; name: string; category: string; enabled: boolean }>;
+      orders: Array<{ id: string; referenceCode: string; userEmail: string; amountPkr: number; status: string }>;
+      tickets: Array<{ id: string; subject: string; email: string; status: string }>;
+      coupons: Array<{ id: string; code: string; type: string; value: number; active: boolean }>;
+      apiKeys: Array<{ id: string; name: string; prefix: string; status: string }>;
+    }>(`/api/admin/search?q=${encodeURIComponent(q)}`),
+
+  adminListUsers: (params: {
+    q?: string;
+    plan?: string;
+    role?: string;
+    status?: string;
+    sort?: string;
+    page?: number;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set('q', params.q);
+    if (params.plan) qs.set('plan', params.plan);
+    if (params.role) qs.set('role', params.role);
+    if (params.status) qs.set('status', params.status);
+    if (params.sort) qs.set('sort', params.sort);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    return request<{ users: AdminUserSummary[]; total: number; page: number; limit: number; totalPages: number }>(
+      `/api/admin/users?${qs.toString()}`
+    );
+  },
+  adminGetUserDetail: (userId: string) =>
+    request<{
+      user: AdminUserSummary;
+      usageLogs: UsageLogEntry[];
+      projects: SavedProject[];
+      paymentOrders: PaymentOrder[];
+      activeSessions: ActiveSessionView[];
+      loginHistory: LoginHistoryEntry[];
+    }>(`/api/admin/users/${encodeURIComponent(userId)}`),
+  adminAddUserNote: (userId: string, note: string) =>
+    request<{ note: AdminUserNote; adminNotes: AdminUserNote[] }>(`/api/admin/users/${encodeURIComponent(userId)}/notes`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
     }),
+  adminBulkUsers: (payload: {
+    userIds: string[];
+    action: 'ban' | 'unban' | 'set_plan' | 'revoke_sessions' | 'delete';
+    plan?: PlanTier;
+    banReason?: string;
+  }) =>
+    request<{ ok: boolean; affected: number }>('/api/admin/users/bulk', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  adminUpdateUser: (
+    userId: string,
+    payload: {
+      action?: 'ban' | 'unban' | 'revoke_sessions' | 'update';
+      banReason?: string;
+      name?: string;
+      plan?: PlanTier;
+      billingCycle?: 'monthly' | 'annual';
+      role?: 'user' | 'admin';
+      adminRole?: AdminRoleId;
+      permissions?: AdminPermission[];
+      emailVerified?: boolean;
+      twoFactorEnabled?: boolean;
+    }
+  ) =>
+    request<{ user: AdminUserSummary }>(`/api/admin/users/${encodeURIComponent(userId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  adminDeleteUser: (userId: string) =>
+    request<{ ok: boolean; deletedEmail: string }>(`/api/admin/users/${encodeURIComponent(userId)}`, {
+      method: 'DELETE',
+    }),
+
+  adminVerifyPayment: (
+    orderId: string,
+    payload: { action: 'approve' | 'reject'; reason?: string; gmailEventId?: string }
+  ) =>
+    request<{ order: PaymentOrder }>(`/api/admin/payments/${encodeURIComponent(orderId)}/verify`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  adminRefundPayment: (orderId: string, reason?: string) =>
+    request<{ order: PaymentOrder }>(`/api/admin/payments/${encodeURIComponent(orderId)}/refund`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  adminUpdatePaymentSettings: (payload: {
+    accountName?: string;
+    accountNumber?: string;
+    nayapayId?: string;
+    pkrPerUsd?: number;
+  }) =>
+    request<{ paymentSettings: PaymentSettings }>('/api/admin/payment-settings', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  adminListCoupons: () => request<{ coupons: CouponCode[] }>('/api/admin/coupons'),
+  adminCreateCoupon: (payload: {
+    code: string;
+    type: 'percentage' | 'fixed_usd';
+    value: number;
+    maxUses: number;
+    perUserLimit: number;
+    planRestriction: 'all' | 'pro' | 'business';
+    expiresAt: string | null;
+    active: boolean;
+  }) =>
+    request<{ coupon: CouponCode }>('/api/admin/coupons', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  adminUpdateCoupon: (id: string, payload: Partial<Pick<CouponCode, 'active' | 'maxUses' | 'expiresAt'>>) =>
+    request<{ coupon: CouponCode }>(`/api/admin/coupons/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  adminDeleteCoupon: (id: string) =>
+    request<{ ok: boolean }>(`/api/admin/coupons/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  adminTestResend: (toEmail?: string) =>
+    request<{ ok: boolean; id?: string; message: string }>('/api/admin/resend-test', {
+      method: 'POST',
+      body: JSON.stringify(toEmail ? { toEmail } : {}),
+    }),
+
+  adminUpdateTool: (toolId: string, payload: ToolOverrideConfig) =>
+    request<{ disabledTools: string[]; toolOverrides: Record<string, ToolOverrideConfig> }>(
+      `/api/admin/tools/${encodeURIComponent(toolId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    ),
+  adminToggleTool: (toolId: string, enabled: boolean) =>
+    request<{ disabledTools: string[]; toolOverrides: Record<string, ToolOverrideConfig> }>(
+      `/api/admin/tools/${encodeURIComponent(toolId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ enabled }),
+      }
+    ),
+  adminBulkTools: (
+    toolIds: string[],
+    enabledOrAction: boolean | 'enable' | 'disable' | 'hide' | 'unhide' | 'maintenance_on' | 'maintenance_off' | 'set_tier',
+    tier?: PlanTier
+  ) =>
+    request<{ disabledTools: string[]; toolOverrides: Record<string, ToolOverrideConfig> }>('/api/admin/tools/bulk', {
+      method: 'POST',
+      body: JSON.stringify(
+        typeof enabledOrAction === 'boolean'
+          ? { toolIds, enabled: enabledOrAction }
+          : { toolIds, action: enabledOrAction, ...(tier ? { tier } : {}) }
+      ),
+    }),
+  adminToolAnalytics: () =>
+    request<{
+      metrics: Array<{ toolId: string; name: string; category: string; runs: number; errors: number; avgMs: number }>;
+    }>('/api/admin/tools/analytics'),
+
   adminUpdatePlan: (
     planId: PlanTier,
-    payload: Partial<Pick<PlanDefinition, 'priceMonthly' | 'priceAnnual' | 'dailyOperations' | 'maxUploadMb' | 'storageMb'>>
+    payload: Partial<
+      Pick<PlanDefinition, 'priceMonthly' | 'priceAnnual' | 'dailyOperations' | 'maxUploadMb' | 'batchLimit' | 'storageMb' | 'audience' | 'features'>
+    >
   ) =>
     request<{ plans: PlanDefinition[] }>(`/api/admin/plans/${planId}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+
+  adminUpdateSeo: (payload: Partial<SeoSettings>) =>
+    request<{ seoSettings: SeoSettings }>('/api/admin/seo', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  adminCreateRedirect: (payload: { fromPath: string; toPath: string; statusCode: 301 | 302; enabled?: boolean }) =>
+    request<{ redirect: SeoRedirectRule; seoSettings: SeoSettings }>('/api/admin/seo/redirects', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  adminDeleteRedirect: (id: string) =>
+    request<{ ok: boolean; seoSettings: SeoSettings }>(`/api/admin/seo/redirects/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
   adminCreateAnnouncement: (payload: { title: string; body: string; severity: 'info' | 'update' | 'maintenance' }) =>
     request<{ announcement: AnnouncementItem }>('/api/admin/announcements', {
       method: 'POST',
@@ -130,16 +431,148 @@ export const api = {
     }),
   adminDeleteAnnouncement: (id: string) =>
     request<{ ok: boolean }>(`/api/admin/announcements/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  adminUpdateTicket: (id: string, status: SupportTicket['status']) =>
+
+  adminUpdateTicket: (
+    id: string,
+    payload:
+      | SupportTicket['status']
+      | {
+          status?: SupportTicket['status'];
+          priority?: SupportTicket['priority'];
+          assignedTo?: string;
+          category?: SupportTicket['category'];
+        }
+  ) =>
     request<{ ticket: SupportTicket }>(`/api/admin/tickets/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(typeof payload === 'string' ? { status: payload } : payload),
+    }),
+  adminReplyTicket: (id: string, payload: { body: string; internal?: boolean; sendEmail?: boolean }) =>
+    request<{ ticket: SupportTicket; reply: TicketReply; emailed: boolean }>(
+      `/api/admin/tickets/${encodeURIComponent(id)}/reply`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+  adminDeleteTicket: (id: string) =>
+    request<{ ok: boolean }>(`/api/admin/tickets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  adminGetNotifications: () =>
+    request<{ notifications: AdminNotification[]; unreadCount: number }>('/api/admin/notifications'),
+  adminMarkNotificationsRead: (payload: { id?: string; all?: boolean }) =>
+    request<{ ok: boolean; unreadCount: number }>('/api/admin/notifications/read', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminGetSecurity: () =>
+    request<{
+      sessions: ActiveSessionView[];
+      loginHistory: LoginHistoryEntry[];
+      ipRules: IpAccessRule[];
+      roles: Array<{ id: AdminRoleId; label: string; description: string; permissions: AdminPermission[] }>;
+    }>('/api/admin/security'),
+  adminKillSession: (sessionId: string) =>
+    request<{ ok: boolean }>(`/api/admin/security/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+    }),
+  adminCreateIpRule: (payload: { ip: string; mode: 'allow' | 'block'; note?: string }) =>
+    request<{ rule: IpAccessRule; ipRules: IpAccessRule[] }>('/api/admin/security/ip-rules', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  adminDeleteIpRule: (id: string) =>
+    request<{ ok: boolean; ipRules: IpAccessRule[] }>(`/api/admin/security/ip-rules/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  adminGetAudit: (params: { q?: string; page?: number; limit?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set('q', params.q);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    return request<{ auditLogs: AuditLogEntry[]; total: number; page: number; totalPages: number }>(
+      `/api/admin/audit?${qs.toString()}`
+    );
+  },
+
+  adminListApiKeys: () => request<{ apiKeys: DeveloperApiKey[] }>('/api/admin/api-keys'),
+  adminCreateApiKey: (payload: { name: string; scopes: string[]; rateLimitPerMin: number }) =>
+    request<{ apiKey: DeveloperApiKey; plaintextKey: string }>('/api/admin/api-keys', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  adminUpdateApiKey: (id: string, status: 'active' | 'revoked') =>
+    request<{ apiKey: DeveloperApiKey }>(`/api/admin/api-keys/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
     }),
-  adminUpdateSettings: (payload: { siteTitle?: string; maintenanceMode?: boolean }) =>
-    request<{ siteSettings: { siteTitle: string; maintenanceMode: boolean } }>('/api/admin/settings', {
+  adminDeleteApiKey: (id: string) =>
+    request<{ ok: boolean }>(`/api/admin/api-keys/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  adminListWebhooks: () =>
+    request<{ webhooks: WebhookEndpoint[]; deliveries: WebhookDelivery[] }>('/api/admin/webhooks'),
+  adminCreateWebhook: (payload: { name: string; url: string; events: string[]; enabled?: boolean }) =>
+    request<{ webhook: WebhookEndpoint; signingSecret: string }>('/api/admin/webhooks', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  adminToggleWebhook: (id: string, enabled: boolean) =>
+    request<{ webhook: WebhookEndpoint }>(`/api/admin/webhooks/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled }),
+    }),
+  adminDeleteWebhook: (id: string) =>
+    request<{ ok: boolean }>(`/api/admin/webhooks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  adminTestWebhook: (id: string) =>
+    request<{ delivery: WebhookDelivery }>(`/api/admin/webhooks/${encodeURIComponent(id)}/test`, {
+      method: 'POST',
+    }),
+  adminRetryWebhookDelivery: (deliveryId: string) =>
+    request<{ delivery: WebhookDelivery }>(`/api/admin/webhooks/deliveries/${encodeURIComponent(deliveryId)}/retry`, {
+      method: 'POST',
+    }),
+
+  adminUpdateSettings: (payload: Partial<SiteSettingsConfig>) =>
+    request<{ siteSettings: SiteSettingsConfig }>('/api/admin/settings', {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+  adminPruneMaintenance: (trimUsageOlderThanDays?: number) =>
+    request<{ prunedSessions: number; prunedOtps: number; prunedUsage: number }>('/api/admin/maintenance/prune', {
+      method: 'POST',
+      body: JSON.stringify(trimUsageOlderThanDays ? { trimUsageOlderThanDays } : {}),
+    }),
+
+  adminListBackups: () => request<{ backups: BackupSummary[] }>('/api/admin/backups'),
+  adminCreateBackup: () => request<{ backup: BackupSummary }>('/api/admin/backups', { method: 'POST' }),
+  adminRestoreBackup: (id: string, passcode: string, confirm: 'RESTORE') =>
+    request<{ ok: boolean; restoredFrom: string }>(`/api/admin/backups/${encodeURIComponent(id)}/restore`, {
+      method: 'POST',
+      body: JSON.stringify({ passcode, confirm }),
+    }),
+  adminDeleteBackup: (id: string) =>
+    request<{ ok: boolean }>(`/api/admin/backups/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  adminDownloadBackup: async (backupId?: string) => {
+    const headers: Record<string, string> = {};
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+    const path = backupId ? `/api/admin/backups/${encodeURIComponent(backupId)}/download` : '/api/admin/backup';
+    const res = await fetch(path, { headers });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Backup failed with status ${res.status}`);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `aahora-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
 
   getProjects: () => request<{ projects: SavedProject[] }>('/api/projects'),
   saveProject: (payload: {
@@ -175,13 +608,35 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  getPaymentConfig: () => request<PaymentSettings>('/api/payments/config'),
+  getMyPayments: () => request<{ orders: PaymentOrder[] }>('/api/payments/my'),
+  createPaymentIntent: (plan: 'pro' | 'business', billingCycle: 'monthly' | 'annual', couponCode?: string) =>
+    request<{ order: PaymentOrder; paymentAccount: PaymentSettings }>('/api/payments/create-intent', {
+      method: 'POST',
+      body: JSON.stringify({ plan, billingCycle, ...(couponCode ? { couponCode } : {}) }),
+    }),
+  submitPaymentProof: (payload: { orderId: string; tid: string; senderAccount?: string; note?: string }) =>
+    request<{ order: PaymentOrder; autoVerified: boolean; user: UserProfile }>('/api/payments/submit-proof', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getPaymentStatus: (orderId: string) =>
+    request<{ order: PaymentOrder; user: UserProfile }>(`/api/payments/${encodeURIComponent(orderId)}/status`),
+
   changeSubscription: (plan: PlanTier, billingCycle: 'monthly' | 'annual') =>
     request<{ user: UserProfile; note: string }>('/api/subscription/change', {
       method: 'POST',
       body: JSON.stringify({ plan, billingCycle }),
     }),
 
-  submitSupport: (payload: { name: string; email: string; subject: string; message: string }) =>
+  submitSupport: (payload: {
+    name: string;
+    email: string;
+    subject: string;
+    message: string;
+    category?: 'general' | 'billing' | 'bug' | 'feature' | 'account';
+    priority?: 'low' | 'medium' | 'high' | 'urgent';
+  }) =>
     request<{ ticketId: string; status: string }>('/api/support', {
       method: 'POST',
       body: JSON.stringify(payload),

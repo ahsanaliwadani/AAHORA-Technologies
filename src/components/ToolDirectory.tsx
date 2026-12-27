@@ -3,13 +3,14 @@ import { ArrowRight, History, Search, Star, X } from 'lucide-react';
 import { TOOL_CATEGORIES, TOOL_REGISTRY } from '../data/toolRegistry';
 import { getRecentToolIds } from '../lib/recentTools';
 import { searchTools } from '../lib/toolSearch';
-import type { AppRoute, ToolCategoryId } from '../types/toolnova';
+import type { AppRoute, ToolCategoryId, ToolOverrideConfig } from '../types/toolnova';
 import { ToolIcon } from './ToolIcon';
 
 interface ToolDirectoryProps {
   initialCategory?: ToolCategoryId | 'all';
   initialQuery?: string;
   disabledTools: string[];
+  toolOverrides?: Record<string, ToolOverrideConfig>;
   favorites: string[];
   onToggleFavorite: (toolId: string) => void;
   onNavigate: (r: AppRoute) => void;
@@ -21,6 +22,7 @@ export function ToolDirectory({
   initialCategory = 'all',
   initialQuery = '',
   disabledTools,
+  toolOverrides = {},
   favorites,
   onToggleFavorite,
   onNavigate,
@@ -30,14 +32,31 @@ export function ToolDirectory({
   const [processingFilter, setProcessingFilter] = useState<'all' | 'browser' | 'server'>('all');
   const [sortBy, setSortBy] = useState<SortOption>('recommended');
 
-  const disabledSet = useMemo(() => new Set(disabledTools), [disabledTools]);
+  const disabledSet = useMemo(() => {
+    const set = new Set(disabledTools);
+    for (const [id, ov] of Object.entries(toolOverrides)) {
+      if (ov?.hidden || ov?.enabled === false) set.add(id);
+    }
+    return set;
+  }, [disabledTools, toolOverrides]);
   const favSet = useMemo(() => new Set(favorites), [favorites]);
   const recentIds = useMemo(() => getRecentToolIds(), []);
   const recentSet = useMemo(() => new Set(recentIds), [recentIds]);
 
   const activeTools = useMemo(
-    () => TOOL_REGISTRY.filter((t) => !disabledSet.has(t.id)),
-    [disabledSet]
+    () =>
+      TOOL_REGISTRY.filter((t) => !disabledSet.has(t.id)).map((t) => {
+        const ov = toolOverrides[t.id];
+        return ov
+          ? {
+              ...t,
+              category: ov.category || t.category,
+              tier: ov.tier || t.tier,
+              description: ov.description || t.description,
+            }
+          : t;
+      }),
+    [disabledSet, toolOverrides]
   );
 
   const categoryCounts = useMemo(() => {
@@ -282,13 +301,17 @@ export function ToolDirectory({
                     <h3 className="font-display text-[17px] font-semibold tracking-[-0.015em] text-white group-hover:text-[#C4B5FD] transition-colors">
                       {t.name}
                     </h3>
-                    <p className="mt-2 text-sm text-slate-400 leading-relaxed line-clamp-2">{t.description}</p>
+                    <p className="mt-2 text-sm text-slate-400 leading-relaxed line-clamp-2">
+                      {toolOverrides[t.id]?.description || t.description}
+                    </p>
                   </button>
                 </div>
 
                 <div className="mt-5 pt-4 border-t border-white/[0.06] flex items-center justify-between">
                   <span className="text-xs text-slate-500 capitalize">
-                    {t.tier} tier{t.isNew ? ' · New' : ''}
+                    {toolOverrides[t.id]?.maintenance
+                      ? 'Maintenance'
+                      : `${toolOverrides[t.id]?.tier || t.tier} tier${t.isNew ? ' · New' : ''}`}
                   </span>
                   <button
                     type="button"

@@ -2,10 +2,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PDFDocument } from 'pdf-lib';
 import {
+  computeHmacWebhookSignature,
+  generateOtpCode,
+  hashOtpCode,
   hashPassword,
   isPrivateOrReservedIp,
   isValidDomain,
+  normalizePaymentId,
   validateSafeExternalUrl,
+  verifyHmacWebhookSignature,
+  verifyOtpHash,
   verifyPassword,
 } from '../server/security.ts';
 import { TOOL_REGISTRY } from '../src/data/toolRegistry.ts';
@@ -211,3 +217,80 @@ test('Fuzzy smart search handles typos, synonyms, out-of-order words, and abbrev
   const filtered = searchTools('merge pdf', { disabledIds: new Set(['merge-pdf']) });
   assert.ok(!filtered.some((r) => r.tool.id === 'merge-pdf'));
 });
+
+test('Email OTP hashing and Google Apps Script HMAC webhook signature verification work securely', () => {
+  const secret = 'test-webhook-secret-value-123456';
+  const otp = generateOtpCode();
+  assert.match(otp, /^\d{6}$/);
+
+  const challengeId = 'challenge-abc-123';
+  const otpHash = hashOtpCode(challengeId, otp, secret);
+  assert.equal(verifyOtpHash(challengeId, otp, secret, otpHash), true);
+  assert.equal(verifyOtpHash(challengeId, '000000', secret, otpHash), false);
+  assert.equal(verifyOtpHash('other-challenge', otp, secret, otpHash), false);
+
+  const nowTs = String(Math.floor(Date.now() / 1000));
+  const payload = JSON.stringify({ event: 'gmail_payment', extractedAmountPkr: 1387, extractedTid: 'NP-984210' });
+  const sig = computeHmacWebhookSignature(nowTs, payload, secret);
+  assert.equal(verifyHmacWebhookSignature(nowTs, payload, sig, secret), true);
+  assert.equal(verifyHmacWebhookSignature(nowTs, payload + ' ', sig, secret), false);
+  assert.equal(verifyHmacWebhookSignature(String(Number(nowTs) - 3600), payload, sig, secret), false);
+
+  assert.equal(normalizePaymentId('NP-9842 10'), 'NP984210');
+});
+
+test('Control Center RBAC resolves role presets, explicit overrides, and non-admin denials accurately', async () => {
+  const { ADMIN_ROLE_DEFINITIONS, ALL_ADMIN_PERMISSIONS, hasAdminPermission, resolveEffectivePermissions } =
+    await import('../src/lib/rbac.ts');
+
+  assert.equal(Object.keys(ADMIN_ROLE_DEFINITIONS).length, 7);
+  assert.equal(resolveEffectivePermissions('user', 'super_owner').length, 0);
+  assert.equal(hasAdminPermission({ role: 'user', adminRole: 'super_owner' }, 'analytics.read'), false);
+
+  // super_owner always receives full permissions
+  assert.deepEqual(resolveEffectivePermissions('admin', 'super_owner'), ALL_ADMIN_PERMISSIONS);
+  assert.equal(hasAdminPermission({ role: 'admin', adminRole: 'super_owner' }, 'backup.manage'), true);
+
+  // finance_manager can manage billing/coupons but not delete users or restore backups
+  assert.equal(hasAdminPermission({ role: 'admin', adminRole: 'finance_manager' }, 'billing.manage'), true);
+  assert.equal(hasAdminPermission({ role: 'admin', adminRole: 'finance_manager' }, 'coupons.manage'), true);
+  assert.equal(hasAdminPermission({ role: 'admin', adminRole: 'finance_manager' }, 'users.delete'), false);
+  assert.equal(hasAdminPermission({ role: 'admin', adminRole: 'finance_manager' }, 'backup.manage'), false);
+
+  // readonly_analyst can only inspect analytics
+  assert.equal(hasAdminPermission({ role: 'admin', adminRole: 'readonly_analyst' }, 'analytics.read'), true);
+  assert.equal(hasAdminPermission({ role: 'admin', adminRole: 'readonly_analyst' }, 'tools.manage'), false);
+
+  // explicit permission override replaces default preset for non-super_owner roles
+  const customAdmin = {
+    role: 'admin' as const,
+    adminRole: 'readonly_analyst' as const,
+    permissions: ['analytics.read' as const, 'seo.manage' as const],
+  };
+  assert.equal(hasAdminPermission(customAdmin, 'seo.manage'), true);
+  assert.equal(hasAdminPermission(customAdmin, 'billing.manage'), false);
+
+  // live robots.txt and sitemap.xml respect SeoSettings overrides
+  const customRobots = generateRobotsTxt('https://aahora.ahsanali.bond', {
+    globalTitleSuffix: ' — AAHORA',
+    defaultOgImage: '/og.png',
+    homeTitle: 'AAHORA',
+    homeDescription: 'Platform',
+    robotsExtraRules: 'Disallow: /internal-sandbox/',
+    customPages: [],
+    redirects: [],
+  });
+  assert.ok(customRobots.includes('Disallow: /internal-sandbox/'));
+
+  const customSitemap = generateSitemapXml('https://aahora.ahsanali.bond', {
+    globalTitleSuffix: ' — AAHORA',
+    defaultOgImage: '/og.png',
+    homeTitle: 'AAHORA',
+    homeDescription: 'Platform',
+    robotsExtraRules: '',
+    customPages: [{ path: '/custom-landing', title: 'Custom', description: 'Desc' }],
+    redirects: [],
+  });
+  assert.ok(customSitemap.includes('<loc>https://aahora.ahsanali.bond/custom-landing</loc>'));
+});
+

@@ -9,7 +9,7 @@ import {
   COMPANY_NAME,
   getCanonicalOrigin,
 } from '../lib/seo';
-import type { AppRoute, UserProfile } from '../types/toolnova';
+import type { AppRoute, ToolOverrideConfig, UserProfile } from '../types/toolnova';
 import { ToolIcon } from './ToolIcon';
 import { DevToolView } from './tools/DevToolViews';
 import { FileForgeToolView } from './tools/FileForgeViews';
@@ -23,6 +23,7 @@ interface ToolRunnerProps {
   user: UserProfile | null;
   favorites: string[];
   disabledTools: string[];
+  toolOverrides?: Record<string, ToolOverrideConfig>;
   onToggleFavorite: (toolId: string) => void;
   onNavigate: (r: AppRoute) => void;
 }
@@ -32,10 +33,20 @@ export function ToolRunner({
   user,
   favorites,
   disabledTools,
+  toolOverrides = {},
   onToggleFavorite,
   onNavigate,
 }: ToolRunnerProps) {
-  const tool = TOOL_BY_ID[toolId];
+  const baseTool = TOOL_BY_ID[toolId];
+  const ov = toolOverrides[toolId];
+  const tool = baseTool
+    ? {
+        ...baseTool,
+        category: ov?.category || baseTool.category,
+        tier: ov?.tier || baseTool.tier,
+        description: ov?.description || baseTool.description,
+      }
+    : undefined;
   const [savedToast, setSavedToast] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const seoContent = useMemo(() => (tool ? buildToolSeoContent(tool) : null), [tool]);
@@ -117,11 +128,17 @@ export function ToolRunner({
     );
   }
 
-  if (disabledTools.includes(tool.id)) {
+  if (disabledTools.includes(tool.id) || ov?.enabled === false || ov?.maintenance) {
     return (
-      <div className="aa-card rounded-2xl p-12 text-center">
-        <h1 className="font-display text-xl font-bold text-white">{tool.name} is temporarily disabled</h1>
-        <p className="text-sm text-slate-400 mt-2">An administrator has paused this tool.</p>
+      <div className="aa-card rounded-2xl p-12 text-center space-y-3">
+        <h1 className="font-display text-xl font-bold text-white">
+          {ov?.maintenance ? `${tool.name} is undergoing scheduled maintenance` : `${tool.name} is temporarily disabled`}
+        </h1>
+        <p className="text-sm text-slate-400 mt-2">
+          {ov?.maintenance
+            ? 'This utility will return shortly once updates complete.'
+            : 'An administrator has paused this tool.'}
+        </p>
       </div>
     );
   }

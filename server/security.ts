@@ -174,3 +174,68 @@ export function isValidDomain(domain: string): boolean {
   }
   return /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(cleaned);
 }
+
+/**
+ * Generate a cryptographically random 6-digit numeric OTP code.
+ */
+export function generateOtpCode(): string {
+  return String(crypto.randomInt(100000, 1000000));
+}
+
+/**
+ * Bind an OTP code to its challengeId using HMAC-SHA256.
+ */
+export function hashOtpCode(challengeId: string, otp: string, secret: string): string {
+  return crypto
+    .createHmac('sha256', secret)
+    .update(`${challengeId}:${otp.trim()}`)
+    .digest('hex');
+}
+
+/**
+ * Constant-time verification of an OTP against a stored HMAC hex digest.
+ */
+export function verifyOtpHash(challengeId: string, otp: string, secret: string, expectedHex: string): boolean {
+  const actual = Buffer.from(hashOtpCode(challengeId, otp, secret), 'hex');
+  const expected = Buffer.from(expectedHex, 'hex');
+  if (actual.length !== expected.length || actual.length === 0) return false;
+  return crypto.timingSafeEqual(actual, expected);
+}
+
+/**
+ * Compute hex HMAC-SHA256 signature for webhook payload verification.
+ */
+export function computeHmacWebhookSignature(timestamp: string, rawBody: string, secret: string): string {
+  return crypto
+    .createHmac('sha256', secret)
+    .update(`${timestamp}.${rawBody}`, 'utf8')
+    .digest('hex');
+}
+
+/**
+ * Verify an incoming webhook timestamp + HMAC-SHA256 signature with replay-window protection.
+ */
+export function verifyHmacWebhookSignature(
+  timestamp: string,
+  rawBody: string,
+  signatureHex: string,
+  secret: string,
+  maxSkewSec = 600
+): boolean {
+  const tsNum = Number(timestamp);
+  if (!Number.isFinite(tsNum) || tsNum <= 0) return false;
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (Math.abs(nowSec - tsNum) > maxSkewSec) return false;
+  const expected = Buffer.from(computeHmacWebhookSignature(timestamp, rawBody, secret), 'hex');
+  const actual = Buffer.from(signatureHex.trim().toLowerCase(), 'hex');
+  if (expected.length !== actual.length || expected.length === 0) return false;
+  return crypto.timingSafeEqual(actual, expected);
+}
+
+/**
+ * Normalize a transaction ID / reference string for forgiving yet exact comparison.
+ */
+export function normalizePaymentId(value: string): string {
+  return value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+

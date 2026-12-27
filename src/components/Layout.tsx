@@ -19,12 +19,20 @@ interface LayoutProps {
   onNavigate: (r: AppRoute) => void;
   user: UserProfile | null;
   disabledTools?: string[];
+  maintenanceMode?: boolean;
   children: ReactNode;
 }
 
 const MARKETING_PAGES = new Set(['home', 'pricing', 'help', 'contact', 'privacy', 'terms', 'auth', 'deploy']);
 
-export function Layout({ route, onNavigate, user, disabledTools = [], children }: LayoutProps) {
+export function Layout({
+  route,
+  onNavigate,
+  user,
+  disabledTools = [],
+  maintenanceMode = false,
+  children,
+}: LayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -39,11 +47,20 @@ export function Layout({ route, onNavigate, user, disabledTools = [], children }
   }, [disabledTools]);
 
   const isStudio = route.page === 'pdf-studio';
+  const isAdmin = route.page === 'admin';
   const isMarketing = MARKETING_PAGES.has(route.page);
 
   if (isStudio) {
     return (
       <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#080B13] text-[#F8FAFC]">
+        {children}
+      </div>
+    );
+  }
+
+  if (isAdmin) {
+    return (
+      <div className="min-h-screen w-full bg-[#070A12] text-[#F8FAFC]">
         {children}
       </div>
     );
@@ -153,7 +170,14 @@ export function Layout({ route, onNavigate, user, disabledTools = [], children }
           )}
         </header>
 
-        <main className="flex-1">{children}</main>
+        <main className="flex-1">
+          {maintenanceMode && (
+            <div className="border-b border-amber-500/30 bg-amber-500/10 text-amber-200 px-4 py-2 text-xs text-center">
+              Scheduled maintenance is currently in progress. Some server operations may experience brief interruptions.
+            </div>
+          )}
+          {children}
+        </main>
 
         <footer className="border-t border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#0D101B]">
           <div className="max-w-[1280px] mx-auto px-6 py-12 grid grid-cols-2 md:grid-cols-5 gap-8 text-sm">
@@ -318,9 +342,7 @@ export function Layout({ route, onNavigate, user, disabledTools = [], children }
         ? route.toolId
         : route.page === 'dashboard'
           ? 'Dashboard'
-          : route.page === 'admin'
-            ? 'Restricted'
-            : 'Workspace';
+          : 'Workspace';
 
   return (
     <div className="min-h-screen flex bg-[#090B14] text-[#F8FAFC]">
@@ -386,7 +408,14 @@ export function Layout({ route, onNavigate, user, disabledTools = [], children }
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">{children}</main>
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+          {maintenanceMode && (
+            <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 px-4 py-2.5 text-xs">
+              Scheduled maintenance is currently active. Core in-browser tools remain available.
+            </div>
+          )}
+          {children}
+        </main>
       </div>
     </div>
   );

@@ -78,12 +78,15 @@ fi
 if ensure_env_secret "POSTGRES_PASSWORD" 32; then
   echo "Generated POSTGRES_PASSWORD in .env"
 fi
+if ensure_env_secret "PAYMENT_WEBHOOK_SECRET" 48; then
+  echo "Generated PAYMENT_WEBHOOK_SECRET in .env"
+fi
 if ensure_env_secret "ADMIN_PASSCODE" 20; then
   CREATED_PASSCODE=true
   echo "Generated initial ADMIN_PASSCODE in .env"
 fi
 
-for pair in "PORT=3000" "MAX_CONCURRENT_JOBS=2" "MAX_UPLOAD_MB=25" "DATA_DIR=./data"; do
+for pair in "PORT=3000" "MAX_CONCURRENT_JOBS=2" "MAX_UPLOAD_MB=25" "DATA_DIR=./data" "APP_URL=https://aahora.ahsanali.bond" "RESEND_FROM_EMAIL=AAHORA <noreply@aahora.ahsanali.bond>"; do
   k="${pair%%=*}"
   v="${pair#*=}"
   if [[ -z "$(get_env_val "${k}")" ]]; then
