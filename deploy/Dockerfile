@@ -21,9 +21,7 @@ COPY --from=builder --chown=aahora:aahora /app/node_modules ./node_modules
 COPY --from=builder --chown=aahora:aahora /app/dist ./dist
 COPY --from=builder --chown=aahora:aahora /app/server.ts ./server.ts
 COPY --from=builder --chown=aahora:aahora /app/server ./server
-COPY --from=builder --chown=aahora:aahora /app/src/lib/seo.ts ./src/lib/seo.ts
-COPY --from=builder --chown=aahora:aahora /app/src/data/toolRegistry.ts ./src/data/toolRegistry.ts
-COPY --from=builder --chown=aahora:aahora /app/src/types ./src/types
+COPY --from=builder --chown=aahora:aahora /app/src ./src
 RUN mkdir -p /data && chown -R aahora:aahora /data
 USER aahora
 EXPOSE 3000
