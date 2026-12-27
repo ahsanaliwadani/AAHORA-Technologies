@@ -181,7 +181,11 @@ set -a
 set +a
 
 echo "Building and starting AAHORA stack..."
-${DOCKER} compose --env-file .env -f deploy/docker-compose.yml up -d --build
+if [[ "${DOCKER}" == "sudo "* ]]; then
+  sudo env COMPOSE_BAKE=false docker compose --env-file .env -f deploy/docker-compose.yml up -d --build
+else
+  COMPOSE_BAKE=false docker compose --env-file .env -f deploy/docker-compose.yml up -d --build
+fi
 
 echo "Waiting for AAHORA health endpoint..."
 READY=false
