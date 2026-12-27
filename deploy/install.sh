@@ -133,10 +133,16 @@ if command -v systemctl >/dev/null 2>&1; then
   ${SUDO} systemctl enable --now docker >/dev/null 2>&1 || true
 fi
 
+if [[ -d "${HOME}/.docker" && ! -w "${HOME}/.docker" ]] || [[ -e "${HOME}/.docker/buildx/.lock" && ! -w "${HOME}/.docker/buildx/.lock" ]]; then
+  if [[ -n "${SUDO}" ]]; then
+    ${SUDO} chown -R "$(id -u):$(id -g)" "${HOME}/.docker" >/dev/null 2>&1 || true
+  fi
+fi
+
 DOCKER="docker"
 if ! docker info >/dev/null 2>&1; then
-  if [[ -n "${SUDO}" ]] && ${SUDO} docker info >/dev/null 2>&1; then
-    DOCKER="${SUDO} docker"
+  if [[ -n "${SUDO}" ]] && ${SUDO} -H docker info >/dev/null 2>&1; then
+    DOCKER="${SUDO} -H docker"
     if [[ -n "${USER:-}" ]]; then
       ${SUDO} usermod -aG docker "${USER}" >/dev/null 2>&1 || true
     fi
@@ -181,11 +187,7 @@ set -a
 set +a
 
 echo "Building and starting AAHORA stack..."
-if [[ "${DOCKER}" == "sudo "* ]]; then
-  sudo env COMPOSE_BAKE=false docker compose --env-file .env -f deploy/docker-compose.yml up -d --build
-else
-  COMPOSE_BAKE=false docker compose --env-file .env -f deploy/docker-compose.yml up -d --build
-fi
+${DOCKER} compose --env-file .env -f deploy/docker-compose.yml up -d --build
 
 echo "Waiting for AAHORA health endpoint..."
 READY=false
