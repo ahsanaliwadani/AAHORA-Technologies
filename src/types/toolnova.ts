@@ -515,6 +515,7 @@ export type AppRoute =
   | { page: 'contact' }
   | { page: 'privacy' }
   | { page: 'terms' }
+  | { page: 'cookies' }
   | { page: 'deploy' }
   | { page: 'not-found'; path?: string };
 

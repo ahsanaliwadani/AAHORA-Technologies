@@ -497,7 +497,55 @@ hr {
 .cc-divider {
   height: 1px;
   width: 100%;
-  background: linear-gradient(90deg, transparent 0%, var(--cc-border-strong) 14%, rgba(167, 139, 250, 0.32) 50%, var(--cc-border-strong) 86%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, var(--cc-border-strong) 14%, rgba(167, 139, 250, 0.36) 50%, var(--cc-border-strong) 86%, transparent 100%);
+}
+
+.cc-divider-v {
+  width: 1px;
+  height: 100%;
+  min-height: 120px;
+  background: linear-gradient(180deg, transparent 0%, var(--cc-border-strong) 16%, rgba(167, 139, 250, 0.36) 50%, var(--cc-border-strong) 84%, transparent 100%);
+}
+
+/* Fix default Tailwind divide-y bright border-color inside Control Center */
+.aahora-cc .divide-y > * {
+  border-color: var(--cc-border) !important;
+}
+
+/* Enterprise data table styling inside Control Center */
+.cc-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cc-table thead tr {
+  background: rgba(167, 139, 250, 0.045);
+  border-bottom: 1px solid var(--cc-border-strong);
+}
+
+.aahora-cc[data-theme="light"] .cc-table thead tr {
+  background: rgba(118, 84, 246, 0.035);
+}
+
+.cc-table thead th {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.055em;
+  color: var(--cc-muted);
+}
+
+.cc-table tbody tr {
+  border-bottom: 1px solid var(--cc-border);
+  transition: background-color 140ms ease;
+}
+
+.cc-table tbody tr:last-child {
+  border-bottom: 0;
+}
+
+.cc-table tbody tr:hover {
+  background-color: var(--cc-row-hover);
 }
 
 /* Refined global scrollbars */
@@ -668,6 +716,71 @@ hr {
 
 .cc-btn-danger:active:not(:disabled) {
   transform: scale(0.98);
+}
+
+.aahora-cc[data-theme="light"] .cc-btn-danger {
+  background-color: rgba(220, 38, 38, 0.08);
+  border-color: rgba(220, 38, 38, 0.24);
+  color: #dc2626;
+}
+
+.aahora-cc[data-theme="light"] .cc-btn-danger:hover:not(:disabled) {
+  background-color: rgba(220, 38, 38, 0.14);
+  border-color: rgba(220, 38, 38, 0.38);
+}
+
+.cc-btn-success {
+  background-color: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  color: #34d399;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.cc-btn-success:hover:not(:disabled) {
+  background-color: rgba(16, 185, 129, 0.24);
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.cc-btn-success:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.aahora-cc[data-theme="light"] .cc-btn-success {
+  background-color: rgba(5, 150, 105, 0.09);
+  border-color: rgba(5, 150, 105, 0.24);
+  color: #059669;
+}
+
+.aahora-cc[data-theme="light"] .cc-btn-success:hover:not(:disabled) {
+  background-color: rgba(5, 150, 105, 0.16);
+  border-color: rgba(5, 150, 105, 0.38);
+}
+
+.cc-btn-warning {
+  background-color: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  color: #fbbf24;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.cc-btn-warning:hover:not(:disabled) {
+  background-color: rgba(245, 158, 11, 0.24);
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.cc-btn-warning:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.aahora-cc[data-theme="light"] .cc-btn-warning {
+  background-color: rgba(217, 119, 6, 0.09);
+  border-color: rgba(217, 119, 6, 0.25);
+  color: #b45309;
+}
+
+.aahora-cc[data-theme="light"] .cc-btn-warning:hover:not(:disabled) {
+  background-color: rgba(217, 119, 6, 0.16);
+  border-color: rgba(217, 119, 6, 0.38);
 }
 
 .cc-row {

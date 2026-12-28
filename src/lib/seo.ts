@@ -141,9 +141,11 @@ export function buildToolSeoContent(tool: ToolDefinition): {
       {
         q: `How does ${tool.name} handle my data privacy?`,
         a:
-          tool.processing === 'browser'
-            ? `${tool.name} executes directly inside your browser. Your inputs and files stay on your device and are not uploaded to our servers.`
-            : `${tool.name} sends only the specific URL or domain you submit through our server with strict private-network blocking and response caps.`,
+          tool.id === 'ai-background-remover'
+            ? `${tool.name} keeps your images strictly on your device during cutout, refinement, and PNG export. Photos are never uploaded externally or shared with analytics systems.`
+            : tool.processing === 'browser'
+              ? `${tool.name} executes directly inside your browser. Your inputs and files stay on your device and are not uploaded to our servers.`
+              : `${tool.name} sends only the specific URL or domain you submit through our server with strict private-network blocking and response caps.`,
       },
       {
         q: `Can I use ${tool.name} on mobile and tablet devices?`,

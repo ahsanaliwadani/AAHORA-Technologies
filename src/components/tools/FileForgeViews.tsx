@@ -3,6 +3,7 @@ import JSZip from 'jszip';
 import { ArrowDown, ArrowUp, Download, Trash2 } from 'lucide-react';
 import { FileDropzone } from '../ui';
 import { computeHashes, downloadBlob, downloadText, formatBytes, hexToRgb, rgbToHsl } from '../../lib/devUtils';
+import { BackgroundRemoverStudio } from './BackgroundRemoverStudio';
 import { readFileAsDataUrl, transformImage, type ProcessedImageResult } from '../../lib/imageUtils';
 import {
   addPageNumbersPdf,
@@ -56,6 +57,10 @@ export function FileForgeToolView({ toolId }: { toolId: string }) {
     ].includes(toolId)
   ) {
     return <PdfUtilityView toolId={toolId} />;
+  }
+
+  if (toolId === 'ai-background-remover') {
+    return <BackgroundRemoverStudio />;
   }
 
   if (

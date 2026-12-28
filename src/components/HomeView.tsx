@@ -30,6 +30,7 @@ interface HomeViewProps {
 }
 
 const QUICK_WORKFLOWS = [
+  { label: 'Remove Background', route: { page: 'tool', toolId: 'ai-background-remover' } as AppRoute },
   { label: 'Edit PDF', route: { page: 'pdf-studio' } as AppRoute },
   { label: 'Merge PDF', route: { page: 'tool', toolId: 'merge-pdf' } as AppRoute },
   { label: 'Compress Image', route: { page: 'tool', toolId: 'image-compressor' } as AppRoute },
@@ -226,7 +227,7 @@ export function HomeView({ onNavigate, plans, disabledTools, announcements }: Ho
                               {t.name}
                             </div>
                             <div className="text-xs text-[var(--aa-muted)] truncate">
-                              {t.subcategory} · {t.processing === 'browser' ? 'In browser' : 'Server'}
+                              {t.subcategory} · {t.id === 'ai-background-remover' ? 'On-device' : t.processing === 'browser' ? 'In browser' : 'Server'}
                             </div>
                           </div>
                         </div>
@@ -563,7 +564,7 @@ export function HomeView({ onNavigate, plans, disabledTools, announcements }: Ho
                 <span>{t.subcategory}</span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  {t.processing === 'browser' ? 'In browser' : t.processing === 'server' ? 'Server' : 'Hybrid'}
+                  {t.id === 'ai-background-remover' ? 'On-device' : t.processing === 'browser' ? 'In browser' : t.processing === 'server' ? 'Server' : 'Hybrid'}
                 </span>
               </div>
             </button>

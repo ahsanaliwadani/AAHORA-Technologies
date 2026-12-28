@@ -281,11 +281,13 @@ export function ToolDirectory({
                     {t.subcategory} ·{' '}
                     {toolOverrides[t.id]?.maintenance
                       ? 'Maintenance'
-                      : t.processing === 'browser'
-                        ? 'In browser'
-                        : t.processing === 'server'
-                          ? 'Server'
-                          : 'Hybrid'}
+                      : t.id === 'ai-background-remover'
+                        ? 'On-device'
+                        : t.processing === 'browser'
+                          ? 'In browser'
+                          : t.processing === 'server'
+                            ? 'Server'
+                            : 'Hybrid'}
                   </span>
                   <button
                     type="button"

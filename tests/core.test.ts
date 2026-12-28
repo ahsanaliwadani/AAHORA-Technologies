@@ -440,3 +440,67 @@ test('Generated Apps Script parses real NayaPay Cha-Ching email accurately', asy
   assert.equal(extracted.tidLast11, '60792680374');
   assert.equal(extracted.senderName, 'Ahsan Ali (easypaisa Bank - Raast)');
 });
+
+test('AI Background Remover registry & matte refinement operations work accurately', async () => {
+  const bgTool = TOOL_REGISTRY.find((t) => t.id === 'ai-background-remover');
+  assert.ok(bgTool, 'ai-background-remover should exist in TOOL_REGISTRY');
+  assert.equal(bgTool.category, 'image');
+
+  const { buildRefinedAlpha, DEFAULT_ADJUSTMENTS } = await import('../src/lib/bgRemoverEngine.ts');
+  const w = 11;
+  const h = 11;
+  const base = new Uint8ClampedArray(w * h);
+  // Centered 5x5 solid square (x,y in 3..7)
+  for (let y = 3; y <= 7; y++) {
+    for (let x = 3; x <= 7; x++) {
+      base[y * w + x] = 255;
+    }
+  }
+
+  // Eroding by 1px must shrink the 5x5 square to 3x3 (edge x=3 becomes 0, center x=5 stays 255)
+  const eroded = buildRefinedAlpha(base, w, h, {
+    ...DEFAULT_ADJUSTMENTS,
+    edgeShift: -1,
+    edgeSmooth: 0,
+    feather: 0,
+    edgeCleanup: 0,
+  });
+  assert.equal(eroded[3 * w + 3], 0);
+  assert.equal(eroded[5 * w + 5], 255);
+
+  // Dilating by 1px must expand the 5x5 square to x=2..8
+  const dilated = buildRefinedAlpha(base, w, h, {
+    ...DEFAULT_ADJUSTMENTS,
+    edgeShift: 1,
+    edgeSmooth: 0,
+    feather: 0,
+    edgeCleanup: 0,
+  });
+  assert.equal(dilated[2 * w + 2], 255);
+  assert.equal(dilated[1 * w + 1], 0);
+
+  // Feathering creates smooth partial alpha values at boundary
+  const feathered = buildRefinedAlpha(base, w, h, {
+    ...DEFAULT_ADJUSTMENTS,
+    edgeShift: 0,
+    edgeSmooth: 0,
+    feather: 2,
+    edgeCleanup: 0,
+  });
+  assert.ok(feathered[2 * w + 5] > 0 && feathered[2 * w + 5] < 255);
+
+  // Brush delta restores an external pixel and erases a center pixel
+  const brushDelta = new Int16Array(w * h);
+  brushDelta[0] = 255;
+  brushDelta[5 * w + 5] = -255;
+  const brushed = buildRefinedAlpha(
+    base,
+    w,
+    h,
+    { ...DEFAULT_ADJUSTMENTS, edgeSmooth: 0, feather: 0, edgeCleanup: 0 },
+    brushDelta
+  );
+  assert.equal(brushed[0], 255);
+  assert.equal(brushed[5 * w + 5], 0);
+});
+

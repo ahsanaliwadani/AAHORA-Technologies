@@ -1,16 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  Check,
   Clock,
   Cookie,
   ExternalLink,
   Lock,
   Megaphone,
   ShieldAlert,
+  ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Wrench,
   X,
 } from 'lucide-react';
+import {
+  getCookieConsent,
+  OPEN_COOKIE_PREFS_EVENT,
+  saveCookieConsent,
+} from '../lib/cookieConsent';
 import type {
   AnnouncementItem,
   AnnouncementSeverity,
@@ -518,6 +526,46 @@ export function OpeningPopupModal({
   );
 }
 
+const DEFAULT_COOKIE_BODY =
+  'AAHORA uses cookies and similar technologies to keep the platform running smoothly, improve your experience, understand website performance, and provide relevant features. You can accept all cookies, reject optional cookies, or customize your preferences at any time.';
+
+function cleanCookieBody(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return DEFAULT_COOKIE_BODY;
+  // Strip duplicated heading if entered inside the admin message field
+  const withoutTitle = trimmed.replace(/^your privacy matters to us[\s:.—\-–]*/i, '').trim();
+  return withoutTitle || DEFAULT_COOKIE_BODY;
+}
+
+const COOKIE_CATEGORIES: Array<{
+  key: 'essential' | 'analytics' | 'functional' | 'marketing';
+  title: string;
+  description: string;
+  locked?: boolean;
+}> = [
+  {
+    key: 'essential',
+    title: 'Essential Cookies',
+    description: 'Required for core website functionality, security, and account access.',
+    locked: true,
+  },
+  {
+    key: 'analytics',
+    title: 'Analytics Cookies',
+    description: 'Help us understand how visitors use AAHORA and improve our services.',
+  },
+  {
+    key: 'functional',
+    title: 'Functional Cookies',
+    description: 'Remember your preferences and settings for a more personalized experience.',
+  },
+  {
+    key: 'marketing',
+    title: 'Marketing Cookies',
+    description: 'Help measure promotional campaigns and deliver relevant content, where enabled.',
+  },
+];
+
 export function CookieNoticeBar({
   settings,
   onNavigate,
@@ -525,50 +573,270 @@ export function CookieNoticeBar({
   settings?: Partial<SiteSettingsConfig>;
   onNavigate: (r: AppRoute) => void;
 }) {
-  const [accepted, setAccepted] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('aahora-cookie-ack') === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [hasSaved, setHasSaved] = useState<boolean>(() => Boolean(getCookieConsent()));
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [analytics, setAnalytics] = useState<boolean>(() => Boolean(getCookieConsent()?.analytics));
+  const [functional, setFunctional] = useState<boolean>(() => Boolean(getCookieConsent()?.functional ?? true));
+  const [marketing, setMarketing] = useState<boolean>(() => Boolean(getCookieConsent()?.marketing));
 
-  if (!settings?.cookieNoticeEnabled || accepted) return null;
+  useEffect(() => {
+    const handleOpen = () => {
+      const existing = getCookieConsent();
+      setAnalytics(Boolean(existing?.analytics));
+      setFunctional(existing ? existing.functional : true);
+      setMarketing(Boolean(existing?.marketing));
+      setPrefsOpen(true);
+    };
+    window.addEventListener(OPEN_COOKIE_PREFS_EVENT, handleOpen);
+    return () => window.removeEventListener(OPEN_COOKIE_PREFS_EVENT, handleOpen);
+  }, []);
+
+  const applyChoice = (next: { analytics: boolean; functional: boolean; marketing: boolean }) => {
+    saveCookieConsent(next);
+    setAnalytics(next.analytics);
+    setFunctional(next.functional);
+    setMarketing(next.marketing);
+    setHasSaved(true);
+    setPrefsOpen(false);
+  };
+
+  const showBanner = Boolean(settings?.cookieNoticeEnabled) && !hasSaved && !prefsOpen;
+  if (!showBanner && !prefsOpen) return null;
+
+  const descriptionText = cleanCookieBody(settings?.cookieNoticeText);
 
   return (
-    <div className="fixed bottom-4 left-4 right-4 sm:right-auto sm:max-w-md z-[80] aa-card rounded-2xl p-4 shadow-2xl flex items-start gap-3 text-xs aa-animate-in">
-      <div className="w-8 h-8 rounded-xl bg-[#7654F6]/15 text-[#A78BFA] flex items-center justify-center shrink-0">
-        <Cookie className="w-4 h-4" />
-      </div>
-      <div className="space-y-2 flex-1 min-w-0">
-        <p className="text-[var(--aa-muted)] leading-relaxed">
-          {settings.cookieNoticeText?.trim() ||
-            'We use essential storage to keep your workspace preferences, theme, and session secure.'}{' '}
-          <button
-            type="button"
-            onClick={() => onNavigate({ page: 'privacy' })}
-            className="text-[var(--aa-primary)] hover:underline font-medium cursor-pointer"
-          >
-            Learn more
-          </button>
-        </p>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setAccepted(true);
-              try {
-                localStorage.setItem('aahora-cookie-ack', '1');
-              } catch {
-                // ignore
-              }
-            }}
-            className="aa-btn-primary px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
-          >
-            Got it
-          </button>
+    <>
+      {showBanner && (
+        <div
+          role="dialog"
+          aria-live="polite"
+          aria-label="Cookie consent notice"
+          className="fixed bottom-4 inset-x-4 sm:bottom-6 sm:inset-x-6 z-[90] flex justify-center pointer-events-none"
+        >
+          <div className="pointer-events-auto w-full max-w-4xl rounded-2xl border border-[var(--aa-border-strong)] bg-[var(--aa-surface)]/95 backdrop-blur-xl shadow-[0_24px_64px_-16px_rgba(0,0,0,0.68)] overflow-hidden aa-animate-in">
+            <div className="h-[2px] w-full bg-gradient-to-r from-[#7654F6] via-[#A78BFA] to-[#F09BCB]" />
+            <div className="p-5 sm:p-6 space-y-4">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#7654F6]/15 border border-[#7654F6]/30 text-[#A78BFA] flex items-center justify-center shrink-0 mt-0.5">
+                    <Cookie className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-1.5 min-w-0">
+                    <h2 className="font-display text-base font-bold text-[var(--aa-text)] tracking-tight">
+                      Your Privacy Matters to Us
+                    </h2>
+                    <p className="text-xs sm:text-[13px] text-[var(--aa-muted)] leading-relaxed max-w-2xl">
+                      {descriptionText}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => applyChoice({ analytics: true, functional: true, marketing: true })}
+                    className="aa-btn-primary px-4 h-9.5 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    Accept All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyChoice({ analytics: false, functional: false, marketing: false })}
+                    className="aa-btn-secondary px-4 h-9.5 rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer"
+                  >
+                    Reject Optional
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPrefsOpen(true)}
+                    className="px-3.5 h-9.5 rounded-xl border border-[var(--aa-border-strong)] hover:bg-[var(--aa-hover)] text-[var(--aa-text)] text-xs font-medium whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#A78BFA]" />
+                    Customize Preferences
+                  </button>
+                </div>
+              </div>
+
+              <div className="aa-divider" />
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--aa-subtle)]">
+                <span>Essential cookies remain active to keep AAHORA secure and functional.</span>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate({ page: 'cookies' })}
+                    className="text-[var(--aa-primary)] hover:underline font-medium cursor-pointer"
+                  >
+                    Cookie Policy
+                  </button>
+                  <span aria-hidden="true" className="opacity-40">|</span>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate({ page: 'privacy' })}
+                    className="text-[var(--aa-primary)] hover:underline font-medium cursor-pointer"
+                  >
+                    Privacy Policy
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
+      )}
+
+      {prefsOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cookie preferences"
+          className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setPrefsOpen(false)}
+        >
+          <div
+            className="w-full max-w-xl rounded-3xl overflow-hidden aa-card aa-card-rim aa-popover-in shadow-2xl max-h-[90vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="h-[2px] w-full bg-gradient-to-r from-[#7654F6] via-[#A78BFA] to-[#F09BCB] shrink-0" />
+
+            <div className="px-6 py-5 border-b border-[var(--aa-border)] flex items-start justify-between gap-4 shrink-0">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#7654F6]/15 border border-[#7654F6]/30 text-[#A78BFA] flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="font-display text-lg font-bold text-[var(--aa-text)]">
+                    Your Privacy Matters to Us
+                  </h2>
+                  <p className="text-xs text-[var(--aa-muted)] mt-0.5 leading-relaxed">
+                    Choose which optional cookie categories AAHORA may use. You can update these settings anytime from the footer.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close cookie preferences"
+                onClick={() => setPrefsOpen(false)}
+                className="w-8 h-8 rounded-lg hover:bg-[var(--aa-hover)] text-[var(--aa-muted)] hover:text-[var(--aa-text)] inline-flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-3 overflow-y-auto">
+              {COOKIE_CATEGORIES.map((cat) => {
+                const checked =
+                  cat.key === 'essential'
+                    ? true
+                    : cat.key === 'analytics'
+                      ? analytics
+                      : cat.key === 'functional'
+                        ? functional
+                        : marketing;
+
+                const toggle = () => {
+                  if (cat.locked) return;
+                  if (cat.key === 'analytics') setAnalytics((v) => !v);
+                  if (cat.key === 'functional') setFunctional((v) => !v);
+                  if (cat.key === 'marketing') setMarketing((v) => !v);
+                };
+
+                return (
+                  <div
+                    key={cat.key}
+                    className="rounded-2xl border border-[var(--aa-border)] bg-[var(--aa-bg-secondary)]/75 p-4 flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-display text-sm font-semibold text-[var(--aa-text)]">
+                          {cat.title}
+                        </span>
+                        {cat.locked && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-semibold uppercase tracking-wider">
+                            Always On
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[var(--aa-muted)] leading-relaxed">
+                        {cat.description}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={checked}
+                      aria-label={cat.title}
+                      disabled={cat.locked}
+                      onClick={toggle}
+                      className={`relative w-11 h-6 rounded-full shrink-0 mt-0.5 transition-colors ${
+                        cat.locked ? 'bg-emerald-500/75 cursor-not-allowed opacity-85' : checked ? 'bg-[#7654F6] cursor-pointer' : 'bg-slate-600/55 cursor-pointer'
+                      }`}
+                    >
+                      <span
+                        className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                          checked ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="px-6 py-4 border-t border-[var(--aa-border)] bg-[var(--aa-bg-secondary)]/55 space-y-3 shrink-0">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => applyChoice({ analytics: false, functional: false, marketing: false })}
+                  className="aa-btn-secondary px-4 h-9.5 rounded-xl text-xs font-medium cursor-pointer"
+                >
+                  Reject Optional
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyChoice({ analytics, functional, marketing })}
+                  className="px-4 h-9.5 rounded-xl border border-[#7654F6]/45 bg-[#7654F6]/15 hover:bg-[#7654F6]/25 text-[var(--aa-primary)] text-xs font-semibold cursor-pointer transition-colors"
+                >
+                  Save Preferences
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyChoice({ analytics: true, functional: true, marketing: true })}
+                  className="aa-btn-primary px-4 h-9.5 rounded-xl text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  Accept All
+                </button>
+              </div>
+              <div className="flex items-center justify-center gap-2.5 text-[11px] text-[var(--aa-subtle)]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrefsOpen(false);
+                    onNavigate({ page: 'cookies' });
+                  }}
+                  className="text-[var(--aa-primary)] hover:underline font-medium cursor-pointer"
+                >
+                  Cookie Policy
+                </button>
+                <span aria-hidden="true" className="opacity-40">|</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrefsOpen(false);
+                    onNavigate({ page: 'privacy' });
+                  }}
+                  className="text-[var(--aa-primary)] hover:underline font-medium cursor-pointer"
+                >
+                  Privacy Policy
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

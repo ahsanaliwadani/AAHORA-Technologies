@@ -203,11 +203,13 @@ export function ToolRunner({
             <span>{tool.subcategory}</span>
             <span aria-hidden="true">·</span>
             <span>
-              {tool.processing === 'browser'
-                ? 'Processes privately in your browser'
-                : tool.processing === 'server'
-                  ? 'Uses protected server lookup'
-                  : 'Hybrid processing'}
+              {tool.id === 'ai-background-remover'
+                ? 'Private on-device studio'
+                : tool.processing === 'browser'
+                  ? 'Processes privately in your browser'
+                  : tool.processing === 'server'
+                    ? 'Uses protected server lookup'
+                    : 'Hybrid processing'}
             </span>
             <span aria-hidden="true">·</span>
             <span className="capitalize">{tool.tier} tier</span>
@@ -299,9 +301,11 @@ export function ToolRunner({
               Privacy model
             </h2>
             <p className="text-xs text-[var(--aa-muted)] leading-relaxed">
-              {tool.processing === 'browser'
-                ? 'Runs directly in your browser using client-side JavaScript/WebAssembly. Inputs and files stay on your device.'
-                : 'Sends only the requested URL or domain to the AAHORA server with loopback blocking, timeouts, and size caps.'}
+              {tool.id === 'ai-background-remover'
+                ? 'Your images remain strictly on your device during cutout, edge refinement, background replacement, and PNG export.'
+                : tool.processing === 'browser'
+                  ? 'Runs directly in your browser using client-side JavaScript/WebAssembly. Inputs and files stay on your device.'
+                  : 'Sends only the requested URL or domain to the AAHORA server with loopback blocking, timeouts, and size caps.'}
             </p>
             <button
               type="button"

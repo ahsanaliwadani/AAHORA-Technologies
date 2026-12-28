@@ -19,7 +19,7 @@ export const TOOL_CATEGORIES: ToolCategoryMeta[] = [
     id: 'image',
     name: 'Image Tools',
     shortName: 'Images',
-    description: 'Convert, compress, resize, crop, rotate, inspect, and pick colors from images.',
+    description: 'Remove backgrounds, convert, compress, resize, crop, rotate, inspect, and pick colors from images.',
     icon: 'Image',
   },
   {
@@ -157,6 +157,34 @@ export const TOOL_REGISTRY: ToolDefinition[] = [
   tool('http-status-ref', 'HTTP Status Reference', 'developer', 'Reference', 'Searchable reference of HTTP 1xx–5xx status codes, meanings, and usage notes.', 'BookOpen'),
 
   // === IMAGE TOOLS (FileForge) ===
+  tool(
+    'ai-background-remover',
+    'AI Background Remover',
+    'image',
+    'AI Cutout',
+    'Automatically isolate subjects and remove backgrounds with live edge refinement, feathering, before/after comparison, and custom backdrop replacement.',
+    'Layers',
+    {
+      popular: true,
+      isNew: true,
+      keywords: [
+        'background remover',
+        'remove background',
+        'remove bg',
+        'transparent png',
+        'cutout',
+        'subject isolation',
+        'portrait cutout',
+        'product photo',
+        'erase background',
+      ],
+      howTo: [
+        'Drag and drop PNG, JPG, JPEG, or WEBP photos (or test with a studio sample).',
+        'Preview automatic AI subject detection with the interactive before/after slider.',
+        'Refine edges, adjust feathering, swap backgrounds, or export transparent PNGs.',
+      ],
+    }
+  ),
   tool('image-converter', 'Image Format Converter', 'image', 'Convert', 'Convert images cleanly between PNG, JPG, and WebP with quality control.', 'RefreshCw', { popular: true }),
   tool('image-compressor', 'Image Compressor', 'image', 'Optimize', 'Compress JPG, PNG, and WebP files client-side with instant before/after byte savings.', 'Minimize2', { popular: true }),
   tool('image-resizer', 'Image Resizer', 'image', 'Edit', 'Resize images to exact pixel dimensions with optional aspect-ratio locking.', 'Maximize2'),

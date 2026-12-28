@@ -17,6 +17,7 @@ import { ToolRunner } from './components/ToolRunner';
 import { Button } from './components/ui';
 import { getCategoryMeta, TOOL_BY_ID } from './data/toolRegistry';
 import { api, setAuthToken } from './lib/api';
+import { COOKIE_CONSENT_CHANGED_EVENT, hasAnalyticsConsent } from './lib/cookieConsent';
 import { recordRecentToolId } from './lib/recentTools';
 import {
   applyPageSeo,
@@ -157,6 +158,7 @@ function parseRouteFromLocation(): AppRoute {
   if (seg === 'contact') return { page: 'contact' };
   if (seg === 'privacy') return { page: 'privacy' };
   if (seg === 'terms') return { page: 'terms' };
+  if (seg === 'cookies') return { page: 'cookies' };
   if (seg === 'deploy') return { page: 'deploy' };
   return { page: 'not-found', path: `/${pathOnly}` };
 }
@@ -178,6 +180,7 @@ function routeToHash(r: AppRoute): string {
     case 'contact': return '#/contact';
     case 'privacy': return '#/privacy';
     case 'terms': return '#/terms';
+    case 'cookies': return '#/cookies';
     case 'deploy': return '#/deploy';
     case 'not-found': return `#${r.path || '/404'}`;
   }
@@ -199,7 +202,12 @@ function applyOptionalAnalytics(analytics?: PublicConfig['analytics']) {
   setVerify('msvalidate.01', analytics.bingVerification);
 
   const gaId = analytics.gaMeasurementId;
-  if (gaId && /^G-[A-Z0-9]+$/i.test(gaId) && !document.querySelector(`script[data-aahora-ga="${gaId}"]`)) {
+  if (
+    gaId &&
+    hasAnalyticsConsent() &&
+    /^G-[A-Z0-9]+$/i.test(gaId) &&
+    !document.querySelector(`script[data-aahora-ga="${gaId}"]`)
+  ) {
     const s = document.createElement('script');
     s.async = true;
     s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`;
@@ -233,6 +241,7 @@ export default function App() {
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [registrationOpen, setRegistrationOpen] = useState(true);
   const [siteSettings, setSiteSettings] = useState<PublicConfig['siteSettings']>();
+  const [analyticsConfig, setAnalyticsConfig] = useState<PublicConfig['analytics']>();
   const [seoSettings, setSeoSettings] = useState<Partial<SeoSettings> | undefined>(undefined);
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -372,6 +381,13 @@ export default function App() {
           canonicalPath: '/terms',
         });
         break;
+      case 'cookies':
+        applyPageSeo({
+          title: `Cookie Policy | ${BRAND_NAME}`,
+          description: `Learn how ${COMPANY_NAME} uses essential, analytics, functional, and marketing cookies and manage your preferences.`,
+          canonicalPath: '/cookies',
+        });
+        break;
       case 'auth':
         applyPageSeo({
           title: `${route.mode === 'register' ? 'Create Account' : route.mode === 'forgot' ? 'Password Recovery' : 'Sign In'} | ${BRAND_NAME}`,
@@ -427,6 +443,7 @@ export default function App() {
         setSiteSettings(cfg.siteSettings);
         setRegistrationOpen(cfg.siteSettings?.registrationOpen !== false);
         setSeoSettings(cfg.seoSettings);
+        setAnalyticsConfig(cfg.analytics);
         applyOptionalAnalytics(cfg.analytics);
       })
       .catch(() => {});
@@ -435,6 +452,14 @@ export default function App() {
   useEffect(() => {
     loadPublicConfig();
   }, [loadPublicConfig]);
+
+  useEffect(() => {
+    const onConsentChanged = () => {
+      if (analyticsConfig) applyOptionalAnalytics(analyticsConfig);
+    };
+    window.addEventListener(COOKIE_CONSENT_CHANGED_EVENT, onConsentChanged);
+    return () => window.removeEventListener(COOKIE_CONSENT_CHANGED_EVENT, onConsentChanged);
+  }, [analyticsConfig]);
 
   const navigate = useCallback((next: AppRoute) => {
     setRoute(next);
@@ -579,6 +604,13 @@ export default function App() {
       {route.page === 'contact' && <ContactView onNavigate={navigate} />}
       {route.page === 'privacy' && <LegalView type="privacy" onNavigate={navigate} />}
       {route.page === 'terms' && <LegalView type="terms" onNavigate={navigate} />}
+      {route.page === 'cookies' && (
+        <LegalView
+          type="cookies"
+          cookiePolicySummary={siteSettings?.cookiePolicySummary}
+          onNavigate={navigate}
+        />
+      )}
       {route.page === 'deploy' && <DeployKitView />}
       {route.page === 'not-found' && (
         <div className="max-w-xl mx-auto px-6 py-28 text-center space-y-5 aa-animate-in">

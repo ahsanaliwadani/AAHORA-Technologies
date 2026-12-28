@@ -5,6 +5,7 @@ import {
   Bug,
   Check,
   CheckCircle2,
+  Cookie,
   Copy,
   Download,
   FileText,
@@ -17,9 +18,11 @@ import {
   Scale,
   Send,
   ShieldCheck,
+  SlidersHorizontal,
   User,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { openCookiePreferences } from '../lib/cookieConsent';
 import { downloadText } from '../lib/devUtils';
 import type { AppRoute } from '../types/toolnova';
 import { BrandEmblem, BrandLogo } from './BrandLogo';
@@ -252,6 +255,68 @@ const TERMS_SECTIONS: LegalSection[] = [
       'We may revise these Terms periodically to reflect new capabilities, legal requirements, or operational changes. Continued use of AAHORA after updated Terms are posted indicates acceptance of the revised Terms.',
       'For questions about these Terms, licensing, or abuse reports, please reach out via our Contact Support page.',
     ],
+  },
+];
+
+const COOKIES_SECTIONS: LegalSection[] = [
+  {
+    id: 'overview',
+    title: '1. How AAHORA Uses Cookies',
+    paragraphs: [
+      'AAHORA uses cookies and browser storage (such as localStorage and sessionStorage) to keep the platform running smoothly, preserve your workspace preferences, secure authenticated sessions, and understand overall performance.',
+      'You can accept all cookies, reject optional cookies, or customize each optional category at any time using our Cookie Preferences dialog.',
+    ],
+  },
+  {
+    id: 'essential',
+    title: '2. Essential Cookies (Always Active)',
+    paragraphs: [
+      'These technologies are strictly necessary for core platform functionality, security, fraud prevention, and account authentication. They cannot be turned off.',
+    ],
+    bullets: [
+      'Session authentication tokens and CSRF/security protections.',
+      'Remembering your saved Cookie Preferences choice.',
+      'Maintaining temporary state during active tool execution and checkout verification.',
+    ],
+  },
+  {
+    id: 'analytics',
+    title: '3. Analytics Cookies',
+    paragraphs: [
+      'Analytics cookies help us understand how visitors navigate AAHORA, which tools are most useful, and where errors or slowdowns occur so we can improve reliability and speed.',
+      'Optional analytics scripts are only initialized after you grant Analytics consent.',
+    ],
+  },
+  {
+    id: 'functional',
+    title: '4. Functional Cookies & Storage',
+    paragraphs: [
+      'Functional storage remembers your personalization preferences for a smoother repeat experience across visits.',
+    ],
+    bullets: [
+      'Dark or light theme selection and workspace layout preferences.',
+      'Recently used tools and local favorite tool shortcuts.',
+      'Dismissed announcement bar and popup frequency limits.',
+    ],
+  },
+  {
+    id: 'marketing',
+    title: '5. Marketing Cookies',
+    paragraphs: [
+      'Where enabled, marketing cookies help measure promotional campaign effectiveness and present relevant platform offers. These remain off if you choose Reject Optional.',
+    ],
+  },
+  {
+    id: 'manage',
+    title: '6. Managing Your Preferences',
+    paragraphs: [
+      'You can change or withdraw your consent at any time by clicking "Cookie Preferences" in the website footer or using the button on this page. You may also clear or block cookies in your browser settings.',
+    ],
+    callout: {
+      tone: 'info',
+      title: 'Browser-First Privacy',
+      text: 'Even when optional cookies are enabled, files processed by browser-mode tools and PDF Studio remain local on your device and are not sent to analytics or advertising services.',
+    },
   },
 ];
 
@@ -782,13 +847,20 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
 
 export function LegalView({
   type,
+  cookiePolicySummary,
   onNavigate,
 }: {
-  type: 'privacy' | 'terms';
+  type: 'privacy' | 'terms' | 'cookies';
+  cookiePolicySummary?: string;
   onNavigate?: (r: AppRoute) => void;
 }) {
   const isPrivacy = type === 'privacy';
-  const sections = useMemo(() => (isPrivacy ? PRIVACY_SECTIONS : TERMS_SECTIONS), [isPrivacy]);
+  const isCookies = type === 'cookies';
+  const sections = useMemo(() => {
+    if (isPrivacy) return PRIVACY_SECTIONS;
+    if (isCookies) return COOKIES_SECTIONS;
+    return TERMS_SECTIONS;
+  }, [isPrivacy, isCookies]);
   const [activeId, setActiveId] = useState(sections[0].id);
 
   const summaryItems = isPrivacy
@@ -796,14 +868,21 @@ export function LegalView({
         'Browser-mode PDF, image, code & text tools stay on your device',
         'No selling or brokering of personal data',
         'Server lookups enforce SSRF blocking & 256 KB caps',
-        'Optional analytics remain off unless configured',
+        'Optional analytics remain off unless you opt in',
       ]
-    : [
-        'You retain full ownership of every file you process',
-        'Authorized files & public URLs only — no abusive scanning',
-        'Visual signatures are not PKI/eIDAS legal certificates',
-        'Text editing uses cover masks & matched vector overlays',
-      ];
+    : isCookies
+      ? [
+          'Essential cookies keep login & security functioning',
+          'Analytics cookies load only after your consent',
+          'Functional storage saves theme & tool preferences',
+          'Change or withdraw consent anytime from the footer',
+        ]
+      : [
+          'You retain full ownership of every file you process',
+          'Authorized files & public URLs only — no abusive scanning',
+          'Visual signatures are not PKI/eIDAS legal certificates',
+          'Text editing uses cover masks & matched vector overlays',
+        ];
 
   const scrollToSection = (id: string) => {
     setActiveId(id);
@@ -828,15 +907,26 @@ export function LegalView({
             <BrandEmblem className="w-28 h-28 sm:w-32 sm:h-32" alt="AAHORA Technologies emblem" />
             <div className="space-y-2">
               <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#7654F6] dark:text-[#A78BFA]">
-                {isPrivacy ? <ShieldCheck className="w-4 h-4" /> : <Scale className="w-4 h-4" />}
+                {isPrivacy ? (
+                  <ShieldCheck className="w-4 h-4" />
+                ) : isCookies ? (
+                  <Cookie className="w-4 h-4" />
+                ) : (
+                  <Scale className="w-4 h-4" />
+                )}
                 AAHORA Technologies · Legal
               </div>
               <h1 className="font-display text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white tracking-tight">
-                {isPrivacy ? 'Privacy Policy' : 'Terms of Service'}
+                {isPrivacy ? 'Privacy Policy' : isCookies ? 'Cookie Policy' : 'Terms of Service'}
               </h1>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
                 Effective &amp; last updated: <strong className="text-slate-800 dark:text-slate-200">{LEGAL_EFFECTIVE_DATE}</strong> · Founded by Ahsan Ali
               </p>
+              {isCookies && cookiePolicySummary?.trim() && (
+                <p className="text-xs text-slate-600 dark:text-slate-300 max-w-xl leading-relaxed pt-1">
+                  {cookiePolicySummary.trim()}
+                </p>
+              )}
             </div>
           </div>
 
@@ -856,15 +946,32 @@ export function LegalView({
                 <button
                   onClick={() => onNavigate({ page: 'terms' })}
                   className={`px-3 py-1.5 rounded-md cursor-pointer transition-colors ${
-                    !isPrivacy
+                    type === 'terms'
                       ? 'bg-white dark:bg-[#7654F6] text-slate-900 dark:text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   Terms
                 </button>
+                <button
+                  onClick={() => onNavigate({ page: 'cookies' })}
+                  className={`px-3 py-1.5 rounded-md cursor-pointer transition-colors ${
+                    isCookies
+                      ? 'bg-white dark:bg-[#7654F6] text-slate-900 dark:text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Cookies
+                </button>
               </div>
             )}
+            <button
+              type="button"
+              onClick={openCookiePreferences}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#7654F6] hover:bg-[#6442e8] text-white text-xs font-medium cursor-pointer transition-colors"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" /> Cookie Preferences
+            </button>
             <button
               onClick={() => window.print()}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
@@ -981,7 +1088,11 @@ export function LegalView({
             <div className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0E1322] flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
               <div className="space-y-0.5">
                 <div className="font-display font-semibold text-sm text-slate-900 dark:text-white">
-                  {isPrivacy ? 'Ready to read our Terms of Service?' : 'Want to review how we handle data?'}
+                  {isPrivacy
+                    ? 'Ready to read our Terms of Service?'
+                    : isCookies
+                      ? 'Want to review our full Privacy Policy?'
+                      : 'Want to review how we handle data?'}
                 </div>
                 <p className="text-xs text-slate-500">
                   Operated by AAHORA Technologies · Founded by Ahsan Ali

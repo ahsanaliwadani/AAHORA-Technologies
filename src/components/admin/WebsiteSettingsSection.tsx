@@ -886,7 +886,7 @@ export function WebsiteSettingsSection({
               </div>
               <ToggleRow
                 title="Show Cookie Consent Notice"
-                description="Display a compact bottom-left privacy & storage banner to new visitors."
+                description="Display the floating privacy banner with Accept All, Reject Optional, and Customize Preferences controls."
                 checked={Boolean(draft.cookieNoticeEnabled)}
                 onChange={(v) => setDraft((p) => ({ ...p, cookieNoticeEnabled: v }))}
               />
@@ -897,7 +897,7 @@ export function WebsiteSettingsSection({
                 <textarea
                   value={draft.cookieNoticeText || ''}
                   onChange={(e) => setDraft((p) => ({ ...p, cookieNoticeText: e.target.value }))}
-                  placeholder="We use essential storage to keep your workspace preferences, theme, and session secure."
+                  placeholder="AAHORA uses cookies and similar technologies to keep the platform running smoothly, improve your experience, understand website performance, and provide relevant features."
                   className="cc-input w-full mt-1 h-20 p-3 rounded-xl"
                 />
               </div>

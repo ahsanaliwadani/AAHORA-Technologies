@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { TOOL_CATEGORIES, TOOL_REGISTRY } from '../data/toolRegistry';
+import { openCookiePreferences } from '../lib/cookieConsent';
 import type { AppRoute, SiteSettingsConfig, UserProfile } from '../types/toolnova';
 import { BrandLogo } from './BrandLogo';
 import { GlobalSearchBar } from './GlobalSearchBar';
@@ -237,6 +238,8 @@ export function Layout({
               <ul className="space-y-2.5 text-[var(--aa-muted)]">
                 <li><button type="button" onClick={() => onNavigate({ page: 'privacy' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Privacy Policy</button></li>
                 <li><button type="button" onClick={() => onNavigate({ page: 'terms' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Terms of Service</button></li>
+                <li><button type="button" onClick={() => onNavigate({ page: 'cookies' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Cookie Policy</button></li>
+                <li><button type="button" onClick={openCookiePreferences} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Cookie Preferences</button></li>
               </ul>
             </div>
           </div>

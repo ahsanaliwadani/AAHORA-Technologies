@@ -221,12 +221,13 @@ export function ConfirmModal({
             {description}
           </p>
         </div>
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cc-divider" />
+        <div className="flex justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className="px-4 py-2 rounded-xl cc-elevated text-xs font-medium cursor-pointer"
+            className="cc-btn-secondary px-4 py-2 rounded-xl text-xs font-medium cursor-pointer"
           >
             Cancel
           </button>

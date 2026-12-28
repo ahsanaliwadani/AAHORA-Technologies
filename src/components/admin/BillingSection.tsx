@@ -191,6 +191,8 @@ export function BillingSection({
                   </div>
                 </div>
 
+                <div className="cc-divider" />
+
                 <div>
                   <label className="text-[11px] font-medium" style={{ color: 'var(--cc-muted)' }}>
                     Audience Subtitle
@@ -283,6 +285,8 @@ export function BillingSection({
                   />
                 </div>
 
+                <div className="cc-divider" />
+
                 <button
                   type="button"
                   disabled={savingPlanId === p.id}
@@ -307,7 +311,7 @@ export function BillingSection({
                       setSavingPlanId(null);
                     }
                   }}
-                  className="w-full h-9 rounded-xl bg-[#7654F6] hover:bg-[#6442e8] disabled:opacity-60 text-white font-semibold cursor-pointer"
+                  className="cc-btn-primary w-full h-9 rounded-xl disabled:opacity-60 font-semibold cursor-pointer"
                 >
                   {savingPlanId === p.id ? 'Saving...' : `Save ${p.name} Plan`}
                 </button>
@@ -360,6 +364,8 @@ export function BillingSection({
           <div className="flex items-center gap-2 font-display text-sm font-bold">
             <Tag className="w-4 h-4 text-[#A78BFA]" /> Create Coupon Code
           </div>
+
+          <div className="cc-divider" />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
             <div className="lg:col-span-2">
@@ -440,6 +446,8 @@ export function BillingSection({
             </div>
           </div>
 
+          <div className="cc-divider" />
+
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
               <div>
@@ -469,7 +477,7 @@ export function BillingSection({
             <button
               type="submit"
               disabled={creatingCoupon}
-              className="inline-flex items-center gap-1.5 px-4 h-9 rounded-xl bg-[#7654F6] hover:bg-[#6442e8] disabled:opacity-60 text-white font-semibold cursor-pointer"
+              className="cc-btn-primary inline-flex items-center gap-1.5 px-4 h-9 rounded-xl disabled:opacity-60 font-semibold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               {creatingCoupon ? 'Creating...' : 'Create Coupon'}
@@ -483,65 +491,67 @@ export function BillingSection({
             description="Create a percentage or fixed-USD coupon code above to incentivize upgrades."
           />
         ) : (
-          <div className="cc-card rounded-2xl overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="border-b text-left" style={{ borderColor: 'var(--cc-border)', color: 'var(--cc-muted)' }}>
-                <tr>
-                  <th className="py-3 px-4">Code</th>
-                  <th className="py-3 px-4">Discount</th>
-                  <th className="py-3 px-4">Scope</th>
-                  <th className="py-3 px-4">Usage</th>
-                  <th className="py-3 px-4">Expires</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y" style={{ borderColor: 'var(--cc-border)' }}>
-                {overview.coupons.map((c) => (
-                  <tr key={c.id} className="cc-row">
-                    <td className="py-3 px-4 font-mono font-bold text-[#A78BFA]">{c.code}</td>
-                    <td className="py-3 px-4 font-mono tabular-nums">
-                      {c.type === 'percentage' ? `${c.value}% OFF` : `$${c.value} USD OFF`}
-                    </td>
-                    <td className="py-3 px-4 uppercase">{c.planRestriction}</td>
-                    <td className="py-3 px-4 font-mono tabular-nums">
-                      {c.usedCount} / {c.maxUses} <span className="opacity-60">(max {c.perUserLimit}/user)</span>
-                    </td>
-                    <td className="py-3 px-4 font-mono tabular-nums" style={{ color: 'var(--cc-muted)' }}>
-                      {c.expiresAt ? new Date(c.expiresAt).toLocaleDateString() : 'Never'}
-                    </td>
-                    <td className="py-3 px-4">
-                      <StatusPill label={c.active ? 'Active' : 'Paused'} tone={c.active ? 'success' : 'warning'} />
-                    </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            await api.adminUpdateCoupon(c.id, { active: !c.active });
-                            onChanged();
-                            onToast('info', `${c.code} ${!c.active ? 'activated' : 'paused'}.`);
-                          } catch (err) {
-                            onToast('error', err instanceof Error ? err.message : 'Update failed.');
-                          }
-                        }}
-                        className="px-2.5 py-1 rounded-lg cc-elevated text-xs font-medium cursor-pointer"
-                      >
-                        {c.active ? 'Pause' : 'Activate'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteCouponTarget(c)}
-                        className="p-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-400 cursor-pointer inline-flex"
-                        title="Delete coupon"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
+          <div className="cc-card rounded-2xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="cc-table text-xs">
+                <thead>
+                  <tr className="text-left">
+                    <th className="py-3 px-4">Code</th>
+                    <th className="py-3 px-4">Discount</th>
+                    <th className="py-3 px-4">Scope</th>
+                    <th className="py-3 px-4">Usage</th>
+                    <th className="py-3 px-4">Expires</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {overview.coupons.map((c) => (
+                    <tr key={c.id}>
+                      <td className="py-3 px-4 font-mono font-bold text-[#A78BFA]">{c.code}</td>
+                      <td className="py-3 px-4 font-mono tabular-nums">
+                        {c.type === 'percentage' ? `${c.value}% OFF` : `$${c.value} USD OFF`}
+                      </td>
+                      <td className="py-3 px-4 uppercase">{c.planRestriction}</td>
+                      <td className="py-3 px-4 font-mono tabular-nums">
+                        {c.usedCount} / {c.maxUses} <span className="opacity-60">(max {c.perUserLimit}/user)</span>
+                      </td>
+                      <td className="py-3 px-4 font-mono tabular-nums" style={{ color: 'var(--cc-muted)' }}>
+                        {c.expiresAt ? new Date(c.expiresAt).toLocaleDateString() : 'Never'}
+                      </td>
+                      <td className="py-3 px-4">
+                        <StatusPill label={c.active ? 'Active' : 'Paused'} tone={c.active ? 'success' : 'warning'} />
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await api.adminUpdateCoupon(c.id, { active: !c.active });
+                              onChanged();
+                              onToast('info', `${c.code} ${!c.active ? 'activated' : 'paused'}.`);
+                            } catch (err) {
+                              onToast('error', err instanceof Error ? err.message : 'Update failed.');
+                            }
+                          }}
+                          className="cc-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer"
+                        >
+                          {c.active ? 'Pause' : 'Activate'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteCouponTarget(c)}
+                          className="cc-btn-danger p-1.5 rounded-lg cursor-pointer inline-flex align-middle"
+                          title="Delete coupon"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
 
@@ -571,9 +581,10 @@ export function BillingSection({
   // Default: Payments & NayaPay Gateway view
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-xl sm:text-2xl font-bold">Payments & NayaPay Gateway</h1>
+          <h1 className="font-display text-xl sm:text-2xl font-bold">Payments &amp; NayaPay Gateway</h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--cc-muted)' }}>
             Manage QR checkout orders, process refunds, inspect Gmail webhook alerts, and configure Apps Script automation.
           </p>
@@ -581,7 +592,7 @@ export function BillingSection({
         <button
           type="button"
           onClick={() => exportOrdersCsv(filteredOrders)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl cc-elevated text-xs font-medium cursor-pointer"
+          className="cc-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" /> Export Orders CSV
         </button>
@@ -589,7 +600,7 @@ export function BillingSection({
 
       {/* Integration Status Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="cc-card rounded-2xl p-5 space-y-3">
+        <div className="cc-card rounded-2xl p-5 space-y-3.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <MailCheck className="w-4 h-4 text-[#A78BFA]" />
@@ -600,12 +611,15 @@ export function BillingSection({
               tone={overview.integrations.resendConfigured ? 'success' : 'warning'}
             />
           </div>
-          <div className="text-xs space-y-1" style={{ color: 'var(--cc-muted)' }}>
-            <div>
-              Sender: <span className="font-mono" style={{ color: 'var(--cc-text)' }}>{overview.integrations.resendFrom}</span>
+          <div className="cc-divider" />
+          <div className="text-xs space-y-1.5" style={{ color: 'var(--cc-muted)' }}>
+            <div className="flex items-center justify-between gap-3">
+              <span>Sender</span>
+              <span className="font-mono truncate" style={{ color: 'var(--cc-text)' }}>{overview.integrations.resendFrom}</span>
             </div>
-            <div>
-              Domain URL: <span className="font-mono text-[#A78BFA]">{overview.integrations.appUrl}</span>
+            <div className="flex items-center justify-between gap-3">
+              <span>Domain URL</span>
+              <span className="font-mono text-[#A78BFA] truncate">{overview.integrations.appUrl}</span>
             </div>
           </div>
           <button
@@ -622,13 +636,13 @@ export function BillingSection({
                 setTestingResend(false);
               }
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#7654F6] hover:bg-[#6442e8] disabled:opacity-60 text-white text-xs font-medium cursor-pointer"
+            className="cc-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl disabled:opacity-60 text-xs font-semibold cursor-pointer"
           >
             <Send className="w-3.5 h-3.5" /> {testingResend ? 'Sending...' : 'Send Test Verification Email'}
           </button>
         </div>
 
-        <div className="cc-card rounded-2xl p-5 space-y-3">
+        <div className="cc-card rounded-2xl p-5 space-y-3.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <CreditCard className="w-4 h-4 text-[#F09BCB]" />
@@ -651,10 +665,11 @@ export function BillingSection({
               }
             />
           </div>
-          <div className="text-xs space-y-1" style={{ color: 'var(--cc-muted)' }}>
-            <div>
-              Last Activity:{' '}
-              <span className="font-mono" style={{ color: 'var(--cc-text)' }}>
+          <div className="cc-divider" />
+          <div className="text-xs space-y-2" style={{ color: 'var(--cc-muted)' }}>
+            <div className="flex items-center justify-between gap-3">
+              <span>Last Activity</span>
+              <span className="font-mono truncate" style={{ color: 'var(--cc-text)' }}>
                 {overview.paymentSettings.lastWebhookPingAt
                   ? `${new Date(overview.paymentSettings.lastWebhookPingAt).toLocaleString()} (${
                       overview.paymentSettings.lastWebhookStatus || 'OK'
@@ -662,11 +677,11 @@ export function BillingSection({
                   : 'Waiting for first Apps Script execution'}
               </span>
             </div>
-            <div className="flex items-center gap-2 pt-1">
+            <div className="flex items-center gap-2 pt-0.5">
               <input
                 readOnly
                 value={webhookEndpoint}
-                className="cc-input flex-1 h-8 px-2.5 rounded-lg font-mono text-[11px]"
+                className="cc-input flex-1 h-8.5 px-2.5 rounded-lg font-mono text-[11px]"
               />
               <button
                 type="button"
@@ -675,7 +690,7 @@ export function BillingSection({
                   setCopiedWebhook(true);
                   window.setTimeout(() => setCopiedWebhook(false), 1800);
                 }}
-                className="px-2.5 h-8 rounded-lg cc-elevated text-xs inline-flex items-center gap-1 cursor-pointer"
+                className="cc-btn-secondary px-3 h-8.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
               >
                 {copiedWebhook ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                 Copy
@@ -686,17 +701,20 @@ export function BillingSection({
       </div>
 
       {/* NayaPay QR & Account Settings */}
-      <div className="cc-card rounded-2xl p-5 grid grid-cols-1 md:grid-cols-[180px_1fr] gap-5 items-center">
-        <div className="cc-elevated flex flex-col items-center p-3 rounded-xl">
-          <div className="bg-white p-2 rounded-xl">
+      <div className="cc-card rounded-2xl p-5 grid grid-cols-1 md:grid-cols-[188px_1px_1fr] gap-5 items-center">
+        <div className="cc-elevated flex flex-col items-center p-3.5 rounded-xl">
+          <div className="bg-white p-2 rounded-xl shadow-sm">
             <img src={overview.paymentSettings.qrUrl} alt="NayaPay QR" className="w-32 h-32 object-contain" />
           </div>
-          <div className="mt-2 inline-flex items-center gap-1 text-[11px]" style={{ color: 'var(--cc-muted)' }}>
-            <QrCode className="w-3 h-3" /> Active Checkout QR
+          <div className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-medium" style={{ color: 'var(--cc-muted)' }}>
+            <QrCode className="w-3.5 h-3.5 text-[#A78BFA]" /> Active Checkout QR
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div className="hidden md:block cc-divider-v" />
+        <div className="md:hidden cc-divider" />
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
           <div>
             <label style={{ color: 'var(--cc-muted)' }}>Account Holder Name</label>
             <input
@@ -732,7 +750,8 @@ export function BillingSection({
               className="cc-input w-full mt-1 h-9 px-3 rounded-xl font-mono"
             />
           </div>
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-2 space-y-3 pt-1">
+            <div className="cc-divider" />
             <button
               type="button"
               disabled={savingPaySettings}
@@ -753,7 +772,7 @@ export function BillingSection({
                   setSavingPaySettings(false);
                 }
               }}
-              className="px-4 py-2 rounded-xl bg-[#7654F6] hover:bg-[#6442e8] disabled:opacity-60 text-white font-semibold cursor-pointer"
+              className="cc-btn-primary px-4 py-2 rounded-xl disabled:opacity-60 font-semibold cursor-pointer"
             >
               {savingPaySettings ? 'Saving...' : 'Save Payment Account Settings'}
             </button>
@@ -762,15 +781,20 @@ export function BillingSection({
       </div>
 
       {/* Customer Payment Orders Table */}
-      <div className="cc-card rounded-2xl overflow-x-auto">
-        <div className="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2" style={{ borderColor: 'var(--cc-border)' }}>
-          <span className="text-sm font-semibold">Customer Payment Orders ({filteredOrders.length})</span>
+      <div className="cc-card rounded-2xl overflow-hidden">
+        <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div>
+            <span className="text-sm font-semibold">Customer Payment Orders ({filteredOrders.length})</span>
+            <p className="text-[11px] mt-0.5" style={{ color: 'var(--cc-muted)' }}>
+              Review QR checkout submissions, approve upgrades, issue refunds, or clean up old records.
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <input
               value={orderSearch}
               onChange={(e) => setOrderSearch(e.target.value)}
               placeholder="Search ref, email, TID..."
-              className="cc-input h-8 px-3 rounded-lg text-xs w-48"
+              className="cc-input h-8.5 px-3 rounded-lg text-xs w-48"
             />
             <div className="cc-elevated flex items-center gap-1 p-1 rounded-lg">
               {(['all', 'pending', 'verified', 'rejected', 'refunded'] as const).map((f) => (
@@ -778,7 +802,7 @@ export function BillingSection({
                   key={f}
                   type="button"
                   onClick={() => setOrderFilter(f)}
-                  className={`px-2.5 py-1 rounded-md text-xs capitalize cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-md text-xs capitalize cursor-pointer transition-colors ${
                     orderFilter === f ? 'bg-[#7654F6] text-white font-medium' : 'opacity-75 hover:opacity-100'
                   }`}
                 >
@@ -789,26 +813,29 @@ export function BillingSection({
           </div>
         </div>
 
-        <table className="w-full text-xs">
-          <thead className="border-b text-left" style={{ borderColor: 'var(--cc-border)', color: 'var(--cc-muted)' }}>
-            <tr>
-              <th className="py-2.5 px-4">Ref</th>
-              <th className="py-2.5 px-4">Customer</th>
-              <th className="py-2.5 px-4">Plan</th>
-              <th className="py-2.5 px-4">Amount</th>
-              <th className="py-2.5 px-4">TID / Sender</th>
-              <th className="py-2.5 px-4">Status</th>
-              <th className="py-2.5 px-4 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y" style={{ borderColor: 'var(--cc-border)' }}>
-            {filteredOrders.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="p-8 text-center" style={{ color: 'var(--cc-muted)' }}>
-                  No payment orders match this filter.
-                </td>
+        <div className="cc-divider" />
+
+        <div className="overflow-x-auto">
+          <table className="cc-table text-xs">
+            <thead>
+              <tr className="text-left">
+                <th className="py-2.5 px-4">Ref</th>
+                <th className="py-2.5 px-4">Customer</th>
+                <th className="py-2.5 px-4">Plan</th>
+                <th className="py-2.5 px-4">Amount</th>
+                <th className="py-2.5 px-4">TID / Sender</th>
+                <th className="py-2.5 px-4">Status</th>
+                <th className="py-2.5 px-4 text-right">Actions</th>
               </tr>
-            ) : (
+            </thead>
+            <tbody>
+              {filteredOrders.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="p-8 text-center" style={{ color: 'var(--cc-muted)' }}>
+                    No payment orders match this filter.
+                  </td>
+                </tr>
+              ) : (
               filteredOrders.map((o) => (
                 <tr key={o.id} className="cc-row">
                   <td className="py-2.5 px-4 font-mono font-semibold">{o.referenceCode}</td>
@@ -876,7 +903,7 @@ export function BillingSection({
                               onToast('error', err instanceof Error ? err.message : 'Approval failed.');
                             }
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 font-medium cursor-pointer"
+                          className="cc-btn-success px-2.5 py-1 rounded-lg font-medium cursor-pointer"
                         >
                           Approve
                         </button>
@@ -886,7 +913,7 @@ export function BillingSection({
                             setRejectOrderTarget(o);
                             setRejectReason('');
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-red-500/20 text-red-300 hover:bg-red-500/30 font-medium cursor-pointer"
+                          className="cc-btn-danger px-2.5 py-1 rounded-lg font-medium cursor-pointer"
                         >
                           <XCircle className="w-3 h-3 inline mr-0.5" />
                           Reject
@@ -900,7 +927,7 @@ export function BillingSection({
                           setRefundOrderTarget(o);
                           setRefundReason('');
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 font-medium cursor-pointer transition-colors"
+                        className="cc-btn-warning inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-medium cursor-pointer"
                       >
                         <RotateCcw className="w-3 h-3" /> Refund
                       </button>
@@ -916,14 +943,15 @@ export function BillingSection({
                   </td>
                 </tr>
               ))
-            )}
-          </tbody>
-        </table>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* Gmail Inspector */}
-      <div className="cc-card rounded-2xl overflow-x-auto">
-        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="cc-card rounded-2xl overflow-hidden">
+        <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
           <div>
             <span className="text-sm font-semibold">Gmail Payment Notification Inspector</span>
             <p className="text-[11px] mt-0.5" style={{ color: 'var(--cc-muted)' }}>
@@ -954,93 +982,95 @@ export function BillingSection({
           )}
         </div>
         <div className="cc-divider" />
-        <table className="w-full text-xs">
-          <thead className="border-b text-left" style={{ borderColor: 'var(--cc-border)', color: 'var(--cc-muted)' }}>
-            <tr>
-              <th className="py-2.5 px-4">Subject / Sender</th>
-              <th className="py-2.5 px-4">Amount</th>
-              <th className="py-2.5 px-4">TID / Last 11</th>
-              <th className="py-2.5 px-4">Match</th>
-              <th className="py-2.5 px-4 text-right">Received / Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y" style={{ borderColor: 'var(--cc-border)' }}>
-            {overview.gmailEvents.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="p-6 text-center" style={{ color: 'var(--cc-muted)' }}>
-                  No Gmail notifications received yet. Run the Apps Script below to connect.
-                </td>
+        <div className="overflow-x-auto">
+          <table className="cc-table text-xs">
+            <thead>
+              <tr className="text-left">
+                <th className="py-2.5 px-4">Subject / Sender</th>
+                <th className="py-2.5 px-4">Amount</th>
+                <th className="py-2.5 px-4">TID / Last 11</th>
+                <th className="py-2.5 px-4">Match</th>
+                <th className="py-2.5 px-4 text-right">Received / Actions</th>
               </tr>
-            ) : (
-              overview.gmailEvents.map((g) => (
-                <tr key={g.id} className="cc-row">
-                  <td className="py-2.5 px-4 max-w-sm">
-                    <div className="font-medium truncate">{g.subject}</div>
-                    <div className="text-[11px] truncate" style={{ color: 'var(--cc-muted)' }}>
-                      {g.from}
-                      {g.extractedSender ? ` · ${g.extractedSender}` : ''}
-                    </div>
-                    {g.snippet && (
-                      <div className="text-[11px] line-clamp-2 mt-0.5 opacity-80" style={{ color: 'var(--cc-muted)' }}>
-                        {g.snippet}
-                      </div>
-                    )}
-                  </td>
-                  <td className="py-2.5 px-4 font-mono tabular-nums text-[#A78BFA] whitespace-nowrap">
-                    {g.extractedAmountPkr ? `Rs. ${g.extractedAmountPkr.toLocaleString()}` : '—'}
-                  </td>
-                  <td className="py-2.5 px-4 font-mono">
-                    <div className="break-all max-w-[200px]">{g.extractedTid || g.extractedReference || '—'}</div>
-                    {g.extractedTidLast11 && (
-                      <div className="text-[10px] mt-0.5 text-emerald-400">
-                        Last 11: {g.extractedTidLast11}
-                      </div>
-                    )}
-                  </td>
-                  <td className="py-2.5 px-4">
-                    <StatusPill
-                      label={g.matchStatus}
-                      tone={g.matchStatus === 'matched' ? 'success' : g.matchStatus === 'ping' ? 'accent' : 'warning'}
-                    />
-                    {g.matchedUserEmail && (
-                      <div className="text-[10px] mt-1 font-mono" style={{ color: 'var(--cc-muted)' }}>
-                        {g.matchedUserEmail}
-                      </div>
-                    )}
-                  </td>
-                  <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                    <div className="text-[11px] font-mono tabular-nums mb-1.5" style={{ color: 'var(--cc-muted)' }}>
-                      {new Date(g.receivedAt).toLocaleString()}
-                    </div>
-                    <div className="inline-flex items-center gap-1.5">
-                      {g.matchStatus !== 'ping' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMatchEventTarget(g);
-                            setMatchSearch(g.extractedTidLast11 || g.extractedReference || '');
-                          }}
-                          className="cc-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
-                        >
-                          <Link2 className="w-3 h-3 text-[#A78BFA]" />
-                          {g.matchStatus === 'matched' ? 'Re-match' : 'Match Order'}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setDeleteEventTarget(g)}
-                        title="Delete notification"
-                        className="cc-btn-danger p-1.5 rounded-lg inline-flex items-center justify-center cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+            </thead>
+            <tbody>
+              {overview.gmailEvents.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-6 text-center" style={{ color: 'var(--cc-muted)' }}>
+                    No Gmail notifications received yet. Run the Apps Script below to connect.
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : (
+                overview.gmailEvents.map((g) => (
+                  <tr key={g.id}>
+                    <td className="py-2.5 px-4 max-w-sm">
+                      <div className="font-medium truncate">{g.subject}</div>
+                      <div className="text-[11px] truncate" style={{ color: 'var(--cc-muted)' }}>
+                        {g.from}
+                        {g.extractedSender ? ` · ${g.extractedSender}` : ''}
+                      </div>
+                      {g.snippet && (
+                        <div className="text-[11px] line-clamp-2 mt-0.5 opacity-80" style={{ color: 'var(--cc-muted)' }}>
+                          {g.snippet}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#A78BFA] whitespace-nowrap">
+                      {g.extractedAmountPkr ? `Rs. ${g.extractedAmountPkr.toLocaleString()}` : '—'}
+                    </td>
+                    <td className="py-2.5 px-4 font-mono">
+                      <div className="break-all max-w-[200px]">{g.extractedTid || g.extractedReference || '—'}</div>
+                      {g.extractedTidLast11 && (
+                        <div className="text-[10px] mt-0.5 text-emerald-400">
+                          Last 11: {g.extractedTidLast11}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-4">
+                      <StatusPill
+                        label={g.matchStatus}
+                        tone={g.matchStatus === 'matched' ? 'success' : g.matchStatus === 'ping' ? 'accent' : 'warning'}
+                      />
+                      {g.matchedUserEmail && (
+                        <div className="text-[10px] mt-1 font-mono" style={{ color: 'var(--cc-muted)' }}>
+                          {g.matchedUserEmail}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                      <div className="text-[11px] font-mono tabular-nums mb-1.5" style={{ color: 'var(--cc-muted)' }}>
+                        {new Date(g.receivedAt).toLocaleString()}
+                      </div>
+                      <div className="inline-flex items-center gap-1.5">
+                        {g.matchStatus !== 'ping' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMatchEventTarget(g);
+                              setMatchSearch(g.extractedTidLast11 || g.extractedReference || '');
+                            }}
+                            className="cc-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
+                          >
+                            <Link2 className="w-3 h-3 text-[#A78BFA]" />
+                            {g.matchStatus === 'matched' ? 'Re-match' : 'Match Order'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setDeleteEventTarget(g)}
+                          title="Delete notification"
+                          className="cc-btn-danger p-1.5 rounded-lg inline-flex items-center justify-center cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* Google Apps Script Code */}
@@ -1065,12 +1095,13 @@ export function BillingSection({
               setCopiedScript(true);
               window.setTimeout(() => setCopiedScript(false), 2000);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#7654F6] hover:bg-[#6442e8] text-white text-xs font-semibold cursor-pointer"
+            className="cc-btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
           >
             {copiedScript ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
             {copiedScript ? 'Copied Code.gs!' : 'Copy Complete Apps Script'}
           </button>
         </div>
+        <div className="cc-divider" />
         <pre className="cc-elevated p-4 rounded-xl text-[11px] leading-relaxed font-mono overflow-x-auto max-h-[380px]">
           {appsScriptCode}
         </pre>
@@ -1078,15 +1109,27 @@ export function BillingSection({
 
       {/* Reject Order Modal */}
       {rejectOrderTarget && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md cc-card rounded-2xl p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between">
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setRejectOrderTarget(null)}
+        >
+          <div
+            className="w-full max-w-md cc-card rounded-2xl p-6 space-y-4 shadow-2xl"
+            style={{ borderColor: 'var(--cc-border-strong)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3">
               <h3 className="font-display text-lg font-bold">Reject Payment {rejectOrderTarget.referenceCode}</h3>
-              <button type="button" onClick={() => setRejectOrderTarget(null)} className="cursor-pointer opacity-70 hover:opacity-100">
+              <button
+                type="button"
+                onClick={() => setRejectOrderTarget(null)}
+                className="p-1.5 rounded-lg cc-elevated cursor-pointer opacity-80 hover:opacity-100"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-xs" style={{ color: 'var(--cc-muted)' }}>
+            <div className="cc-divider" />
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--cc-muted)' }}>
               Optionally explain why TID {rejectOrderTarget.tid || '(none)'} was rejected so the user can resubmit.
             </p>
             <input
@@ -1095,11 +1138,12 @@ export function BillingSection({
               placeholder="e.g. Transaction ID not found or amount mismatch"
               className="cc-input w-full h-10 px-3 rounded-xl text-xs"
             />
+            <div className="cc-divider" />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setRejectOrderTarget(null)}
-                className="px-4 py-2 rounded-xl cc-elevated text-xs font-medium cursor-pointer"
+                className="cc-btn-secondary px-4 py-2 rounded-xl text-xs font-medium cursor-pointer"
               >
                 Cancel
               </button>
@@ -1119,7 +1163,7 @@ export function BillingSection({
                     setOrderActionBusy(false);
                   }
                 }}
-                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
               >
                 Confirm Rejection
               </button>
@@ -1130,15 +1174,27 @@ export function BillingSection({
 
       {/* Refund Order Modal */}
       {refundOrderTarget && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md cc-card rounded-2xl p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between">
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setRefundOrderTarget(null)}
+        >
+          <div
+            className="w-full max-w-md cc-card rounded-2xl p-6 space-y-4 shadow-2xl"
+            style={{ borderColor: 'var(--cc-border-strong)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3">
               <h3 className="font-display text-lg font-bold">Refund Order {refundOrderTarget.referenceCode}</h3>
-              <button type="button" onClick={() => setRefundOrderTarget(null)} className="cursor-pointer opacity-70 hover:opacity-100">
+              <button
+                type="button"
+                onClick={() => setRefundOrderTarget(null)}
+                className="p-1.5 rounded-lg cc-elevated cursor-pointer opacity-80 hover:opacity-100"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-xs" style={{ color: 'var(--cc-muted)' }}>
+            <div className="cc-divider" />
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--cc-muted)' }}>
               Marks Rs. {refundOrderTarget.amountPkr.toLocaleString()} as refunded and downgrades {refundOrderTarget.userEmail} back to Free.
             </p>
             <input
@@ -1147,11 +1203,12 @@ export function BillingSection({
               placeholder="Refund reason (recorded in audit log)"
               className="cc-input w-full h-10 px-3 rounded-xl text-xs"
             />
+            <div className="cc-divider" />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setRefundOrderTarget(null)}
-                className="px-4 py-2 rounded-xl cc-elevated text-xs font-medium cursor-pointer"
+                className="cc-btn-secondary px-4 py-2 rounded-xl text-xs font-medium cursor-pointer"
               >
                 Cancel
               </button>
@@ -1171,7 +1228,7 @@ export function BillingSection({
                     setOrderActionBusy(false);
                   }
                 }}
-                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
               >
                 Confirm Refund
               </button>
