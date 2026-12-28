@@ -147,25 +147,35 @@ export function UsersSection({
   }, [selectedUserIdExternal, openDrawer, onClearExternalUser]);
 
   const toggleSelect = (id: string) => {
-    if (id === currentAdminId) return;
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
   const toggleSelectAllPage = () => {
-    const selectable = users.filter((u) => u.id !== currentAdminId).map((u) => u.id);
-    const allSelected = selectable.length > 0 && selectable.every((id) => selectedIds.includes(id));
+    const pageIds = users.map((u) => u.id);
+    const allSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
     if (allSelected) {
-      setSelectedIds((prev) => prev.filter((id) => !selectable.includes(id)));
+      setSelectedIds((prev) => prev.filter((id) => !pageIds.includes(id)));
     } else {
-      setSelectedIds((prev) => Array.from(new Set([...prev, ...selectable])));
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...pageIds])));
     }
   };
 
+  const nonSelfSelectedIds = selectedIds.filter((id) => id !== currentAdminId);
+  const includesSelfSelection = selectedIds.includes(currentAdminId);
+
   const runBulk = async (action: 'ban' | 'unban' | 'set_plan' | 'revoke_sessions' | 'delete', plan?: PlanTier) => {
     if (!selectedIds.length) return;
+    if (nonSelfSelectedIds.length === 0) {
+      setBulkDeleteConfirm(false);
+      onToast(
+        'info',
+        'Your own admin account is protected from bulk changes. Open the inspector drawer to edit your profile.'
+      );
+      return;
+    }
     setBulkBusy(true);
     try {
-      const res = await api.adminBulkUsers({ userIds: selectedIds, action, plan });
+      const res = await api.adminBulkUsers({ userIds: nonSelfSelectedIds, action, plan });
       onToast('success', `Bulk action (${action}) updated ${res.affected} account(s).`);
       setSelectedIds([]);
       setBulkDeleteConfirm(false);
@@ -342,61 +352,84 @@ export function UsersSection({
 
       {/* Bulk Action Bar */}
       {selectedIds.length > 0 && (
-        <div className="cc-elevated rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <span className="font-semibold">
-            {selectedIds.length} user(s) selected
-          </span>
+        <div className="rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs border border-[#7654F6]/35 bg-[#7654F6]/10">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="font-semibold tabular-nums">
+              {selectedIds.length} user{selectedIds.length === 1 ? '' : 's'} selected
+            </span>
+            {includesSelfSelection && (
+              <span className="text-[11px]" style={{ color: 'var(--cc-muted)' }}>
+                (Your own admin account is skipped in bulk actions)
+              </span>
+            )}
+          </div>
           <div className="flex flex-wrap items-center gap-2">
+            {selectedIds.length === 1 && (
+              <button
+                type="button"
+                onClick={() => void openDrawer(selectedIds[0])}
+                className="px-3 py-1.5 rounded-lg bg-[#7654F6] hover:bg-[#6442e8] text-white font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                Inspect User
+              </button>
+            )}
             <button
               type="button"
-              disabled={bulkBusy}
+              disabled={bulkBusy || nonSelfSelectedIds.length === 0}
               onClick={() => runBulk('set_plan', 'pro')}
-              className="px-2.5 py-1.5 rounded-lg bg-violet-600/25 text-violet-300 border border-violet-500/30 cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-violet-600/25 hover:bg-violet-600/35 text-violet-300 border border-violet-500/30 cursor-pointer disabled:opacity-40 whitespace-nowrap shrink-0 transition-colors"
             >
               Set Pro
             </button>
             <button
               type="button"
-              disabled={bulkBusy}
+              disabled={bulkBusy || nonSelfSelectedIds.length === 0}
               onClick={() => runBulk('set_plan', 'free')}
-              className="px-2.5 py-1.5 rounded-lg cc-card cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg cc-card cursor-pointer disabled:opacity-40 whitespace-nowrap shrink-0"
             >
               Set Free
             </button>
             <button
               type="button"
-              disabled={bulkBusy}
+              disabled={bulkBusy || nonSelfSelectedIds.length === 0}
               onClick={() => runBulk('revoke_sessions')}
-              className="px-2.5 py-1.5 rounded-lg cc-card cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg cc-card cursor-pointer disabled:opacity-40 whitespace-nowrap shrink-0"
             >
               Revoke Sessions
             </button>
             <button
               type="button"
-              disabled={bulkBusy}
+              disabled={bulkBusy || nonSelfSelectedIds.length === 0}
               onClick={() => runBulk('ban')}
-              className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 cursor-pointer disabled:opacity-40 whitespace-nowrap shrink-0 transition-colors"
             >
               Suspend
             </button>
             <button
               type="button"
-              disabled={bulkBusy}
+              disabled={bulkBusy || nonSelfSelectedIds.length === 0}
               onClick={() => runBulk('unban')}
-              className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 cursor-pointer disabled:opacity-40 whitespace-nowrap shrink-0 transition-colors"
             >
               Restore
             </button>
             {canDeleteUsers && (
               <button
                 type="button"
-                disabled={bulkBusy}
+                disabled={bulkBusy || nonSelfSelectedIds.length === 0}
                 onClick={() => setBulkDeleteConfirm(true)}
-                className="px-2.5 py-1.5 rounded-lg bg-red-500/15 text-red-400 border border-red-500/30 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 cursor-pointer disabled:opacity-40 whitespace-nowrap shrink-0 transition-colors"
               >
                 Delete Selected
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className="px-2.5 py-1.5 rounded-lg cc-elevated cursor-pointer whitespace-nowrap shrink-0 opacity-85 hover:opacity-100"
+            >
+              Clear
+            </button>
           </div>
         </div>
       )}
@@ -423,13 +456,28 @@ export function UsersSection({
           <table className="w-full text-xs">
             <thead className="border-b text-left" style={{ borderColor: 'var(--cc-border)', color: 'var(--cc-muted)' }}>
               <tr>
-                <th className="py-3 px-4 w-8">
-                  <button type="button" onClick={toggleSelectAllPage} className="cursor-pointer">
-                    {users.filter((u) => u.id !== currentAdminId).length > 0 &&
-                    users.filter((u) => u.id !== currentAdminId).every((u) => selectedIds.includes(u.id)) ? (
-                      <CheckSquare className="w-4 h-4 text-violet-400" />
+                <th className="py-3 px-4 w-12">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={users.length > 0 && users.every((u) => selectedIds.includes(u.id))}
+                    aria-label="Select all users on page"
+                    onClick={toggleSelectAllPage}
+                    style={
+                      !(users.length > 0 && users.every((u) => selectedIds.includes(u.id)))
+                        ? { borderColor: 'var(--cc-border-strong)' }
+                        : undefined
+                    }
+                    className={`w-5 h-5 rounded-md flex items-center justify-center border transition-colors cursor-pointer ${
+                      users.length > 0 && users.every((u) => selectedIds.includes(u.id))
+                        ? 'bg-[#7654F6] border-[#7654F6] text-white'
+                        : 'hover:border-[#7654F6] bg-transparent'
+                    }`}
+                  >
+                    {users.length > 0 && users.every((u) => selectedIds.includes(u.id)) ? (
+                      <CheckSquare className="w-3.5 h-3.5" />
                     ) : (
-                      <Square className="w-4 h-4" />
+                      <Square className="w-3.5 h-3.5 opacity-45" />
                     )}
                   </button>
                 </th>
@@ -447,30 +495,48 @@ export function UsersSection({
                 const isSelf = u.id === currentAdminId;
                 const checked = selectedIds.includes(u.id);
                 return (
-                  <tr key={u.id} className="cc-row">
-                    <td className="py-3 px-4">
+                  <tr
+                    key={u.id}
+                    onClick={() => void openDrawer(u.id)}
+                    className={`cc-row cursor-pointer transition-colors ${
+                      checked ? 'bg-[#7654F6]/12 hover:bg-[#7654F6]/16' : ''
+                    }`}
+                  >
+                    <td
+                      className="py-3 px-4"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleSelect(u.id);
+                      }}
+                    >
                       <button
                         type="button"
-                        disabled={isSelf}
-                        onClick={() => toggleSelect(u.id)}
-                        className="cursor-pointer disabled:opacity-30"
+                        role="checkbox"
+                        aria-checked={checked}
+                        aria-label={`Select ${u.email}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleSelect(u.id);
+                        }}
+                        style={!checked ? { borderColor: 'var(--cc-border-strong)' } : undefined}
+                        className={`w-5 h-5 rounded-md flex items-center justify-center border transition-colors cursor-pointer ${
+                          checked
+                            ? 'bg-[#7654F6] border-[#7654F6] text-white'
+                            : 'hover:border-[#7654F6] bg-transparent'
+                        }`}
                       >
-                        {checked ? <CheckSquare className="w-4 h-4 text-violet-400" /> : <Square className="w-4 h-4" />}
+                        {checked ? <CheckSquare className="w-3.5 h-3.5" /> : <Square className="w-3.5 h-3.5 opacity-45" />}
                       </button>
                     </td>
                     <td className="py-3 px-3">
-                      <button
-                        type="button"
-                        onClick={() => void openDrawer(u.id)}
-                        className="text-left cursor-pointer group"
-                      >
-                        <div className="font-semibold group-hover:underline">
-                          {u.name} {isSelf && <span className="text-[10px] text-violet-400">(You)</span>}
+                      <div className="text-left group">
+                        <div className="font-semibold group-hover:text-[#A78BFA] transition-colors">
+                          {u.name} {isSelf && <span className="text-[10px] text-[#A78BFA] font-normal">(You)</span>}
                         </div>
                         <div className="text-[11px] font-mono" style={{ color: 'var(--cc-muted)' }}>
                           {u.email}
                         </div>
-                      </button>
+                      </div>
                     </td>
                     <td className="py-3 px-3">
                       <StatusPill
@@ -497,7 +563,7 @@ export function UsersSection({
                     <td className="py-3 px-3 font-mono text-[11px]" style={{ color: 'var(--cc-muted)' }}>
                       {new Date(u.createdAt).toLocaleDateString()}
                     </td>
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"

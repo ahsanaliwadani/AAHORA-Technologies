@@ -110,13 +110,29 @@ function extractPaymentFields_(subject, bodyText) {
     }
   }
 
-  // Match Transaction ID / TID / Trx ID / Reference ID
+  // Match Transaction ID / TID / Trx ID / STAN / RRN / Raast ID / Reference ID
   var tid = '';
   const tidMatch = haystack.match(
-    /(?:Transaction\\s*(?:ID|No|Ref(?:erence)?)|Trx\\s*ID|TID|RRN|Ref(?:erence)?\\s*(?:ID|No|#)?)\\s*[:#-]?\\s*([A-Z0-9-]{5,36})/i
+    /(?:Transaction\\s*(?:ID|No\\.?|Number|Ref(?:erence)?)|Trx\\s*(?:ID|No\\.?)|TID|RRN|STAN|Raast\\s*ID|Payment\\s*ID|Ref(?:erence)?\\s*(?:ID|No\\.?|Number|#)?)\\s*[:#\\-]?\\s*([A-Z0-9][A-Z0-9\\s\\-]{4,40})/i
   );
   if (tidMatch && tidMatch[1]) {
-    tid = tidMatch[1].trim().toUpperCase();
+    tid = tidMatch[1].replace(/\\s+/g, ' ').trim().toUpperCase().split(/\\s+(?:FROM|TO|ON|AT|FOR|AMOUNT|PKR|RS|DATE|STATUS)\\b/i)[0].trim();
+  }
+
+  // Extract trailing 11 numeric digits from TID (or fallback to longest 11+ digit transaction token excluding receiver number)
+  var tidDigits = tid.replace(/\\D/g, '');
+  var tidLast11 = tidDigits.length >= 11 ? tidDigits.slice(-11) : '';
+  if (!tidLast11) {
+    const cleanAcct = ACCOUNT_WATCH_NUMBER.replace(/\\D/g, '');
+    const numericRuns = haystack.match(/\\d[\\d\\s\\-]{9,32}\\d/g) || [];
+    for (var n = 0; n < numericRuns.length; n++) {
+      var candidate = numericRuns[n].replace(/\\D/g, '');
+      if (candidate.length >= 11 && candidate.slice(-10) !== cleanAcct.slice(-10)) {
+        tidLast11 = candidate.slice(-11);
+        if (!tid) tid = candidate;
+        break;
+      }
+    }
   }
 
   // Match AAHORA order reference code (AAH-XXXXXX)
@@ -136,6 +152,7 @@ function extractPaymentFields_(subject, bodyText) {
   return {
     amountPkr: amountPkr,
     tid: tid,
+    tidLast11: tidLast11,
     refCode: refCode,
     senderName: senderName,
   };
@@ -182,6 +199,7 @@ function checkPaymentEmails() {
         receivedAt: msg.getDate().toISOString(),
         extractedAmountPkr: extracted.amountPkr,
         extractedTid: extracted.tid,
+        extractedTidLast11: extracted.tidLast11,
         extractedReference: extracted.refCode,
         extractedSender: extracted.senderName,
         snippet: plainBody.slice(0, 1200),

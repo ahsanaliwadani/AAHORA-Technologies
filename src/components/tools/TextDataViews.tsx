@@ -1,10 +1,15 @@
 import { useMemo, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
+import { Download, Search, Upload } from 'lucide-react';
 import Papa from 'papaparse';
-import { Download, Upload } from 'lucide-react';
 import { downloadText } from '../../lib/devUtils';
-import { CopyButton } from './DevToolViews';
+import {
+  WorkbenchAlert,
+  WorkbenchEditorPane,
+  wbBtnSecondaryCls,
+  wbInputSmCls,
+} from './WorkbenchPrimitives';
 
 export function TextDataToolView({ toolId }: { toolId: string }) {
   if (
@@ -17,7 +22,7 @@ export function TextDataToolView({ toolId }: { toolId: string }) {
 
 function TextToolView({ toolId }: { toolId: string }) {
   const [text, setText] = useState(
-    'AAHORA gives engineers, analysts, and creators fast online tools.\nAAHORA gives engineers, analysts, and creators fast online tools.\nContact hello@aahora.app or visit https://aahora.app for updates.'
+    'AAHORA gives engineers, analysts, and creators fast online tools.\nAAHORA gives engineers, analysts, and creators fast online tools.\nContact aahora@ahsanali.bond or visit https://aahora.ahsanali.bond for updates.'
   );
   const [findStr, setFindStr] = useState('AAHORA');
   const [replaceStr, setReplaceStr] = useState('Aahora');
@@ -133,44 +138,55 @@ function TextToolView({ toolId }: { toolId: string }) {
             ['Lines', stats.lines],
             ['Read Time', `${stats.readMin} min`],
           ].map(([label, val]) => (
-            <div key={String(label)} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
-              <div className="text-xs text-slate-500">{label}</div>
-              <div className="font-display text-2xl font-bold tabular-nums mt-0.5">{val}</div>
+            <div key={String(label)} className="aa-output-card p-4 rounded-2xl">
+              <div className="text-[11px] font-medium text-slate-400">{label}</div>
+              <div className="font-display text-2xl font-bold text-white tabular-nums mt-1">{val}</div>
             </div>
           ))}
         </div>
       )}
 
       {toolId === 'case-converter' && (
-        <div className="flex flex-wrap gap-2">
-          <button onClick={() => setText(text.toUpperCase())} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs hover:border-[#7654F6] cursor-pointer">UPPERCASE</button>
-          <button onClick={() => setText(text.toLowerCase())} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs hover:border-[#7654F6] cursor-pointer">lowercase</button>
-          <button onClick={() => setText(toTitleCase(text))} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs hover:border-[#7654F6] cursor-pointer">Title Case</button>
-          <button onClick={() => setText(toCamel(text))} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs hover:border-[#7654F6] cursor-pointer">camelCase</button>
-          <button onClick={() => setText(toSnake(text))} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs hover:border-[#7654F6] cursor-pointer">snake_case</button>
-          <button onClick={() => setText(toKebab(text))} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs hover:border-[#7654F6] cursor-pointer">kebab-case</button>
+        <div className="aa-output-card rounded-2xl p-3 flex flex-wrap gap-2">
+          <button type="button" onClick={() => setText(text.toUpperCase())} className={wbBtnSecondaryCls}>UPPERCASE</button>
+          <button type="button" onClick={() => setText(text.toLowerCase())} className={wbBtnSecondaryCls}>lowercase</button>
+          <button type="button" onClick={() => setText(toTitleCase(text))} className={wbBtnSecondaryCls}>Title Case</button>
+          <button type="button" onClick={() => setText(toCamel(text))} className={wbBtnSecondaryCls}>camelCase</button>
+          <button type="button" onClick={() => setText(toSnake(text))} className={wbBtnSecondaryCls}>snake_case</button>
+          <button type="button" onClick={() => setText(toKebab(text))} className={wbBtnSecondaryCls}>kebab-case</button>
         </div>
       )}
 
       {toolId === 'text-cleaner' && (
-        <div className="flex flex-wrap gap-2">
-          <button onClick={() => setText(text.replace(/[ \t]+/g, ' ').replace(/\n\s*\n/g, '\n').trim())} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs cursor-pointer">Trim Extra Spaces & Blank Lines</button>
-          <button onClick={() => setText(text.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim())} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs cursor-pointer">Collapse to Single Line</button>
-          <button onClick={() => setText(text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, ''))} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs cursor-pointer">Strip Control Chars</button>
+        <div className="aa-output-card rounded-2xl p-3 flex flex-wrap gap-2">
+          <button type="button" onClick={() => setText(text.replace(/[ \t]+/g, ' ').replace(/\n\s*\n/g, '\n').trim())} className={wbBtnSecondaryCls}>Trim Spaces &amp; Blank Lines</button>
+          <button type="button" onClick={() => setText(text.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim())} className={wbBtnSecondaryCls}>Collapse to Single Line</button>
+          <button type="button" onClick={() => setText(text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, ''))} className={wbBtnSecondaryCls}>Strip Control Chars</button>
         </div>
       )}
 
       {toolId === 'duplicate-lines' && (
-        <label className="inline-flex items-center gap-2 text-xs text-slate-500">
-          <input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} />
-          Case sensitive comparison
-        </label>
+        <div className="aa-output-card rounded-2xl px-4 py-3 inline-flex items-center">
+          <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+            <input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} className="accent-[#7654F6]" />
+            Case sensitive comparison
+          </label>
+        </div>
       )}
 
       {toolId === 'sort-lines' && (
-        <div className="flex flex-wrap gap-2">
+        <div className="aa-output-card rounded-2xl p-3 flex flex-wrap gap-2">
           {(['asc', 'desc', 'length', 'reverse'] as const).map((m) => (
-            <button key={m} onClick={() => setSortMode(m)} className={`px-3 py-1.5 rounded-lg text-xs border cursor-pointer ${sortMode === m ? 'bg-[#7654F6] text-white border-[#7654F6]' : 'border-slate-200 dark:border-slate-800'}`}>
+            <button
+              key={m}
+              type="button"
+              onClick={() => setSortMode(m)}
+              className={`h-9 px-3.5 rounded-xl text-xs font-semibold border cursor-pointer transition-all ${
+                sortMode === m
+                  ? 'aa-btn-primary border-transparent'
+                  : 'aa-btn-secondary'
+              }`}
+            >
               {m === 'asc' ? 'A → Z' : m === 'desc' ? 'Z → A' : m === 'length' ? 'By Length' : 'Reverse Order'}
             </button>
           ))}
@@ -178,27 +194,47 @@ function TextToolView({ toolId }: { toolId: string }) {
       )}
 
       {toolId === 'find-replace' && (
-        <div className="flex flex-wrap items-center gap-3">
-          <input value={findStr} onChange={(e) => setFindStr(e.target.value)} placeholder="Find" className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
-          <input value={replaceStr} onChange={(e) => setReplaceStr(e.target.value)} placeholder="Replace with" className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
-          <label className="inline-flex items-center gap-1.5 text-xs text-slate-500"><input type="checkbox" checked={useRegex} onChange={(e) => setUseRegex(e.target.checked)} /> Regex</label>
-          <label className="inline-flex items-center gap-1.5 text-xs text-slate-500"><input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} /> Case sensitive</label>
+        <div className="aa-output-card rounded-2xl p-3 flex flex-wrap items-center gap-3">
+          <input value={findStr} onChange={(e) => setFindStr(e.target.value)} placeholder="Find text or pattern..." className={`${wbInputSmCls} flex-1 min-w-[160px]`} />
+          <input value={replaceStr} onChange={(e) => setReplaceStr(e.target.value)} placeholder="Replace with..." className={`${wbInputSmCls} flex-1 min-w-[160px]`} />
+          <label className="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+            <input type="checkbox" checked={useRegex} onChange={(e) => setUseRegex(e.target.checked)} className="accent-[#7654F6]" /> Regex
+          </label>
+          <label className="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+            <input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} className="accent-[#7654F6]" /> Case sensitive
+          </label>
         </div>
       )}
 
       {toolId === 'slug-generator' && (
-        <div className="flex items-center gap-2 text-xs">
-          <span className="text-slate-500">Separator:</span>
+        <div className="aa-output-card rounded-2xl p-3 inline-flex items-center gap-2 text-xs">
+          <span className="text-slate-400 font-medium">Separator:</span>
           {['-', '_'].map((sep) => (
-            <button key={sep} onClick={() => setSeparator(sep)} className={`px-3 py-1.5 rounded-lg border font-mono cursor-pointer ${separator === sep ? 'bg-[#7654F6] text-white border-[#7654F6]' : 'border-slate-200 dark:border-slate-800'}`}>{sep}</button>
+            <button
+              key={sep}
+              type="button"
+              onClick={() => setSeparator(sep)}
+              className={`h-8 w-10 rounded-lg font-mono font-semibold cursor-pointer ${
+                separator === sep ? 'aa-btn-primary' : 'aa-btn-secondary'
+              }`}
+            >
+              {sep}
+            </button>
           ))}
         </div>
       )}
 
       {toolId === 'text-extractor' && (
-        <div className="flex flex-wrap gap-2">
+        <div className="aa-output-card rounded-2xl p-3 flex flex-wrap gap-2">
           {(['emails', 'urls', 'numbers', 'hashtags'] as const).map((m) => (
-            <button key={m} onClick={() => setExtractMode(m)} className={`px-3 py-1.5 rounded-lg text-xs border capitalize cursor-pointer ${extractMode === m ? 'bg-[#7654F6] text-white border-[#7654F6]' : 'border-slate-200 dark:border-slate-800'}`}>
+            <button
+              key={m}
+              type="button"
+              onClick={() => setExtractMode(m)}
+              className={`h-9 px-3.5 rounded-xl text-xs font-semibold capitalize cursor-pointer ${
+                extractMode === m ? 'aa-btn-primary' : 'aa-btn-secondary'
+              }`}
+            >
               {m}
             </button>
           ))}
@@ -206,24 +242,26 @@ function TextToolView({ toolId }: { toolId: string }) {
       )}
 
       <div className={`grid grid-cols-1 ${computedOutput ? 'lg:grid-cols-2' : ''} gap-4`}>
-        <div>
-          <div className="flex justify-between items-center mb-1.5 text-xs text-slate-500">
-            <span>Input</span>
-            <CopyButton text={text} />
-          </div>
-          <textarea value={text} onChange={(e) => setText(e.target.value)} className="w-full h-72 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm font-mono" />
-        </div>
+        <WorkbenchEditorPane
+          label="Input Text"
+          formatTag="TEXT"
+          value={text}
+          onChange={setText}
+          heightClass="h-80"
+          showLineNumbers
+          onClear={() => setText('')}
+          placeholder="Type or paste your text here..."
+        />
         {computedOutput !== '' && (
-          <div>
-            <div className="flex justify-between items-center mb-1.5 text-xs text-slate-500">
-              <span>Result</span>
-              <div className="flex gap-2">
-                <CopyButton text={computedOutput} />
-                <button onClick={() => downloadText(computedOutput, `${toolId}.txt`)} className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs cursor-pointer">Export</button>
-              </div>
-            </div>
-            <textarea readOnly value={computedOutput} className="w-full h-72 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm font-mono" />
-          </div>
+          <WorkbenchEditorPane
+            label="Output Result"
+            formatTag={toolId === 'markdown-to-html' ? 'HTML' : 'TEXT'}
+            value={computedOutput}
+            readOnly
+            heightClass="h-80"
+            showLineNumbers
+            downloadName={`${toolId}.${toolId === 'markdown-to-html' ? 'html' : 'txt'}`}
+          />
         )}
       </div>
     </div>
@@ -325,34 +363,49 @@ function DataToolView({ toolId }: { toolId: string }) {
     return issues;
   }, [toolId, parsedCsv]);
 
+  const outExt = toolId === 'csv-to-json' ? 'json' : toolId === 'csv-to-sql' ? 'sql' : 'csv';
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer hover:border-[#7654F6]">
-          <Upload className="w-3.5 h-3.5" />
-          Upload {toolId.startsWith('json') ? 'JSON' : 'CSV'} File
-          <input type="file" accept=".csv,.json,.txt" onChange={(e) => handleUpload(e.target.files?.[0])} className="hidden" />
-        </label>
+      <div className="aa-output-card rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label className={`${wbBtnSecondaryCls} cursor-pointer`}>
+            <Upload className="w-3.5 h-3.5 text-[#A78BFA]" />
+            Upload {toolId.startsWith('json') ? 'JSON' : 'CSV'} File
+            <input type="file" accept=".csv,.json,.txt" onChange={(e) => handleUpload(e.target.files?.[0])} className="hidden" />
+          </label>
 
-        {toolId === 'csv-to-sql' && (
-          <input value={tableName} onChange={(e) => setTableName(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''))} placeholder="Table name" className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-xs" />
-        )}
+          {toolId === 'csv-to-sql' && (
+            <input
+              value={tableName}
+              onChange={(e) => setTableName(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''))}
+              placeholder="Table name"
+              className={`${wbInputSmCls} font-mono w-40`}
+            />
+          )}
 
-        {(toolId === 'csv-viewer' || toolId === 'json-table-viewer') && (
-          <input value={filterText} onChange={(e) => setFilterText(e.target.value)} placeholder="Filter rows..." className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-xs" />
-        )}
+          {(toolId === 'csv-viewer' || toolId === 'json-table-viewer') && (
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                value={filterText}
+                onChange={(e) => setFilterText(e.target.value)}
+                placeholder="Filter rows..."
+                className={`${wbInputSmCls} pl-8 w-48`}
+              />
+            </div>
+          )}
+        </div>
 
         {convertedOutput && (
-          <div className="flex gap-2">
-            <CopyButton text={convertedOutput} />
-            <button
-              onClick={() => downloadText(convertedOutput, `aahora-${toolId}.${toolId === 'csv-to-json' ? 'json' : toolId === 'csv-to-sql' ? 'sql' : 'csv'}`)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => downloadText(convertedOutput, `aahora-${toolId}.${outExt}`)}
+            className="aa-btn-primary h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export .{outExt.toUpperCase()}
+          </button>
         )}
       </div>
 
@@ -363,11 +416,12 @@ function DataToolView({ toolId }: { toolId: string }) {
             return (
               <button
                 key={h}
+                type="button"
                 onClick={() =>
                   setSelectedCols((prev) => (prev.includes(h) ? prev.filter((c) => c !== h) : [...prev, h]))
                 }
-                className={`px-3 py-1.5 rounded-lg text-xs border font-mono cursor-pointer ${
-                  active ? 'bg-[#7654F6] text-white border-[#7654F6]' : 'border-slate-200 dark:border-slate-800'
+                className={`h-8 px-3 rounded-lg text-xs font-mono cursor-pointer transition-all ${
+                  active ? 'aa-btn-primary' : 'aa-btn-secondary'
                 }`}
               >
                 {h}
@@ -377,37 +431,68 @@ function DataToolView({ toolId }: { toolId: string }) {
         </div>
       )}
 
-      <textarea value={input} onChange={(e) => setInput(e.target.value)} className="w-full h-44 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-xs" />
+      <div className={`grid grid-cols-1 ${convertedOutput ? 'lg:grid-cols-2' : ''} gap-4`}>
+        <WorkbenchEditorPane
+          label="Source Data"
+          formatTag={toolId.startsWith('json') ? 'JSON' : 'CSV'}
+          value={input}
+          onChange={setInput}
+          heightClass="h-64"
+          showLineNumbers
+          onClear={() => setInput('')}
+        />
+        {convertedOutput && (
+          <WorkbenchEditorPane
+            label="Converted Output"
+            formatTag={outExt.toUpperCase()}
+            value={convertedOutput}
+            readOnly
+            heightClass="h-64"
+            showLineNumbers
+            downloadName={`aahora-${toolId}.${outExt}`}
+          />
+        )}
+      </div>
 
       {toolId === 'csv-validator' && (
-        <div className={`p-4 rounded-xl border text-xs ${validationIssues.length ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300' : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'}`}>
-          {validationIssues.length === 0 ? 'No syntax or duplicate row issues found.' : (
-            <ul className="list-disc pl-4 space-y-1">{validationIssues.map((iss, i) => <li key={i}>{iss}</li>)}</ul>
+        <WorkbenchAlert tone={validationIssues.length ? 'warning' : 'success'}>
+          {validationIssues.length === 0 ? (
+            'No syntax or duplicate row issues found.'
+          ) : (
+            <ul className="list-disc pl-4 space-y-1">
+              {validationIssues.map((iss, i) => <li key={i}>{iss}</li>)}
+            </ul>
           )}
-        </div>
-      )}
-
-      {convertedOutput && (
-        <textarea readOnly value={convertedOutput} className="w-full h-60 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-xs" />
+        </WorkbenchAlert>
       )}
 
       {(toolId === 'csv-viewer' || toolId === 'json-table-viewer' || toolId === 'csv-validator') && headers.length > 0 && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] overflow-x-auto">
+        <WorkbenchEditorPane
+          label="Table Preview"
+          formatTag={`${rows.length} ROWS`}
+          heightClass="max-h-96"
+        >
           <table className="w-full text-xs">
-            <thead className="border-b border-slate-200 dark:border-slate-800 text-left text-slate-500">
-              <tr>{headers.map((h) => <th key={h} className="py-2.5 px-3 font-medium whitespace-nowrap">{h}</th>)}</tr>
+            <thead className="border-b border-white/[0.08] text-left text-slate-400 bg-white/[0.02] sticky top-0">
+              <tr>
+                {headers.map((h) => (
+                  <th key={h} className="py-2.5 px-3.5 font-semibold whitespace-nowrap">{h}</th>
+                ))}
+              </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+            <tbody className="divide-y divide-white/[0.06]">
               {rows.slice(0, 100).map((row, rIdx) => (
-                <tr key={rIdx} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                <tr key={rIdx} className="hover:bg-white/[0.03]">
                   {headers.map((h) => (
-                    <td key={h} className="py-2 px-3 whitespace-nowrap font-mono tabular-nums">{String(row[h] ?? '')}</td>
+                    <td key={h} className="py-2 px-3.5 whitespace-nowrap font-mono tabular-nums text-slate-200">
+                      {String(row[h] ?? '')}
+                    </td>
                   ))}
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
+        </WorkbenchEditorPane>
       )}
     </div>
   );

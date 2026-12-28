@@ -86,13 +86,24 @@ if ensure_env_secret "ADMIN_PASSCODE" 20; then
   echo "Generated initial ADMIN_PASSCODE in .env"
 fi
 
-for pair in "PORT=3000" "MAX_CONCURRENT_JOBS=2" "MAX_UPLOAD_MB=25" "DATA_DIR=./data" "APP_URL=https://aahora.ahsanali.bond" "RESEND_FROM_EMAIL=AAHORA <noreply@aahora.ahsanali.bond>"; do
+for pair in "PORT=3000" "MAX_CONCURRENT_JOBS=2" "MAX_UPLOAD_MB=25" "DATA_DIR=./data" "APP_URL=https://aahora.ahsanali.bond" "RESEND_FROM_EMAIL=\"AAHORA <aahora@ahsanali.bond>\""; do
   k="${pair%%=*}"
   v="${pair#*=}"
   if [[ -z "$(get_env_val "${k}")" ]]; then
     set_env_val "${k}" "${v}"
   fi
 done
+
+# Ensure RESEND_FROM_EMAIL is properly quoted for bash sourcing and uses verified root domain ahsanali.bond
+CUR_FROM="$(get_env_val "RESEND_FROM_EMAIL")"
+if [[ -n "${CUR_FROM}" ]]; then
+  CLEAN_FROM="${CUR_FROM//@aahora.ahsanali.bond/@ahsanali.bond}"
+  CLEAN_FROM="${CLEAN_FROM//noreply@ahsanali.bond/aahora@ahsanali.bond}"
+  set_env_val "RESEND_FROM_EMAIL" "\"${CLEAN_FROM}\""
+  if [[ "${CLEAN_FROM}" != "${CUR_FROM}" ]]; then
+    echo "Updated RESEND_FROM_EMAIL to verified domain: ${CLEAN_FROM}"
+  fi
+fi
 
 chmod 600 .env
 

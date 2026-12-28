@@ -610,12 +610,28 @@ export const api = {
 
   getPaymentConfig: () => request<PaymentSettings>('/api/payments/config'),
   getMyPayments: () => request<{ orders: PaymentOrder[] }>('/api/payments/my'),
-  createPaymentIntent: (plan: 'pro' | 'business', billingCycle: 'monthly' | 'annual', couponCode?: string) =>
+  createPaymentIntent: (
+    plan: 'pro' | 'business',
+    billingCycle: 'monthly' | 'annual',
+    couponCode?: string,
+    paymentMethod?: PaymentOrder['paymentMethod']
+  ) =>
     request<{ order: PaymentOrder; paymentAccount: PaymentSettings }>('/api/payments/create-intent', {
       method: 'POST',
-      body: JSON.stringify({ plan, billingCycle, ...(couponCode ? { couponCode } : {}) }),
+      body: JSON.stringify({
+        plan,
+        billingCycle,
+        ...(couponCode ? { couponCode } : {}),
+        ...(paymentMethod ? { paymentMethod } : {}),
+      }),
     }),
-  submitPaymentProof: (payload: { orderId: string; tid: string; senderAccount?: string; note?: string }) =>
+  submitPaymentProof: (payload: {
+    orderId: string;
+    tid: string;
+    senderAccount?: string;
+    note?: string;
+    paymentMethod?: PaymentOrder['paymentMethod'];
+  }) =>
     request<{ order: PaymentOrder; autoVerified: boolean; user: UserProfile }>('/api/payments/submit-proof', {
       method: 'POST',
       body: JSON.stringify(payload),

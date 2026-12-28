@@ -4,6 +4,16 @@ import QRCode from 'qrcode';
 import { Download, RefreshCw, Upload } from 'lucide-react';
 import { computeHashes, downloadBlob, downloadText } from '../../lib/devUtils';
 import { CopyButton } from './DevToolViews';
+import {
+  WorkbenchAlert,
+  WorkbenchCopyButton,
+  WorkbenchEditorPane,
+  wbBtnPrimaryCls,
+  wbBtnSecondaryCls,
+  wbInputCls,
+  wbSegBtnCls,
+  wbSegmentedCls,
+} from './WorkbenchPrimitives';
 
 export function QrGeneratorToolView({ toolId }: { toolId: string }) {
   if (toolId === 'qr-generator') return <QrGenView />;
@@ -17,13 +27,13 @@ export function QrGeneratorToolView({ toolId }: { toolId: string }) {
 
 function QrGenView() {
   const [kind, setKind] = useState<'url' | 'wifi' | 'vcard' | 'email'>('url');
-  const [urlVal, setUrlVal] = useState('https://aahora.app');
+  const [urlVal, setUrlVal] = useState('https://aahora.ahsanali.bond');
   const [wifiSsid, setWifiSsid] = useState('Office-WiFi');
   const [wifiPass, setWifiPass] = useState('');
-  const [vcName, setVcName] = useState('Ayesha Khan');
-  const [vcPhone, setVcPhone] = useState('+92 300 0000000');
-  const [vcEmail, setVcEmail] = useState('ayesha@example.com');
-  const [emTo, setEmTo] = useState('support@aahora.app');
+  const [vcName, setVcName] = useState('Ahsan Ali');
+  const [vcPhone, setVcPhone] = useState('+92 334 6920422');
+  const [vcEmail, setVcEmail] = useState('aahora@ahsanali.bond');
+  const [emTo, setEmTo] = useState('aahora@ahsanali.bond');
   const [emSubj, setEmSubj] = useState('Hello');
   const [fg, setFg] = useState('#090B14');
   const [bg, setBg] = useState('#FFFFFF');
@@ -51,51 +61,65 @@ function QrGenView() {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <div className="lg:col-span-7 space-y-4">
-        <div className="inline-flex p-0.5 rounded-lg bg-slate-200/70 dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-xs">
+      <div className="lg:col-span-7 aa-output-card rounded-2xl p-5 space-y-4">
+        <div className={wbSegmentedCls}>
           {(['url', 'wifi', 'vcard', 'email'] as const).map((k) => (
-            <button key={k} onClick={() => setKind(k)} className={`px-3 py-1.5 rounded-md font-medium capitalize cursor-pointer ${kind === k ? 'bg-white dark:bg-[#7654F6] text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'}`}>
+            <button key={k} type="button" onClick={() => setKind(k)} className={wbSegBtnCls(kind === k)}>
               {k === 'vcard' ? 'vCard' : k.toUpperCase()}
             </button>
           ))}
         </div>
 
         {kind === 'url' && (
-          <input value={urlVal} onChange={(e) => setUrlVal(e.target.value)} placeholder="https://example.com or plain text" className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
+          <input value={urlVal} onChange={(e) => setUrlVal(e.target.value)} placeholder="https://example.com or plain text" className={`${wbInputCls} w-full font-mono`} />
         )}
         {kind === 'wifi' && (
           <div className="grid sm:grid-cols-2 gap-3">
-            <input value={wifiSsid} onChange={(e) => setWifiSsid(e.target.value)} placeholder="Network SSID" className="h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
-            <input value={wifiPass} onChange={(e) => setWifiPass(e.target.value)} placeholder="WPA Password" className="h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
+            <input value={wifiSsid} onChange={(e) => setWifiSsid(e.target.value)} placeholder="Network SSID" className={wbInputCls} />
+            <input value={wifiPass} onChange={(e) => setWifiPass(e.target.value)} placeholder="WPA Password" className={wbInputCls} />
           </div>
         )}
         {kind === 'vcard' && (
           <div className="space-y-3">
-            <input value={vcName} onChange={(e) => setVcName(e.target.value)} placeholder="Full Name" className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
-            <input value={vcPhone} onChange={(e) => setVcPhone(e.target.value)} placeholder="Phone" className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
-            <input value={vcEmail} onChange={(e) => setVcEmail(e.target.value)} placeholder="Email" className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
+            <input value={vcName} onChange={(e) => setVcName(e.target.value)} placeholder="Full Name" className={`${wbInputCls} w-full`} />
+            <input value={vcPhone} onChange={(e) => setVcPhone(e.target.value)} placeholder="Phone" className={`${wbInputCls} w-full font-mono`} />
+            <input value={vcEmail} onChange={(e) => setVcEmail(e.target.value)} placeholder="Email" className={`${wbInputCls} w-full font-mono`} />
           </div>
         )}
         {kind === 'email' && (
           <div className="space-y-3">
-            <input value={emTo} onChange={(e) => setEmTo(e.target.value)} placeholder="Recipient Email" className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
-            <input value={emSubj} onChange={(e) => setEmSubj(e.target.value)} placeholder="Subject" className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
+            <input value={emTo} onChange={(e) => setEmTo(e.target.value)} placeholder="Recipient Email" className={`${wbInputCls} w-full font-mono`} />
+            <input value={emSubj} onChange={(e) => setEmSubj(e.target.value)} placeholder="Subject" className={`${wbInputCls} w-full`} />
           </div>
         )}
 
-        <div className="flex items-center gap-6 text-xs text-slate-500">
-          <label className="flex items-center gap-2">Foreground <input type="color" value={fg} onChange={(e) => setFg(e.target.value)} className="h-8 w-10 rounded cursor-pointer" /></label>
-          <label className="flex items-center gap-2">Background <input type="color" value={bg} onChange={(e) => setBg(e.target.value)} className="h-8 w-10 rounded cursor-pointer" /></label>
+        <div className="pt-2 flex flex-wrap items-center gap-6 text-xs text-slate-300">
+          <label className="flex items-center gap-2.5 cursor-pointer">
+            Foreground
+            <input type="color" value={fg} onChange={(e) => setFg(e.target.value)} className="h-9 w-12 rounded-lg cursor-pointer bg-transparent border border-white/[0.15]" />
+          </label>
+          <label className="flex items-center gap-2.5 cursor-pointer">
+            Background
+            <input type="color" value={bg} onChange={(e) => setBg(e.target.value)} className="h-9 w-12 rounded-lg cursor-pointer bg-transparent border border-white/[0.15]" />
+          </label>
         </div>
       </div>
 
-      <div className="lg:col-span-5 p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex flex-col items-center gap-4">
-        {qrPng && <img src={qrPng} alt="Generated QR code" className="w-56 h-56 rounded-lg border border-slate-200 dark:border-slate-700 bg-white p-2" />}
-        <div className="flex gap-2">
-          <button onClick={() => { const a = document.createElement('a'); a.href = qrPng; a.download = 'aahora-qr.png'; a.click(); }} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#7654F6] text-white text-xs font-medium cursor-pointer">
+      <div className="lg:col-span-5 aa-output-card rounded-2xl p-6 flex flex-col items-center justify-center gap-5">
+        {qrPng && <img src={qrPng} alt="Generated QR code" className="w-56 h-56 rounded-2xl border border-white/[0.14] bg-white p-2 shadow-xl" />}
+        <div className="flex gap-2.5">
+          <button
+            type="button"
+            onClick={() => { const a = document.createElement('a'); a.href = qrPng; a.download = 'aahora-qr.png'; a.click(); }}
+            className={`${wbBtnPrimaryCls} h-9 px-4`}
+          >
             <Download className="w-3.5 h-3.5" /> PNG
           </button>
-          <button onClick={() => downloadText(qrSvg, 'aahora-qr.svg', 'image/svg+xml')} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer">
+          <button
+            type="button"
+            onClick={() => downloadText(qrSvg, 'aahora-qr.svg', 'image/svg+xml')}
+            className={wbBtnSecondaryCls}
+          >
             <Download className="w-3.5 h-3.5" /> SVG
           </button>
         </div>
@@ -132,25 +156,24 @@ function QrScanView() {
 
   return (
     <div className="space-y-4">
-      <label className="flex flex-col items-center p-10 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111827] cursor-pointer">
-        <Upload className="w-6 h-6 text-[#7654F6] mb-2" />
-        <span className="text-sm font-medium">Upload an image containing a QR code</span>
+      <label className="aa-output-card flex flex-col items-center p-12 rounded-2xl border-dashed border-2 border-white/[0.15] hover:border-[#7654F6]/65 cursor-pointer transition-colors text-center">
+        <div className="w-12 h-12 rounded-2xl bg-[#7654F6]/15 border border-[#7654F6]/30 flex items-center justify-center mb-3">
+          <Upload className="w-5 h-5 text-[#C4B5FD]" />
+        </div>
+        <span className="text-sm font-semibold text-white">Upload an image containing a QR code</span>
+        <span className="text-xs text-slate-400 mt-1">Decoded privately inside your browser</span>
         <input type="file" accept="image/*" onChange={(e) => scanFile(e.target.files?.[0])} className="hidden" />
       </label>
-      {error && <div className="text-xs text-red-500">{error}</div>}
+      {error && <WorkbenchAlert tone="error">{error}</WorkbenchAlert>}
       {result && (
-        <div className="p-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 flex items-center justify-between gap-4">
-          <span className="font-mono text-sm break-all">{result}</span>
-          <CopyButton text={result} />
-        </div>
+        <WorkbenchEditorPane label="Decoded QR Payload" formatTag="TEXT" value={result} readOnly heightClass="h-28" />
       )}
     </div>
   );
 }
 
 function BarcodeView() {
-  const [value, setValue] = useState('TN-2026-00481');
-  // Deterministic compact Code-39-style visual bar encoding in pure SVG
+  const [value, setValue] = useState('AA-2026-00481');
   const bars = value
     .split('')
     .flatMap((ch) => {
@@ -170,13 +193,17 @@ function BarcodeView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-3">
-        <input value={value} onChange={(e) => setValue(e.target.value)} className="w-72 h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-sm" />
-        <button onClick={() => downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), `barcode-${value}.svg`)} className="inline-flex items-center gap-1.5 px-4 h-10 rounded-lg bg-[#7654F6] text-white text-xs font-medium cursor-pointer">
+      <div className="aa-output-card rounded-2xl p-3 flex flex-wrap gap-3">
+        <input value={value} onChange={(e) => setValue(e.target.value)} className={`${wbInputCls} w-72 font-mono`} />
+        <button
+          type="button"
+          onClick={() => downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), `barcode-${value}.svg`)}
+          className={wbBtnPrimaryCls}
+        >
           <Download className="w-3.5 h-3.5" /> Download SVG
         </button>
       </div>
-      <div className="p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white inline-block overflow-x-auto max-w-full">
+      <div className="p-6 rounded-2xl border border-white/[0.12] bg-white inline-block overflow-x-auto max-w-full shadow-lg">
         <img src={`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`} alt="Generated barcode" />
       </div>
     </div>
@@ -195,20 +222,33 @@ function UuidView() {
   };
 
   const formatted = list.map((id) => {
-    let s = noHyphen ? id.replace(/-/g, '') : id;
+    const s = noHyphen ? id.replace(/-/g, '') : id;
     return upper ? s.toUpperCase() : s;
   });
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-4">
-        <input type="number" min={1} max={100} value={count} onChange={(e) => setCount(Number(e.target.value))} className="w-20 h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm tabular-nums" />
-        <label className="text-xs flex items-center gap-1.5"><input type="checkbox" checked={upper} onChange={(e) => setUpper(e.target.checked)} /> Uppercase</label>
-        <label className="text-xs flex items-center gap-1.5"><input type="checkbox" checked={noHyphen} onChange={(e) => setNoHyphen(e.target.checked)} /> Strip hyphens</label>
-        <button onClick={regen} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#7654F6] text-white text-xs font-medium cursor-pointer"><RefreshCw className="w-3.5 h-3.5" /> Generate</button>
-        <CopyButton text={formatted.join('\n')} label="Copy All" />
+      <div className="aa-output-card rounded-2xl p-3 flex flex-wrap items-center gap-4">
+        <input type="number" min={1} max={100} value={count} onChange={(e) => setCount(Number(e.target.value))} className={`${wbInputCls} w-20 tabular-nums font-mono`} />
+        <label className="text-xs text-slate-300 flex items-center gap-1.5 cursor-pointer">
+          <input type="checkbox" checked={upper} onChange={(e) => setUpper(e.target.checked)} className="accent-[#7654F6]" /> Uppercase
+        </label>
+        <label className="text-xs text-slate-300 flex items-center gap-1.5 cursor-pointer">
+          <input type="checkbox" checked={noHyphen} onChange={(e) => setNoHyphen(e.target.checked)} className="accent-[#7654F6]" /> Strip hyphens
+        </label>
+        <button type="button" onClick={regen} className={`${wbBtnPrimaryCls} h-9 px-4`}>
+          <RefreshCw className="w-3.5 h-3.5" /> Generate
+        </button>
       </div>
-      <textarea readOnly value={formatted.join('\n')} className="w-full h-64 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-sm" />
+      <WorkbenchEditorPane
+        label="Generated UUID v4"
+        formatTag={`${formatted.length} IDS`}
+        value={formatted.join('\n')}
+        readOnly
+        heightClass="h-64"
+        showLineNumbers
+        downloadName="uuids.txt"
+      />
     </div>
   );
 }
@@ -239,23 +279,30 @@ function PasswordView() {
   const entropy = Math.round(length * Math.log2(poolSize));
 
   return (
-    <div className="space-y-4 max-w-xl">
-      <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] flex items-center justify-between gap-3">
-        <span className="font-mono text-base break-all">{pwd}</span>
+    <div className="aa-output-card rounded-2xl p-6 space-y-5 max-w-xl">
+      <div className="p-4 rounded-xl bg-[#090C16] border border-white/[0.1] flex items-center justify-between gap-3">
+        <span className="font-mono text-base text-[#C4B5FD] break-all select-all">{pwd}</span>
         <CopyButton text={pwd} />
       </div>
-      <div className="text-xs text-slate-500 tabular-nums">Estimated entropy: {entropy} bits (Web Crypto CSPRNG)</div>
+      <div className="text-xs text-slate-400 tabular-nums">
+        Estimated entropy: <strong className="text-white">{entropy} bits</strong> (Web Crypto CSPRNG)
+      </div>
       <div className="space-y-2">
-        <div className="flex justify-between text-xs"><span>Length</span><span className="font-mono tabular-nums">{length}</span></div>
+        <div className="flex justify-between text-xs text-slate-300">
+          <span>Length</span>
+          <span className="font-mono tabular-nums text-white font-semibold">{length}</span>
+        </div>
         <input type="range" min={8} max={64} value={length} onChange={(e) => setLength(Number(e.target.value))} className="w-full accent-[#7654F6]" />
       </div>
-      <div className="flex flex-wrap gap-4 text-xs">
-        <label className="flex items-center gap-1.5"><input type="checkbox" checked={incUpper} onChange={(e) => setIncUpper(e.target.checked)} /> Uppercase</label>
-        <label className="flex items-center gap-1.5"><input type="checkbox" checked={incLower} onChange={(e) => setIncLower(e.target.checked)} /> Lowercase</label>
-        <label className="flex items-center gap-1.5"><input type="checkbox" checked={incNums} onChange={(e) => setIncNums(e.target.checked)} /> Numbers</label>
-        <label className="flex items-center gap-1.5"><input type="checkbox" checked={incSym} onChange={(e) => setIncSym(e.target.checked)} /> Symbols</label>
+      <div className="flex flex-wrap gap-4 text-xs text-slate-300">
+        <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={incUpper} onChange={(e) => setIncUpper(e.target.checked)} className="accent-[#7654F6]" /> Uppercase</label>
+        <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={incLower} onChange={(e) => setIncLower(e.target.checked)} className="accent-[#7654F6]" /> Lowercase</label>
+        <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={incNums} onChange={(e) => setIncNums(e.target.checked)} className="accent-[#7654F6]" /> Numbers</label>
+        <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={incSym} onChange={(e) => setIncSym(e.target.checked)} className="accent-[#7654F6]" /> Symbols</label>
       </div>
-      <button onClick={generate} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#7654F6] text-white text-xs font-medium cursor-pointer"><RefreshCw className="w-3.5 h-3.5" /> Regenerate Password</button>
+      <button type="button" onClick={generate} className={wbBtnPrimaryCls}>
+        <RefreshCw className="w-3.5 h-3.5" /> Regenerate Password
+      </button>
     </div>
   );
 }
@@ -270,15 +317,23 @@ function HashView() {
 
   return (
     <div className="space-y-4">
-      <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Type or paste text to hash locally..." className="w-full h-28 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-sm" />
+      <WorkbenchEditorPane
+        label="Input Text"
+        formatTag="UTF-8"
+        value={text}
+        onChange={setText}
+        heightClass="h-32"
+        onClear={() => setText('')}
+        placeholder="Type or paste text to hash locally..."
+      />
       <div className="space-y-2.5">
         {Object.entries(hashes).map(([algo, digest]) => (
-          <div key={algo} className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div key={algo} className="aa-output-card p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-xs font-medium text-slate-500">{algo}</div>
-              <div className="font-mono text-xs break-all mt-0.5 text-slate-900 dark:text-slate-100">{digest}</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#A78BFA]">{algo}</div>
+              <div className="font-mono text-xs break-all mt-1 text-slate-200 select-all">{digest}</div>
             </div>
-            <CopyButton text={digest} />
+            <WorkbenchCopyButton text={digest} compact />
           </div>
         ))}
       </div>
@@ -311,23 +366,23 @@ function RandomGenView() {
   useEffect(() => { rollStr(); }, []);
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-      <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] space-y-3">
-        <h3 className="font-display font-semibold text-sm">Random Integer</h3>
-        <div className="grid grid-cols-2 gap-2">
-          <input type="number" value={min} onChange={(e) => setMin(Number(e.target.value))} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0E18] text-sm tabular-nums" />
-          <input type="number" value={max} onChange={(e) => setMax(Number(e.target.value))} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0E18] text-sm tabular-nums" />
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div className="aa-output-card p-5 rounded-2xl space-y-4">
+        <h3 className="font-display font-semibold text-sm text-white">Random Integer</h3>
+        <div className="grid grid-cols-2 gap-2.5">
+          <input type="number" value={min} onChange={(e) => setMin(Number(e.target.value))} className={`${wbInputCls} font-mono tabular-nums`} />
+          <input type="number" value={max} onChange={(e) => setMax(Number(e.target.value))} className={`${wbInputCls} font-mono tabular-nums`} />
         </div>
-        <div className="font-display text-4xl font-bold tabular-nums text-[#7654F6] dark:text-[#A78BFA]">{numOut}</div>
-        <button onClick={rollNum} className="px-4 py-2 rounded-lg bg-[#7654F6] text-white text-xs font-medium cursor-pointer">Generate Number</button>
+        <div className="font-display text-4xl font-bold tabular-nums text-[#C4B5FD]">{numOut}</div>
+        <button type="button" onClick={rollNum} className={wbBtnPrimaryCls}>Generate Number</button>
       </div>
 
-      <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] space-y-3">
-        <h3 className="font-display font-semibold text-sm">Random Alphanumeric String</h3>
-        <input type="number" min={1} max={128} value={strLen} onChange={(e) => setStrLen(Number(e.target.value))} className="w-28 h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0E18] text-sm tabular-nums" />
-        <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#0B0E18] font-mono text-sm break-all">{strOut}</div>
-        <div className="flex gap-2">
-          <button onClick={rollStr} className="px-4 py-2 rounded-lg bg-[#7654F6] text-white text-xs font-medium cursor-pointer">Generate String</button>
+      <div className="aa-output-card p-5 rounded-2xl space-y-4">
+        <h3 className="font-display font-semibold text-sm text-white">Random Alphanumeric String</h3>
+        <input type="number" min={1} max={128} value={strLen} onChange={(e) => setStrLen(Number(e.target.value))} className={`${wbInputCls} w-28 font-mono tabular-nums`} />
+        <div className="p-3.5 rounded-xl bg-[#090C16] border border-white/[0.1] font-mono text-sm text-white break-all select-all">{strOut}</div>
+        <div className="flex gap-2.5">
+          <button type="button" onClick={rollStr} className={wbBtnPrimaryCls}>Generate String</button>
           <CopyButton text={strOut} />
         </div>
       </div>

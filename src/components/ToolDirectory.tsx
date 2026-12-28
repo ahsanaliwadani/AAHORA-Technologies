@@ -133,7 +133,7 @@ export function ToolDirectory({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Smart search (no exact words needed)..."
-              className="aa-input w-full pl-9 pr-8 h-9 rounded-lg text-sm"
+              className="aa-field w-full pl-9 pr-8 h-9 rounded-xl text-sm"
             />
             {query && (
               <button
@@ -147,12 +147,12 @@ export function ToolDirectory({
             )}
           </div>
 
-          <div className="inline-flex p-0.5 rounded-lg bg-[#0D111E] border border-white/[0.08] text-xs">
+          <div className="inline-flex p-0.5 rounded-xl bg-[#0D111E] border border-white/[0.08] text-xs">
             {(['all', 'browser', 'server'] as const).map((mode) => (
               <button
                 key={mode}
                 onClick={() => setProcessingFilter(mode)}
-                className={`px-2.5 py-1.5 rounded-md font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-lg font-medium transition-colors whitespace-nowrap cursor-pointer ${
                   processingFilter === mode
                     ? 'bg-[#7654F6] text-white shadow-sm'
                     : 'text-slate-400 hover:text-white'
@@ -167,7 +167,7 @@ export function ToolDirectory({
             aria-label="Sort tools"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortOption)}
-            className="aa-input h-9 px-3 rounded-lg text-xs font-medium text-slate-200 cursor-pointer"
+            className="aa-select h-9 px-3 rounded-xl text-xs font-medium text-slate-200 cursor-pointer"
           >
             <option value="recommended">Sort: Recommended</option>
             <option value="az">Sort: Name (A–Z)</option>

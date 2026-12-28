@@ -147,11 +147,13 @@ export interface StoredPaymentOrder {
   userName: string;
   plan: 'pro' | 'business';
   billingCycle: 'monthly' | 'annual';
+  paymentMethod?: 'nayapay' | 'raast' | 'jazzcash' | 'easypaisa' | 'bank';
   amountUsd: number;
   amountPkr: number;
   couponCode?: string;
   discountUsd?: number;
   tid: string;
+  tidLast11?: string;
   senderAccount: string;
   paymentNote: string;
   status: 'awaiting_payment' | 'submitted' | 'verified' | 'rejected' | 'expired' | 'refunded';
@@ -174,6 +176,7 @@ export interface StoredGmailEvent {
   receivedAt: string;
   extractedAmountPkr: number | null;
   extractedTid: string;
+  extractedTidLast11?: string;
   extractedReference: string;
   extractedSender: string;
   snippet: string;
@@ -187,6 +190,7 @@ export interface StoredPaymentSettings {
   accountName: string;
   accountNumber: string;
   nayapayId: string;
+  iban?: string;
   pkrPerUsd: number;
   qrUrl: string;
   lastWebhookPingAt?: string | null;

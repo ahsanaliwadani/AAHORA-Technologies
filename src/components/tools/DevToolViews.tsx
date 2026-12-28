@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
-import { Check, Copy, Download, Play } from 'lucide-react';
+import { ArrowLeftRight, Bookmark, Download, Play, Search } from 'lucide-react';
 import { api } from '../../lib/api';
 import {
   HTTP_STATUS_CODES,
@@ -31,30 +31,24 @@ import {
   xmlToJson,
   yamlToJsonString,
 } from '../../lib/devUtils';
+import {
+  WorkbenchAlert,
+  WorkbenchCopyButton,
+  WorkbenchEditorPane,
+  wbBtnPrimaryCls,
+  wbBtnSecondaryCls,
+  wbInputCls,
+  wbSegBtnCls,
+  wbSegmentedCls,
+  wbSelectCls,
+  wbSelectSmCls,
+} from './WorkbenchPrimitives';
 
 export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      onClick={() => {
-        navigator.clipboard.writeText(text).then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        });
-      }}
-      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-    >
-      {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-      {copied ? 'Copied' : label}
-    </button>
-  );
+  return <WorkbenchCopyButton text={text} label={label} />;
 }
 
-const textareaCls =
-  'w-full h-72 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#7654F6] resize-y';
-
 export function DevToolView({ toolId, onSaveProject }: { toolId: string; onSaveProject?: (title: string, data: string) => void }) {
-  // === DIFF / JSON DIFF ===
   if (toolId === 'json-diff' || toolId === 'code-diff') {
     return <DiffTool isJson={toolId === 'json-diff'} />;
   }
@@ -68,8 +62,36 @@ export function DevToolView({ toolId, onSaveProject }: { toolId: string; onSaveP
   if (toolId === 'api-builder') return <ApiBuilderTool />;
   if (toolId === 'http-status-ref') return <HttpStatusTool />;
 
-  // Dual-pane transform tools
   return <TransformTool toolId={toolId} onSaveProject={onSaveProject} />;
+}
+
+function getTransformTag(toolId: string): { inTag: string; outTag: string; ext: string } {
+  switch (toolId) {
+    case 'json-formatter':
+    case 'json-minifier':
+      return { inTag: 'JSON', outTag: 'JSON', ext: 'json' };
+    case 'json-to-xml':
+      return { inTag: 'JSON', outTag: 'XML', ext: 'xml' };
+    case 'xml-to-json':
+      return { inTag: 'XML', outTag: 'JSON', ext: 'json' };
+    case 'yaml-to-json':
+      return { inTag: 'YAML', outTag: 'JSON', ext: 'json' };
+    case 'json-to-yaml':
+      return { inTag: 'JSON', outTag: 'YAML', ext: 'yaml' };
+    case 'sql-formatter':
+    case 'sql-minifier':
+      return { inTag: 'SQL', outTag: 'SQL', ext: 'sql' };
+    case 'xml-formatter':
+      return { inTag: 'XML', outTag: 'XML', ext: 'xml' };
+    case 'html-formatter':
+      return { inTag: 'HTML', outTag: 'HTML', ext: 'html' };
+    case 'css-formatter':
+      return { inTag: 'CSS', outTag: 'CSS', ext: 'css' };
+    case 'js-formatter':
+      return { inTag: 'JS', outTag: 'JS', ext: 'js' };
+    default:
+      return { inTag: 'TEXT', outTag: 'OUTPUT', ext: 'txt' };
+  }
 }
 
 function TransformTool({ toolId, onSaveProject }: { toolId: string; onSaveProject?: (title: string, data: string) => void }) {
@@ -103,6 +125,7 @@ function TransformTool({ toolId, onSaveProject }: { toolId: string; onSaveProjec
     }
   }, [toolId]);
 
+  const tags = getTransformTag(toolId);
   const [input, setInput] = useState(defaultInput);
   const [output, setOutput] = useState('');
   const [error, setError] = useState('');
@@ -169,19 +192,21 @@ function TransformTool({ toolId, onSaveProject }: { toolId: string; onSaveProjec
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="aa-output-card rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {isToggleable && (
-            <div className="inline-flex p-0.5 rounded-lg bg-slate-200/70 dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-xs">
+            <div className={wbSegmentedCls}>
               <button
+                type="button"
                 onClick={() => { setMode('encode'); run('encode'); }}
-                className={`px-3 py-1.5 rounded-md font-medium cursor-pointer ${mode === 'encode' ? 'bg-white dark:bg-[#7654F6] text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'}`}
+                className={wbSegBtnCls(mode === 'encode')}
               >
                 {toolId === 'css-formatter' ? 'Format' : 'Encode'}
               </button>
               <button
+                type="button"
                 onClick={() => { setMode('decode'); run('decode'); }}
-                className={`px-3 py-1.5 rounded-md font-medium cursor-pointer ${mode === 'decode' ? 'bg-white dark:bg-[#7654F6] text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'}`}
+                className={wbSegBtnCls(mode === 'decode')}
               >
                 {toolId === 'css-formatter' ? 'Minify' : 'Decode'}
               </button>
@@ -192,7 +217,7 @@ function TransformTool({ toolId, onSaveProject }: { toolId: string; onSaveProjec
             <select
               value={indent}
               onChange={(e) => setIndent(Number(e.target.value))}
-              className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-xs"
+              className={wbSelectSmCls}
             >
               <option value={2}>2 spaces</option>
               <option value={4}>4 spaces</option>
@@ -203,7 +228,7 @@ function TransformTool({ toolId, onSaveProject }: { toolId: string; onSaveProjec
             <select
               value={dialect}
               onChange={(e) => setDialect(e.target.value as typeof dialect)}
-              className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-xs"
+              className={wbSelectSmCls}
             >
               <option value="postgresql">PostgreSQL</option>
               <option value="mysql">MySQL</option>
@@ -212,61 +237,61 @@ function TransformTool({ toolId, onSaveProject }: { toolId: string; onSaveProjec
             </select>
           )}
 
-          <button
-            onClick={() => run()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#7654F6] hover:bg-[#6442e8] text-white text-xs font-medium cursor-pointer"
-          >
+          <button type="button" onClick={() => run()} className={`${wbBtnPrimaryCls} h-9 px-4`}>
             <Play className="w-3.5 h-3.5" />
             Run Transform
           </button>
-          <button
-            onClick={() => { setInput(''); setOutput(''); setError(''); }}
-            className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-          >
-            Clear
-          </button>
+
+          {output && (
+            <button
+              type="button"
+              onClick={() => { setInput(output); setOutput(''); setError(''); }}
+              className={wbBtnSecondaryCls}
+              title="Swap output back into input"
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5" />
+              Use Output
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
-          {output && <CopyButton text={output} />}
-          {output && (
-            <button
-              onClick={() => downloadText(output, `${toolId}-output.txt`)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Download
-            </button>
-          )}
           {output && onSaveProject && (
             <button
+              type="button"
               onClick={() => onSaveProject(`${toolId} snapshot`, output)}
-              className="px-3 py-1.5 rounded-lg border border-[#7654F6]/50 text-[#7654F6] dark:text-[#A78BFA] text-xs font-medium cursor-pointer"
+              className="aa-btn-secondary h-9 px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 border-[#7654F6]/45 text-[#C4B5FD] cursor-pointer whitespace-nowrap"
             >
-              Save
+              <Bookmark className="w-3.5 h-3.5" />
+              Save Snapshot
             </button>
           )}
         </div>
       </div>
 
-      {error && (
-        <div className="p-3 rounded-lg border border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-300 text-xs">
-          {error}
-        </div>
-      )}
+      {error && <WorkbenchAlert tone="error">{error}</WorkbenchAlert>}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div>
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">Input</div>
-          <textarea value={input} onChange={(e) => setInput(e.target.value)} className={textareaCls} spellCheck={false} />
-        </div>
-        <div>
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1.5">
-            <span className="font-medium">Output</span>
-            <span className="tabular-nums">{output.length} chars · {new Blob([output]).size} bytes</span>
-          </div>
-          <textarea value={output} readOnly placeholder="Click Run Transform to generate output..." className={textareaCls} spellCheck={false} />
-        </div>
+        <WorkbenchEditorPane
+          label="Input"
+          formatTag={tags.inTag}
+          value={input}
+          onChange={setInput}
+          heightClass="h-80"
+          showLineNumbers
+          placeholder="Paste or type your input here..."
+          onClear={() => { setInput(''); setOutput(''); setError(''); }}
+        />
+        <WorkbenchEditorPane
+          label="Output"
+          formatTag={tags.outTag}
+          value={output}
+          readOnly
+          heightClass="h-80"
+          showLineNumbers
+          downloadName={`${toolId}-output.${tags.ext}`}
+          placeholder="Click Run Transform to generate formatted output..."
+        />
       </div>
     </div>
   );
@@ -286,36 +311,55 @@ function JwtTool() {
 
   return (
     <div className="space-y-4">
-      <div className="p-3 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200 text-xs">
+      <WorkbenchAlert tone="warning">
         Security notice: Decoding happens strictly inside your browser and does <strong>not</strong> verify the cryptographic signature. Never trust unverified JWT payloads for authorization.
-      </div>
-      <div>
-        <label className="text-xs font-medium text-slate-500 dark:text-slate-400 block mb-1.5">JWT Token</label>
-        <textarea value={token} onChange={(e) => setToken(e.target.value)} className="w-full h-28 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-xs break-all" />
-      </div>
+      </WorkbenchAlert>
+
+      <WorkbenchEditorPane
+        label="Encoded JWT Token"
+        formatTag="HS/RS"
+        value={token}
+        onChange={setToken}
+        heightClass="h-28"
+        placeholder="Paste header.payload.signature token..."
+        onClear={() => setToken('')}
+      />
+
       {!parsed.ok ? (
-        <div className="p-3 rounded-lg border border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-300 text-xs">{parsed.error}</div>
+        <WorkbenchAlert tone="error">{parsed.error}</WorkbenchAlert>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18]">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Header</span>
-              <CopyButton text={JSON.stringify(parsed.data.header, null, 2)} />
+          <WorkbenchEditorPane
+            label="Decoded Header"
+            formatTag="JSON"
+            value={JSON.stringify(parsed.data.header, null, 2)}
+            readOnly
+            heightClass="h-56"
+          >
+            <pre className="p-4 text-xs sm:text-[13px] leading-6 font-mono text-[#38BDF8] whitespace-pre-wrap">
+              {JSON.stringify(parsed.data.header, null, 2)}
+            </pre>
+          </WorkbenchEditorPane>
+
+          <WorkbenchEditorPane
+            label="Decoded Payload"
+            formatTag="JSON"
+            value={JSON.stringify(parsed.data.payload, null, 2)}
+            readOnly
+            heightClass="h-56"
+            headerExtra={<WorkbenchCopyButton text={JSON.stringify(parsed.data.payload, null, 2)} compact />}
+          >
+            <div className="p-4 space-y-3">
+              <pre className="text-xs sm:text-[13px] leading-6 font-mono text-[#C4B5FD] whitespace-pre-wrap">
+                {JSON.stringify(parsed.data.payload, null, 2)}
+              </pre>
+              {parsed.data.expInfo && (
+                <div className="pt-2.5 border-t border-white/[0.08] text-xs text-slate-400 font-mono">
+                  Expiration (exp): {parsed.data.expInfo}
+                </div>
+              )}
             </div>
-            <pre className="text-xs font-mono overflow-auto text-[#38BDF8]">{JSON.stringify(parsed.data.header, null, 2)}</pre>
-          </div>
-          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18]">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Payload</span>
-              <CopyButton text={JSON.stringify(parsed.data.payload, null, 2)} />
-            </div>
-            <pre className="text-xs font-mono overflow-auto text-[#A78BFA]">{JSON.stringify(parsed.data.payload, null, 2)}</pre>
-            {parsed.data.expInfo && (
-              <div className="mt-3 pt-2 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-                Expiration (exp): {parsed.data.expInfo}
-              </div>
-            )}
-          </div>
+          </WorkbenchEditorPane>
         </div>
       )}
     </div>
@@ -329,49 +373,81 @@ function DiffTool({ isJson }: { isJson: boolean }) {
   const [right, setRight] = useState(
     isJson ? '{\n  "plan": "pro",\n  "limit": 500,\n  "active": true,\n  "storageGb": 2\n}' : 'line one\nline TWO updated\nline three\nline four'
   );
-  const [error, setError] = useState('');
 
-  const parts = useMemo(() => {
-    setError('');
+  const computed = useMemo(() => {
     try {
       const a = isJson ? JSON.stringify(JSON.parse(left), null, 2) : left;
       const b = isJson ? JSON.stringify(JSON.parse(right), null, 2) : right;
-      return computeLineDiff(a, b);
+      return { ok: true as const, parts: computeLineDiff(a, b) };
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid JSON');
-      return [];
+      return { ok: false as const, error: err instanceof Error ? err.message : 'Invalid JSON', parts: [] };
     }
   }, [left, right, isJson]);
+
+  const diffStats = useMemo(() => {
+    let added = 0;
+    let removed = 0;
+    for (const p of computed.parts) {
+      const lines = p.value.split('\n').filter(Boolean).length;
+      if (p.added) added += lines;
+      if (p.removed) removed += lines;
+    }
+    return { added, removed };
+  }, [computed.parts]);
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div>
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">Original</div>
-          <textarea value={left} onChange={(e) => setLeft(e.target.value)} className="w-full h-56 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-xs" />
-        </div>
-        <div>
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">Modified</div>
-          <textarea value={right} onChange={(e) => setRight(e.target.value)} className="w-full h-56 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-xs" />
-        </div>
+        <WorkbenchEditorPane
+          label="Original"
+          formatTag={isJson ? 'JSON' : 'TEXT'}
+          value={left}
+          onChange={setLeft}
+          heightClass="h-60"
+          showLineNumbers
+          onClear={() => setLeft('')}
+        />
+        <WorkbenchEditorPane
+          label="Modified"
+          formatTag={isJson ? 'JSON' : 'TEXT'}
+          value={right}
+          onChange={setRight}
+          heightClass="h-60"
+          showLineNumbers
+          onClear={() => setRight('')}
+        />
       </div>
-      {error && <div className="text-xs text-red-500">{error}</div>}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] p-4 font-mono text-xs overflow-auto max-h-96">
-        {parts.map((part, idx) => (
-          <pre
-            key={idx}
-            className={`whitespace-pre-wrap px-2 py-0.5 ${
-              part.added
-                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                : part.removed
-                  ? 'bg-red-500/15 text-red-700 dark:text-red-300'
-                  : 'text-slate-700 dark:text-slate-300'
-            }`}
-          >
-            {part.value}
-          </pre>
-        ))}
-      </div>
+
+      {!computed.ok && <WorkbenchAlert tone="error">{computed.error}</WorkbenchAlert>}
+
+      <WorkbenchEditorPane
+        label="Diff Comparison"
+        formatTag="UNIFIED"
+        heightClass="max-h-96"
+        headerExtra={
+          <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
+            <span className="text-emerald-400">+{diffStats.added}</span>
+            <span className="text-red-400">-{diffStats.removed}</span>
+          </div>
+        }
+      >
+        <div className="p-3 font-mono text-xs sm:text-[13px] leading-6">
+          {computed.parts.map((part, idx) => (
+            <pre
+              key={idx}
+              className={`whitespace-pre-wrap px-2.5 py-0.5 rounded-md ${
+                part.added
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : part.removed
+                    ? 'bg-red-500/15 text-red-300'
+                    : 'text-slate-300'
+              }`}
+            >
+              {part.value}
+            </pre>
+          ))}
+        </div>
+      </WorkbenchEditorPane>
     </div>
   );
 }
@@ -379,7 +455,7 @@ function DiffTool({ isJson }: { isJson: boolean }) {
 function RegexTool() {
   const [pattern, setPattern] = useState('\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Z|a-z]{2,}\\b');
   const [flags, setFlags] = useState('g');
-  const [text, setText] = useState('Contact support@aahora.app or billing@example.org for enterprise licensing.');
+  const [text, setText] = useState('Contact aahora@ahsanali.bond or billing@example.org for enterprise licensing.');
 
   const result = useMemo(() => {
     try {
@@ -401,31 +477,55 @@ function RegexTool() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-3">
-        <input value={pattern} onChange={(e) => setPattern(e.target.value)} placeholder="Regular expression" className="flex-1 min-w-[220px] h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-sm" />
-        <input value={flags} onChange={(e) => setFlags(e.target.value.replace(/[^gimsuy]/g, ''))} placeholder="Flags (g, i, m)" className="w-28 h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-sm" />
+      <div className="aa-output-card rounded-2xl p-3 flex flex-wrap gap-2.5 items-center">
+        <div className="flex-1 min-w-[220px] flex items-center gap-2 aa-field h-10 px-3 rounded-xl">
+          <span className="font-mono text-slate-500 select-none">/</span>
+          <input
+            value={pattern}
+            onChange={(e) => setPattern(e.target.value)}
+            placeholder="Regular expression pattern"
+            className="flex-1 bg-transparent font-mono text-sm text-white focus:outline-none"
+          />
+          <span className="font-mono text-slate-500 select-none">/</span>
+        </div>
+        <input
+          value={flags}
+          onChange={(e) => setFlags(e.target.value.replace(/[^gimsuy]/g, ''))}
+          placeholder="Flags"
+          className={`${wbInputCls} w-28 font-mono`}
+        />
       </div>
-      <textarea value={text} onChange={(e) => setText(e.target.value)} className="w-full h-40 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-sm" />
+
+      <WorkbenchEditorPane
+        label="Test String"
+        formatTag="TEXT"
+        value={text}
+        onChange={setText}
+        heightClass="h-44"
+        onClear={() => setText('')}
+      />
+
       {!result.ok ? (
-        <div className="text-xs text-red-500">{result.error}</div>
+        <WorkbenchAlert tone="error">{result.error}</WorkbenchAlert>
       ) : (
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2 tabular-nums">
-            {result.matches.length} match(es) found
-          </div>
+        <WorkbenchEditorPane
+          label="Matches"
+          formatTag={`${result.matches.length} FOUND`}
+          heightClass="max-h-72"
+        >
           {result.matches.length === 0 ? (
-            <div className="text-sm text-slate-500">No matches for this pattern.</div>
+            <div className="p-6 text-sm text-slate-500 text-center">No matches for this pattern.</div>
           ) : (
-            <div className="divide-y divide-slate-200 dark:divide-slate-800 text-xs font-mono">
+            <div className="divide-y divide-white/[0.06] text-xs font-mono">
               {result.matches.map((m, i) => (
-                <div key={i} className="py-2 flex items-center justify-between gap-4">
-                  <span className="text-[#7654F6] dark:text-[#A78BFA] font-medium">{m.match}</span>
-                  <span className="text-slate-500 tabular-nums">index {m.index}</span>
+                <div key={i} className="px-4 py-2.5 flex items-center justify-between gap-4 hover:bg-white/[0.025]">
+                  <span className="text-[#C4B5FD] font-medium break-all">{m.match}</span>
+                  <span className="text-slate-500 tabular-nums shrink-0">index {m.index}</span>
                 </div>
               ))}
             </div>
           )}
-        </div>
+        </WorkbenchEditorPane>
       )}
     </div>
   );
@@ -439,21 +539,38 @@ function MarkdownPreviewTool({ onSaveProject }: { onSaveProject?: (title: string
   }, [md]);
 
   return (
-    <div className="space-y-3">
-      <div className="flex justify-end gap-2">
+    <div className="space-y-4">
+      <div className="aa-output-card rounded-2xl p-3 flex flex-wrap justify-end gap-2">
         <CopyButton text={html} label="Copy HTML" />
-        <button onClick={() => downloadText(html, 'document.html', 'text/html')} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer">
+        <button type="button" onClick={() => downloadText(html, 'document.html', 'text/html')} className={wbBtnSecondaryCls}>
+          <Download className="w-3.5 h-3.5" />
           Export HTML
         </button>
         {onSaveProject && (
-          <button onClick={() => onSaveProject('Markdown Draft', md)} className="px-3 py-1.5 rounded-lg border border-[#7654F6]/50 text-[#7654F6] dark:text-[#A78BFA] text-xs font-medium cursor-pointer">
-            Save
+          <button
+            type="button"
+            onClick={() => onSaveProject('Markdown Draft', md)}
+            className="aa-btn-primary h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Bookmark className="w-3.5 h-3.5" />
+            Save Draft
           </button>
         )}
       </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <textarea value={md} onChange={(e) => setMd(e.target.value)} className="w-full h-96 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-sm" />
-        <div className="h-96 overflow-y-auto p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] tn-prose text-sm" dangerouslySetInnerHTML={{ __html: html }} />
+        <WorkbenchEditorPane
+          label="Markdown Source"
+          formatTag="MD"
+          value={md}
+          onChange={setMd}
+          heightClass="h-[420px]"
+          showLineNumbers
+          onClear={() => setMd('')}
+        />
+        <WorkbenchEditorPane label="Live Preview" formatTag="HTML" heightClass="h-[420px]">
+          <div className="p-5 tn-prose text-sm text-slate-200" dangerouslySetInnerHTML={{ __html: html }} />
+        </WorkbenchEditorPane>
       </div>
     </div>
   );
@@ -472,25 +589,40 @@ function CronTool() {
 
   return (
     <div className="space-y-4">
-      <input value={expr} onChange={(e) => setExpr(e.target.value)} className="w-full max-w-md h-12 px-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-lg tracking-wider" />
-      <div className="flex flex-wrap gap-2">
-        {presets.map((p) => (
-          <button key={p.label} onClick={() => setExpr(p.val)} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs hover:border-[#7654F6] cursor-pointer">
-            {p.label}
-          </button>
-        ))}
+      <div className="aa-output-card rounded-2xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            value={expr}
+            onChange={(e) => setExpr(e.target.value)}
+            className="aa-field w-full max-w-md h-12 px-4 rounded-xl font-mono text-lg tracking-wider"
+          />
+          <CopyButton text={expr} />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {presets.map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              onClick={() => setExpr(p.val)}
+              className={wbBtnSecondaryCls}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
       </div>
-      <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
-        <div className={`font-display text-base font-semibold ${info.valid ? 'text-slate-900 dark:text-white' : 'text-red-500'}`}>
+
+      <div className="aa-output-card rounded-2xl p-5">
+        <div className={`font-display text-base font-semibold ${info.valid ? 'text-white' : 'text-red-400'}`}>
           {info.summary}
         </div>
         {info.parts.length > 0 && (
           <div className="mt-4 grid grid-cols-1 sm:grid-cols-5 gap-3">
             {info.parts.map((p) => (
-              <div key={p.field} className="p-3 rounded-lg bg-slate-50 dark:bg-[#0B0E18] border border-slate-200 dark:border-slate-800">
-                <div className="font-mono text-lg font-semibold text-[#7654F6] dark:text-[#A78BFA]">{p.value}</div>
-                <div className="text-xs font-medium text-slate-900 dark:text-white mt-0.5">{p.field}</div>
-                <div className="text-xs text-slate-500 mt-0.5">{p.note}</div>
+              <div key={p.field} className="p-3.5 rounded-xl bg-[#090C16] border border-white/[0.08]">
+                <div className="font-mono text-lg font-semibold text-[#C4B5FD] tabular-nums">{p.value}</div>
+                <div className="text-xs font-medium text-white mt-0.5">{p.field}</div>
+                <div className="text-xs text-slate-400 mt-0.5">{p.note}</div>
               </div>
             ))}
           </div>
@@ -519,32 +651,51 @@ function TimestampTool() {
   }, [dateInput]);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] space-y-3">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div className="aa-output-card rounded-2xl p-5 space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="font-display font-semibold text-sm">Unix Timestamp → Date</h3>
-          <button onClick={() => setTsInput(String(Math.floor(Date.now() / 1000)))} className="text-xs text-[#7654F6] dark:text-[#A78BFA] cursor-pointer">Use Now</button>
+          <h3 className="font-display font-semibold text-sm text-white">Unix Timestamp → Date</h3>
+          <button
+            type="button"
+            onClick={() => setTsInput(String(Math.floor(Date.now() / 1000)))}
+            className="text-xs font-semibold text-[#A78BFA] hover:text-white cursor-pointer"
+          >
+            Use Now
+          </button>
         </div>
-        <input value={tsInput} onChange={(e) => setTsInput(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0E18] font-mono text-sm tabular-nums" />
+        <input value={tsInput} onChange={(e) => setTsInput(e.target.value)} className={`${wbInputCls} w-full font-mono tabular-nums`} />
         {parsedTs ? (
-          <div className="space-y-1.5 text-xs font-mono text-slate-700 dark:text-slate-300">
-            <div>ISO 8601: {parsedTs.toISOString()}</div>
-            <div>UTC: {parsedTs.toUTCString()}</div>
-            <div>Browser Time: {parsedTs.toLocaleString()}</div>
-            <div>Milliseconds: {parsedTs.getTime()}</div>
+          <div className="rounded-xl bg-[#090C16] border border-white/[0.08] divide-y divide-white/[0.06] text-xs font-mono">
+            {[
+              ['ISO 8601', parsedTs.toISOString()],
+              ['UTC', parsedTs.toUTCString()],
+              ['Local Time', parsedTs.toLocaleString()],
+              ['Milliseconds', String(parsedTs.getTime())],
+            ].map(([k, v]) => (
+              <div key={k} className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <span className="text-slate-500">{k}</span>
+                <span className="text-slate-200 text-right break-all">{v}</span>
+              </div>
+            ))}
           </div>
         ) : (
-          <div className="text-xs text-red-500">Enter a valid Unix timestamp.</div>
+          <WorkbenchAlert tone="error">Enter a valid Unix timestamp.</WorkbenchAlert>
         )}
       </div>
 
-      <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] space-y-3">
-        <h3 className="font-display font-semibold text-sm">Date → Unix Timestamp</h3>
-        <input type="datetime-local" value={dateInput} onChange={(e) => setDateInput(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0E18] text-sm" />
+      <div className="aa-output-card rounded-2xl p-5 space-y-4">
+        <h3 className="font-display font-semibold text-sm text-white">Date → Unix Timestamp</h3>
+        <input type="datetime-local" value={dateInput} onChange={(e) => setDateInput(e.target.value)} className={`${wbInputCls} w-full`} />
         {dateToUnix && (
-          <div className="space-y-1.5 text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300">
-            <div>Seconds: {Math.floor(dateToUnix.getTime() / 1000)}</div>
-            <div>Milliseconds: {dateToUnix.getTime()}</div>
+          <div className="rounded-xl bg-[#090C16] border border-white/[0.08] divide-y divide-white/[0.06] text-xs font-mono tabular-nums">
+            <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <span className="text-slate-500">Seconds</span>
+              <span className="text-[#C4B5FD] font-semibold">{Math.floor(dateToUnix.getTime() / 1000)}</span>
+            </div>
+            <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <span className="text-slate-500">Milliseconds</span>
+              <span className="text-slate-200">{dateToUnix.getTime()}</span>
+            </div>
           </div>
         )}
       </div>
@@ -561,36 +712,45 @@ function ColorTool() {
   const contrastDark = ((lum + 0.05) / 0.05).toFixed(2);
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-      <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] space-y-4">
-        <div className="h-32 rounded-xl border border-slate-200 dark:border-slate-700" style={{ backgroundColor: rgb ? hex : '#7654F6' }} />
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div className="aa-output-card rounded-2xl p-5 space-y-4">
+        <div
+          className="h-36 rounded-xl border border-white/[0.12] shadow-inner"
+          style={{ backgroundColor: rgb ? hex : '#7654F6' }}
+        />
         <div className="flex items-center gap-3">
-          <input type="color" value={rgb ? hex : '#7654F6'} onChange={(e) => setHex(e.target.value.toUpperCase())} className="h-10 w-14 rounded cursor-pointer bg-transparent" />
-          <input value={hex} onChange={(e) => setHex(e.target.value)} className="flex-1 h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0E18] font-mono text-sm" />
+          <input
+            type="color"
+            value={rgb ? hex : '#7654F6'}
+            onChange={(e) => setHex(e.target.value.toUpperCase())}
+            className="h-10 w-14 rounded-xl cursor-pointer bg-transparent border border-white/[0.15]"
+          />
+          <input value={hex} onChange={(e) => setHex(e.target.value)} className={`${wbInputCls} flex-1 font-mono`} />
         </div>
       </div>
 
-      <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] space-y-3 text-sm">
+      <div className="aa-output-card rounded-2xl p-5 space-y-3 text-sm">
         {rgb && hsl ? (
           <>
-            <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
-              <span className="text-slate-500">HEX</span>
-              <div className="flex items-center gap-2 font-mono">{hex.toUpperCase()} <CopyButton text={hex.toUpperCase()} /></div>
-            </div>
-            <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
-              <span className="text-slate-500">RGB</span>
-              <div className="flex items-center gap-2 font-mono">rgb({rgb.r}, {rgb.g}, {rgb.b}) <CopyButton text={`rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`} /></div>
-            </div>
-            <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
-              <span className="text-slate-500">HSL</span>
-              <div className="flex items-center gap-2 font-mono">hsl({hsl.h}, {hsl.s}%, {hsl.l}%) <CopyButton text={`hsl(${hsl.h}, ${hsl.s}%, ${hsl.l}%)`} /></div>
-            </div>
-            <div className="pt-2 text-xs text-slate-500 tabular-nums">
-              Approx contrast vs White: {contrastWhite}:1 · vs Black: {contrastDark}:1
+            {[
+              ['HEX', hex.toUpperCase()],
+              ['RGB', `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`],
+              ['HSL', `hsl(${hsl.h}, ${hsl.s}%, ${hsl.l}%)`],
+            ].map(([label, val]) => (
+              <div key={label} className="flex items-center justify-between py-2.5 border-b border-white/[0.08]">
+                <span className="text-xs font-semibold text-slate-400">{label}</span>
+                <div className="flex items-center gap-2.5 font-mono text-xs text-white">
+                  {val}
+                  <WorkbenchCopyButton text={val} compact />
+                </div>
+              </div>
+            ))}
+            <div className="pt-1 text-xs text-slate-400 tabular-nums">
+              Contrast vs White: <strong className="text-white">{contrastWhite}:1</strong> · vs Black: <strong className="text-white">{contrastDark}:1</strong>
             </div>
           </>
         ) : (
-          <div className="text-red-500 text-xs">Enter a valid 3 or 6 digit hex color.</div>
+          <WorkbenchAlert tone="error">Enter a valid 3 or 6 digit hex color.</WorkbenchAlert>
         )}
       </div>
     </div>
@@ -616,12 +776,27 @@ function LoremTool() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <label className="text-xs font-medium text-slate-500">Paragraphs</label>
-        <input type="number" min={1} max={20} value={count} onChange={(e) => setCount(Number(e.target.value))} className="w-20 h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm tabular-nums" />
-        <CopyButton text={output} />
+      <div className="aa-output-card rounded-2xl p-3 flex flex-wrap items-center gap-3">
+        <label className="text-xs font-semibold text-slate-300">Paragraphs</label>
+        <input
+          type="number"
+          min={1}
+          max={20}
+          value={count}
+          onChange={(e) => setCount(Number(e.target.value))}
+          className={`${wbInputCls} w-24 tabular-nums`}
+        />
+        <CopyButton text={output} label="Copy All" />
       </div>
-      <textarea readOnly value={output} className="w-full h-72 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm leading-relaxed" />
+      <WorkbenchEditorPane
+        label="Generated Copy"
+        formatTag="TEXT"
+        value={output}
+        readOnly
+        mono={false}
+        heightClass="h-72"
+        downloadName="placeholder-copy.txt"
+      />
     </div>
   );
 }
@@ -652,39 +827,58 @@ function ApiBuilderTool() {
 
   return (
     <div className="space-y-4">
-      <div className="p-3 rounded-lg border border-[#38BDF8]/30 bg-[#38BDF8]/10 text-xs text-slate-700 dark:text-slate-200">
-        Server proxy mode: Requests are routed safely through the AAHORA backend with private/loopback IP blocking, 8s timeout, and 256 KB response limits.
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <select value={method} onChange={(e) => setMethod(e.target.value)} className="h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] font-mono text-sm">
+      <WorkbenchAlert tone="info">
+        Server proxy mode: Requests route safely through the AAHORA backend with private/loopback IP blocking, 8s timeout, and 256 KB response limits.
+      </WorkbenchAlert>
+
+      <div className="aa-output-card rounded-2xl p-3 flex flex-wrap gap-2.5">
+        <select value={method} onChange={(e) => setMethod(e.target.value)} className={`${wbSelectCls} font-mono font-semibold w-28`}>
           {['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].map((m) => (
             <option key={m} value={m}>{m}</option>
           ))}
         </select>
-        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://api.example.com/resource" className="flex-1 min-w-[240px] h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-sm" />
-        <button onClick={send} disabled={loading} className="px-5 h-10 rounded-lg bg-[#7654F6] hover:bg-[#6442e8] text-white text-sm font-medium disabled:opacity-60 cursor-pointer">
+        <input
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://api.example.com/resource"
+          className={`${wbInputCls} flex-1 min-w-[220px] font-mono`}
+        />
+        <button type="button" onClick={send} disabled={loading} className={`${wbBtnPrimaryCls} px-5`}>
+          <Play className="w-3.5 h-3.5" />
           {loading ? 'Sending...' : 'Send Request'}
         </button>
       </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div>
-          <div className="text-xs font-medium text-slate-500 mb-1">Request Headers (JSON)</div>
-          <textarea value={headersJson} onChange={(e) => setHeadersJson(e.target.value)} className="w-full h-32 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-xs" />
-        </div>
-        <div>
-          <div className="text-xs font-medium text-slate-500 mb-1">Request Body</div>
-          <textarea value={body} onChange={(e) => setBody(e.target.value)} disabled={method === 'GET' || method === 'HEAD'} placeholder="JSON or text payload..." className="w-full h-32 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-xs disabled:opacity-50" />
-        </div>
+        <WorkbenchEditorPane
+          label="Request Headers"
+          formatTag="JSON"
+          value={headersJson}
+          onChange={setHeadersJson}
+          heightClass="h-36"
+        />
+        <WorkbenchEditorPane
+          label="Request Body"
+          formatTag={method === 'GET' || method === 'HEAD' ? 'DISABLED' : 'RAW'}
+          value={body}
+          onChange={setBody}
+          readOnly={method === 'GET' || method === 'HEAD'}
+          heightClass="h-36"
+          placeholder="JSON or text payload..."
+        />
       </div>
-      {error && <div className="p-3 rounded-lg border border-red-500/40 bg-red-500/10 text-red-500 text-xs">{error}</div>}
+
+      {error && <WorkbenchAlert tone="error">{error}</WorkbenchAlert>}
+
       {resp && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums">
-            <span>Status: <strong>{resp.status} {resp.statusText}</strong></span>
-            <span className="text-slate-500">{resp.durationMs} ms · {resp.byteLength} bytes{resp.truncated ? ' (truncated)' : ''}</span>
-          </div>
-          <pre className="p-4 text-xs font-mono overflow-auto max-h-80">{resp.bodyText}</pre>
-        </div>
+        <WorkbenchEditorPane
+          label={`Response · ${resp.status} ${resp.statusText}`}
+          formatTag={`${resp.durationMs} MS · ${resp.byteLength} B`}
+          value={resp.bodyText}
+          readOnly
+          heightClass="h-80"
+          downloadName="api-response.txt"
+        />
       )}
     </div>
   );
@@ -701,24 +895,33 @@ function HttpStatusTool() {
 
   return (
     <div className="space-y-4">
-      <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search status code or meaning (e.g. 429, redirect, timeout)..." className="w-full max-w-md h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] overflow-x-auto">
+      <div className="relative max-w-md">
+        <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search status code or meaning (e.g. 429, timeout)..."
+          className={`${wbInputCls} w-full pl-10`}
+        />
+      </div>
+
+      <div className="aa-output-card rounded-2xl overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 text-left">
+          <thead className="border-b border-white/[0.08] text-xs text-slate-400 text-left bg-white/[0.02]">
             <tr>
-              <th className="py-3 px-4 font-medium">Code</th>
-              <th className="py-3 px-4 font-medium">Name</th>
-              <th className="py-3 px-4 font-medium">Class</th>
-              <th className="py-3 px-4 font-medium">Meaning</th>
+              <th className="py-3 px-4 font-semibold">Code</th>
+              <th className="py-3 px-4 font-semibold">Name</th>
+              <th className="py-3 px-4 font-semibold">Class</th>
+              <th className="py-3 px-4 font-semibold">Meaning</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+          <tbody className="divide-y divide-white/[0.06]">
             {filtered.map((s) => (
-              <tr key={s.code} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                <td className="py-2.5 px-4 font-mono font-semibold tabular-nums text-[#7654F6] dark:text-[#A78BFA]">{s.code}</td>
-                <td className="py-2.5 px-4 font-medium whitespace-nowrap">{s.name}</td>
-                <td className="py-2.5 px-4 text-xs text-slate-500 whitespace-nowrap">{s.group}</td>
-                <td className="py-2.5 px-4 text-xs text-slate-600 dark:text-slate-300">{s.desc}</td>
+              <tr key={s.code} className="hover:bg-white/[0.03] transition-colors">
+                <td className="py-2.5 px-4 font-mono font-semibold tabular-nums text-[#C4B5FD]">{s.code}</td>
+                <td className="py-2.5 px-4 font-medium text-white whitespace-nowrap">{s.name}</td>
+                <td className="py-2.5 px-4 text-xs text-slate-400 whitespace-nowrap">{s.group}</td>
+                <td className="py-2.5 px-4 text-xs text-slate-300">{s.desc}</td>
               </tr>
             ))}
           </tbody>

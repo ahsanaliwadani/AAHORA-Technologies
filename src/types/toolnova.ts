@@ -107,6 +107,7 @@ export interface UserProfile {
 }
 
 export type PaymentOrderStatus = 'awaiting_payment' | 'submitted' | 'verified' | 'rejected' | 'expired' | 'refunded';
+export type PaymentMethodId = 'nayapay' | 'raast' | 'jazzcash' | 'easypaisa' | 'bank';
 
 export interface PaymentOrder {
   id: string;
@@ -116,11 +117,13 @@ export interface PaymentOrder {
   userName: string;
   plan: 'pro' | 'business';
   billingCycle: 'monthly' | 'annual';
+  paymentMethod?: PaymentMethodId;
   amountUsd: number;
   amountPkr: number;
   couponCode?: string;
   discountUsd?: number;
   tid: string;
+  tidLast11?: string;
   senderAccount: string;
   paymentNote: string;
   status: PaymentOrderStatus;
@@ -143,6 +146,7 @@ export interface GmailPaymentEvent {
   receivedAt: string;
   extractedAmountPkr: number | null;
   extractedTid: string;
+  extractedTidLast11?: string;
   extractedReference: string;
   extractedSender: string;
   snippet: string;
@@ -156,6 +160,7 @@ export interface PaymentSettings {
   accountName: string;
   accountNumber: string;
   nayapayId: string;
+  iban?: string;
   pkrPerUsd: number;
   qrUrl: string;
   lastWebhookPingAt?: string | null;

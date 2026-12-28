@@ -120,7 +120,7 @@ export function ToolRunner({
         <p className="text-sm text-slate-400">This tool link does not match any active {BRAND_NAME} utility.</p>
         <button
           onClick={() => onNavigate({ page: 'tools', category: 'all' })}
-          className="mt-2 px-4 py-2 rounded-lg bg-[#7654F6] hover:bg-[#6442e8] text-white text-sm font-medium cursor-pointer transition-colors"
+          className="aa-btn-primary mt-2 px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer"
         >
           Browse All Tools
         </button>
@@ -213,17 +213,17 @@ export function ToolRunner({
           <button
             type="button"
             onClick={handleCopyLink}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/[0.1] bg-white/[0.03] hover:bg-white/[0.07] text-xs font-medium text-slate-300 hover:text-white cursor-pointer transition-colors"
+            className="aa-btn-secondary inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
           >
             {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
             {copiedLink ? 'Copied' : 'Copy link'}
           </button>
           <button
             onClick={() => onToggleFavorite(tool.id)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium shrink-0 cursor-pointer transition-colors ${
+            className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-all ${
               isFav
-                ? 'border-amber-400/50 bg-amber-400/12 text-amber-300'
-                : 'border-white/[0.1] bg-white/[0.03] text-slate-300 hover:border-amber-400/50 hover:text-white'
+                ? 'border-amber-400/50 bg-amber-400/15 text-amber-300 shadow-[0_6px_18px_-10px_rgba(251,191,36,0.55)]'
+                : 'aa-btn-secondary hover:border-amber-400/45'
             }`}
           >
             <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-amber-400 text-amber-400' : ''}`} />

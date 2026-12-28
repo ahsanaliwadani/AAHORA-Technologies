@@ -23,6 +23,16 @@ import {
   watermarkPdf,
 } from '../../lib/pdfOperations';
 import { CopyButton } from './DevToolViews';
+import {
+  WorkbenchAlert,
+  WorkbenchEditorPane,
+  wbBtnPrimaryCls,
+  wbBtnSecondaryCls,
+  wbInputCls,
+  wbInputSmCls,
+  wbSelectCls,
+  wbSelectSmCls,
+} from './WorkbenchPrimitives';
 
 export function FileForgeToolView({ toolId }: { toolId: string }) {
   if (
@@ -258,21 +268,21 @@ function PdfUtilityView({ toolId }: { toolId: string }) {
       </label>
 
       {files.length > 0 && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="aa-output-card rounded-2xl divide-y divide-white/[0.06] overflow-hidden">
           {files.map((f, idx) => (
-            <div key={`${f.name}-${idx}`} className="px-4 py-2.5 flex items-center justify-between gap-3 text-sm">
+            <div key={`${f.name}-${idx}`} className="px-4 py-3 flex items-center justify-between gap-3 text-sm hover:bg-white/[0.025]">
               <div className="min-w-0 truncate">
-                <span className="font-medium text-slate-900 dark:text-white">{f.name}</span>
-                <span className="ml-2 text-xs text-slate-500 tabular-nums">{formatBytes(f.size)}</span>
+                <span className="font-medium text-white">{f.name}</span>
+                <span className="ml-2 text-xs text-slate-400 tabular-nums">{formatBytes(f.size)}</span>
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 {(toolId === 'merge-pdf' || toolId === 'jpg-to-pdf') && (
                   <>
-                    <button onClick={() => moveFile(idx, -1)} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"><ArrowUp className="w-3.5 h-3.5" /></button>
-                    <button onClick={() => moveFile(idx, 1)} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"><ArrowDown className="w-3.5 h-3.5" /></button>
+                    <button onClick={() => moveFile(idx, -1)} className="p-1.5 rounded-lg hover:bg-white/[0.08] text-slate-300 cursor-pointer"><ArrowUp className="w-3.5 h-3.5" /></button>
+                    <button onClick={() => moveFile(idx, 1)} className="p-1.5 rounded-lg hover:bg-white/[0.08] text-slate-300 cursor-pointer"><ArrowDown className="w-3.5 h-3.5" /></button>
                   </>
                 )}
-                <button onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))} className="p-1 rounded text-red-500 hover:bg-red-500/10 cursor-pointer">
+                <button onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))} className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/15 cursor-pointer">
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -283,16 +293,16 @@ function PdfUtilityView({ toolId }: { toolId: string }) {
 
       {/* Tool-specific controls */}
       {(toolId === 'extract-pdf-pages' || toolId === 'delete-pdf-pages') && (
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="text-xs font-medium text-slate-500">Pages (e.g. 1,3-5)</label>
-          <input value={rangeSpec} onChange={(e) => setRangeSpec(e.target.value)} className="w-48 h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-sm" />
+        <div className="aa-output-card rounded-2xl p-3 flex flex-wrap items-center gap-3">
+          <label className="text-xs font-medium text-slate-300">Pages (e.g. 1,3-5)</label>
+          <input value={rangeSpec} onChange={(e) => setRangeSpec(e.target.value)} className={`${wbInputSmCls} w-48 font-mono`} />
         </div>
       )}
 
       {toolId === 'rotate-pdf' && (
-        <div className="flex items-center gap-3">
-          <label className="text-xs font-medium text-slate-500">Rotation angle</label>
-          <select value={rotateAngle} onChange={(e) => setRotateAngle(Number(e.target.value))} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-sm">
+        <div className="aa-output-card rounded-2xl p-3 inline-flex items-center gap-3">
+          <label className="text-xs font-medium text-slate-300">Rotation angle</label>
+          <select value={rotateAngle} onChange={(e) => setRotateAngle(Number(e.target.value))} className={wbSelectSmCls}>
             <option value={90}>90° Clockwise</option>
             <option value={180}>180° Flip</option>
             <option value={270}>270° Counter-clockwise</option>
@@ -303,28 +313,28 @@ function PdfUtilityView({ toolId }: { toolId: string }) {
       {toolId === 'reorder-pdf' && pageOrder.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {pageOrder.map((origIdx, idx) => (
-            <div key={`${origIdx}-${idx}`} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-xs font-mono">
+            <div key={`${origIdx}-${idx}`} className="aa-output-card flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono text-white">
               <span>Page {origIdx + 1}</span>
-              <button onClick={() => moveOrder(idx, -1)} className="hover:text-[#7654F6] cursor-pointer">←</button>
-              <button onClick={() => moveOrder(idx, 1)} className="hover:text-[#7654F6] cursor-pointer">→</button>
+              <button onClick={() => moveOrder(idx, -1)} className="hover:text-[#A78BFA] cursor-pointer">←</button>
+              <button onClick={() => moveOrder(idx, 1)} className="hover:text-[#A78BFA] cursor-pointer">→</button>
             </div>
           ))}
         </div>
       )}
 
       {toolId === 'watermark-pdf' && (
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-          <input value={wmText} onChange={(e) => setWmText(e.target.value)} placeholder="Watermark text" className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
-          <input type="number" min={12} max={120} value={wmSize} onChange={(e) => setWmSize(Number(e.target.value))} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
+        <div className="aa-output-card rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-center">
+          <input value={wmText} onChange={(e) => setWmText(e.target.value)} placeholder="Watermark text" className={wbInputSmCls} />
+          <input type="number" min={12} max={120} value={wmSize} onChange={(e) => setWmSize(Number(e.target.value))} className={`${wbInputSmCls} tabular-nums font-mono`} />
           <input type="range" min={0.05} max={0.9} step={0.05} value={wmOpacity} onChange={(e) => setWmOpacity(Number(e.target.value))} className="accent-[#7654F6]" />
-          <input type="color" value={wmColor} onChange={(e) => setWmColor(e.target.value)} className="h-9 w-full rounded cursor-pointer" />
+          <input type="color" value={wmColor} onChange={(e) => setWmColor(e.target.value)} className="h-9 w-full rounded-lg cursor-pointer bg-transparent border border-white/[0.15]" />
         </div>
       )}
 
       {toolId === 'pdf-page-numbers' && (
-        <div className="flex flex-wrap gap-3">
-          <input value={numPrefix} onChange={(e) => setNumPrefix(e.target.value)} placeholder="Prefix" className="w-40 h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
-          <select value={numPos} onChange={(e) => setNumPos(e.target.value as typeof numPos)} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-sm">
+        <div className="aa-output-card rounded-2xl p-3 flex flex-wrap gap-3">
+          <input value={numPrefix} onChange={(e) => setNumPrefix(e.target.value)} placeholder="Prefix" className={`${wbInputSmCls} w-40`} />
+          <select value={numPos} onChange={(e) => setNumPos(e.target.value as typeof numPos)} className={wbSelectSmCls}>
             <option value="bottom-center">Bottom Center</option>
             <option value="bottom-right">Bottom Right</option>
             <option value="top-right">Top Right</option>
@@ -333,36 +343,36 @@ function PdfUtilityView({ toolId }: { toolId: string }) {
       )}
 
       {toolId === 'pdf-metadata' && files.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <input value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} placeholder="Document Title" className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
-          <input value={meta.author} onChange={(e) => setMeta({ ...meta, author: e.target.value })} placeholder="Author" className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
-          <input value={meta.subject} onChange={(e) => setMeta({ ...meta, subject: e.target.value })} placeholder="Subject" className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
-          <input value={meta.keywords} onChange={(e) => setMeta({ ...meta, keywords: e.target.value })} placeholder="Keywords (comma separated)" className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
+        <div className="aa-output-card rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <input value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} placeholder="Document Title" className={wbInputSmCls} />
+          <input value={meta.author} onChange={(e) => setMeta({ ...meta, author: e.target.value })} placeholder="Author" className={wbInputSmCls} />
+          <input value={meta.subject} onChange={(e) => setMeta({ ...meta, subject: e.target.value })} placeholder="Subject" className={wbInputSmCls} />
+          <input value={meta.keywords} onChange={(e) => setMeta({ ...meta, keywords: e.target.value })} placeholder="Keywords (comma separated)" className={wbInputSmCls} />
         </div>
       )}
 
       {toolId === 'pdf-crop' && (
-        <div className="flex items-center gap-3">
-          <label className="text-xs font-medium text-slate-500">Uniform Margin (pt)</label>
-          <input type="number" min={0} max={200} value={cropMargin} onChange={(e) => setCropMargin(Number(e.target.value))} className="w-24 h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm tabular-nums" />
+        <div className="aa-output-card rounded-2xl p-3 inline-flex items-center gap-3">
+          <label className="text-xs font-medium text-slate-300">Uniform Margin (pt)</label>
+          <input type="number" min={0} max={200} value={cropMargin} onChange={(e) => setCropMargin(Number(e.target.value))} className={`${wbInputSmCls} w-24 tabular-nums font-mono`} />
         </div>
       )}
 
       {toolId === 'jpg-to-pdf' && (
-        <div className="flex flex-wrap gap-3">
-          <select value={imgFit} onChange={(e) => setImgFit(e.target.value as typeof imgFit)} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-sm">
+        <div className="aa-output-card rounded-2xl p-3 flex flex-wrap gap-3">
+          <select value={imgFit} onChange={(e) => setImgFit(e.target.value as typeof imgFit)} className={wbSelectSmCls}>
             <option value="a4">A4 Page Size</option>
             <option value="letter">US Letter</option>
             <option value="image">Fit to Image</option>
           </select>
-          <input type="number" min={0} max={100} value={imgMargin} onChange={(e) => setImgMargin(Number(e.target.value))} className="w-28 h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" placeholder="Margin pt" />
+          <input type="number" min={0} max={100} value={imgMargin} onChange={(e) => setImgMargin(Number(e.target.value))} className={`${wbInputSmCls} w-28 tabular-nums font-mono`} placeholder="Margin pt" />
         </div>
       )}
 
       {(toolId === 'pdf-to-jpg' || toolId === 'pdf-to-png') && (
-        <div className="flex items-center gap-3">
-          <label className="text-xs font-medium text-slate-500">Render Scale</label>
-          <select value={dpiScale} onChange={(e) => setDpiScale(Number(e.target.value))} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-sm">
+        <div className="aa-output-card rounded-2xl p-3 inline-flex items-center gap-3">
+          <label className="text-xs font-medium text-slate-300">Render Scale</label>
+          <select value={dpiScale} onChange={(e) => setDpiScale(Number(e.target.value))} className={wbSelectSmCls}>
             <option value={1}>1x (Fast / 72 DPI)</option>
             <option value={1.6}>1.6x (Balanced)</option>
             <option value={2.2}>2.2x (High Resolution)</option>
@@ -370,22 +380,15 @@ function PdfUtilityView({ toolId }: { toolId: string }) {
         </div>
       )}
 
-      {error && <div className="p-3 rounded-lg border border-red-500/40 bg-red-500/10 text-red-500 text-xs">{error}</div>}
-      {statusMsg && <div className="p-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs">{statusMsg}</div>}
+      {error && <WorkbenchAlert tone="error">{error}</WorkbenchAlert>}
+      {statusMsg && <WorkbenchAlert tone="success">{statusMsg}</WorkbenchAlert>}
 
       <div className="flex flex-wrap gap-3">
-        <button
-          onClick={runAction}
-          disabled={busy || !files.length}
-          className="px-5 py-2.5 rounded-lg bg-[#7654F6] hover:bg-[#6442e8] text-white text-sm font-medium disabled:opacity-50 cursor-pointer"
-        >
+        <button onClick={runAction} disabled={busy || !files.length} className={`${wbBtnPrimaryCls} px-5`}>
           {busy ? 'Processing...' : 'Process & Download'}
         </button>
         {renderedImages.length > 0 && (
-          <button
-            onClick={downloadImagesZip}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium cursor-pointer"
-          >
+          <button onClick={downloadImagesZip} className={`${wbBtnSecondaryCls} h-10 px-4`}>
             <Download className="w-4 h-4" />
             Download All as ZIP
           </button>
@@ -512,29 +515,29 @@ function ImageUtilityView({ toolId }: { toolId: string }) {
 
       {file && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
+          <div className="lg:col-span-7 aa-output-card p-4 rounded-2xl">
             <img
               src={result?.dataUrl || previewSrc}
               alt="Preview"
               onClick={handleCanvasPick}
-              className={`w-full max-h-[420px] object-contain rounded-lg bg-slate-100 dark:bg-[#0B0E18] ${toolId === 'image-color-picker' ? 'cursor-crosshair' : ''}`}
+              className={`w-full max-h-[420px] object-contain rounded-xl bg-[#090C16] border border-white/[0.06] ${toolId === 'image-color-picker' ? 'cursor-crosshair' : ''}`}
             />
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 tabular-nums">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 tabular-nums">
               <span>{file.name} · {natural.w}×{natural.h} px · {formatBytes(file.size)}</span>
               {result && (
-                <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                <span className="text-emerald-400 font-medium">
                   Output: {result.width}×{result.height} · {formatBytes(result.sizeBytes)}
                 </span>
               )}
             </div>
           </div>
 
-          <div className="lg:col-span-5 p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] space-y-4">
+          <div className="lg:col-span-5 aa-output-card p-5 rounded-2xl space-y-4">
             {toolId === 'image-color-picker' && rgb && hsl ? (
               <div className="space-y-3">
-                <div className="text-sm font-medium">Click any pixel on the image to sample</div>
-                <div className="h-20 rounded-xl border border-slate-200 dark:border-slate-700" style={{ backgroundColor: pickedColor }} />
-                <div className="space-y-2 text-xs font-mono">
+                <div className="text-sm font-semibold text-white">Click any pixel on the image to sample</div>
+                <div className="h-20 rounded-xl border border-white/[0.12] shadow-inner" style={{ backgroundColor: pickedColor }} />
+                <div className="space-y-2 text-xs font-mono text-slate-200">
                   <div className="flex justify-between items-center"><span>{pickedColor}</span><CopyButton text={pickedColor} /></div>
                   <div className="flex justify-between items-center"><span>rgb({rgb.r}, {rgb.g}, {rgb.b})</span><CopyButton text={`rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`} /></div>
                   <div className="flex justify-between items-center"><span>hsl({hsl.h}, {hsl.s}%, {hsl.l}%)</span><CopyButton text={`hsl(${hsl.h}, ${hsl.s}%, ${hsl.l}%)`} /></div>
@@ -542,18 +545,18 @@ function ImageUtilityView({ toolId }: { toolId: string }) {
               </div>
             ) : toolId === 'image-metadata' ? (
               <div className="space-y-2 text-sm">
-                <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800"><span className="text-slate-500">MIME Type</span><span className="font-mono">{file.type || 'unknown'}</span></div>
-                <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800"><span className="text-slate-500">Dimensions</span><span className="font-mono tabular-nums">{natural.w} × {natural.h} px</span></div>
-                <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800"><span className="text-slate-500">Aspect Ratio</span><span className="font-mono tabular-nums">{natural.h ? (natural.w / natural.h).toFixed(2) : '-'}</span></div>
-                <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800"><span className="text-slate-500">File Size</span><span className="font-mono tabular-nums">{formatBytes(file.size)}</span></div>
-                <div className="flex justify-between py-1.5"><span className="text-slate-500">Last Modified</span><span className="text-xs">{new Date(file.lastModified).toLocaleString()}</span></div>
+                <div className="flex justify-between py-2 border-b border-white/[0.06]"><span className="text-slate-400">MIME Type</span><span className="font-mono text-white">{file.type || 'unknown'}</span></div>
+                <div className="flex justify-between py-2 border-b border-white/[0.06]"><span className="text-slate-400">Dimensions</span><span className="font-mono text-white tabular-nums">{natural.w} × {natural.h} px</span></div>
+                <div className="flex justify-between py-2 border-b border-white/[0.06]"><span className="text-slate-400">Aspect Ratio</span><span className="font-mono text-white tabular-nums">{natural.h ? (natural.w / natural.h).toFixed(2) : '-'}</span></div>
+                <div className="flex justify-between py-2 border-b border-white/[0.06]"><span className="text-slate-400">File Size</span><span className="font-mono text-white tabular-nums">{formatBytes(file.size)}</span></div>
+                <div className="flex justify-between py-2"><span className="text-slate-400">Last Modified</span><span className="text-xs text-slate-200">{new Date(file.lastModified).toLocaleString()}</span></div>
               </div>
             ) : (
               <>
                 {toolId !== 'svg-to-png' && (
                   <div>
-                    <label className="text-xs text-slate-500 block mb-1">Output Format</label>
-                    <select value={format} onChange={(e) => setFormat(e.target.value as typeof format)} className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0E18] text-sm">
+                    <label className="text-xs font-medium text-slate-400 block mb-1.5">Output Format</label>
+                    <select value={format} onChange={(e) => setFormat(e.target.value as typeof format)} className={`${wbSelectSmCls} w-full`}>
                       <option value="image/webp">WebP (Smallest)</option>
                       <option value="image/jpeg">JPEG</option>
                       <option value="image/png">PNG (Lossless)</option>
@@ -563,30 +566,30 @@ function ImageUtilityView({ toolId }: { toolId: string }) {
 
                 {format !== 'image/png' && (
                   <div>
-                    <div className="flex justify-between text-xs text-slate-500 mb-1">
+                    <div className="flex justify-between text-xs text-slate-400 mb-1.5">
                       <span>Quality</span>
-                      <span className="tabular-nums">{Math.round(quality * 100)}%</span>
+                      <span className="tabular-nums font-mono text-white">{Math.round(quality * 100)}%</span>
                     </div>
                     <input type="range" min={0.1} max={1} step={0.05} value={quality} onChange={(e) => setQuality(Number(e.target.value))} className="w-full accent-[#7654F6]" />
                   </div>
                 )}
 
                 {toolId === 'image-resizer' && (
-                  <div className="space-y-2">
-                    <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-2 gap-2.5">
                       <input type="number" value={width} onChange={(e) => {
                         const w = Number(e.target.value);
                         setWidth(w);
                         if (lockRatio && natural.w) setHeight(Math.round((w / natural.w) * natural.h));
-                      }} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0E18] text-sm tabular-nums" placeholder="Width" />
+                      }} className={`${wbInputSmCls} font-mono tabular-nums`} placeholder="Width" />
                       <input type="number" value={height} onChange={(e) => {
                         const h = Number(e.target.value);
                         setHeight(h);
                         if (lockRatio && natural.h) setWidth(Math.round((h / natural.h) * natural.w));
-                      }} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0E18] text-sm tabular-nums" placeholder="Height" />
+                      }} className={`${wbInputSmCls} font-mono tabular-nums`} placeholder="Height" />
                     </div>
-                    <label className="inline-flex items-center gap-2 text-xs text-slate-500">
-                      <input type="checkbox" checked={lockRatio} onChange={(e) => setLockRatio(e.target.checked)} />
+                    <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                      <input type="checkbox" checked={lockRatio} onChange={(e) => setLockRatio(e.target.checked)} className="accent-[#7654F6]" />
                       Lock aspect ratio
                     </label>
                   </div>
@@ -595,7 +598,7 @@ function ImageUtilityView({ toolId }: { toolId: string }) {
                 {toolId === 'image-cropper' && (
                   <div className="flex flex-wrap gap-2">
                     {(['full', '1:1', '16:9', '4:3'] as const).map((p) => (
-                      <button key={p} onClick={() => setCropPreset(p)} className={`px-3 py-1.5 rounded-lg text-xs border cursor-pointer ${cropPreset === p ? 'bg-[#7654F6] text-white border-[#7654F6]' : 'border-slate-200 dark:border-slate-800'}`}>
+                      <button key={p} type="button" onClick={() => setCropPreset(p)} className={`h-8 px-3 rounded-lg text-xs font-semibold cursor-pointer ${cropPreset === p ? 'aa-btn-primary' : 'aa-btn-secondary'}`}>
                         {p === 'full' ? 'Original' : p}
                       </button>
                     ))}
@@ -604,23 +607,24 @@ function ImageUtilityView({ toolId }: { toolId: string }) {
 
                 {toolId === 'image-rotator' && (
                   <div className="flex flex-wrap gap-2">
-                    <button onClick={() => setRotateDeg((d) => (d + 90) % 360)} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs cursor-pointer">Rotate +90° ({rotateDeg}°)</button>
-                    <button onClick={() => setFlipH((v) => !v)} className={`px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${flipH ? 'bg-[#7654F6] text-white border-[#7654F6]' : 'border-slate-200 dark:border-slate-800'}`}>Flip H</button>
-                    <button onClick={() => setFlipV((v) => !v)} className={`px-3 py-1.5 rounded-lg border text-xs cursor-pointer ${flipV ? 'bg-[#7654F6] text-white border-[#7654F6]' : 'border-slate-200 dark:border-slate-800'}`}>Flip V</button>
+                    <button type="button" onClick={() => setRotateDeg((d) => (d + 90) % 360)} className={wbBtnSecondaryCls}>Rotate +90° ({rotateDeg}°)</button>
+                    <button type="button" onClick={() => setFlipH((v) => !v)} className={`h-9 px-3 rounded-xl text-xs font-semibold cursor-pointer ${flipH ? 'aa-btn-primary' : 'aa-btn-secondary'}`}>Flip H</button>
+                    <button type="button" onClick={() => setFlipV((v) => !v)} className={`h-9 px-3 rounded-xl text-xs font-semibold cursor-pointer ${flipV ? 'aa-btn-primary' : 'aa-btn-secondary'}`}>Flip V</button>
                   </div>
                 )}
 
-                {error && <div className="text-xs text-red-500">{error}</div>}
+                {error && <WorkbenchAlert tone="error">{error}</WorkbenchAlert>}
 
-                <div className="flex flex-wrap gap-2 pt-2">
-                  <button onClick={process} className="px-4 py-2 rounded-lg bg-[#7654F6] hover:bg-[#6442e8] text-white text-sm font-medium cursor-pointer">Apply Transform</button>
+                <div className="flex flex-wrap gap-2.5 pt-2">
+                  <button type="button" onClick={process} className={`${wbBtnPrimaryCls} px-5`}>Apply Transform</button>
                   {result && (
                     <button
+                      type="button"
                       onClick={() => {
                         const ext = result.mime === 'image/jpeg' ? 'jpg' : result.mime === 'image/webp' ? 'webp' : 'png';
                         downloadBlob(result.blob, `${file.name.replace(/\.[^.]+$/, '')}-aahora.${ext}`);
                       }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium cursor-pointer"
+                      className={`${wbBtnSecondaryCls} h-10 px-4`}
                     >
                       <Download className="w-4 h-4" />
                       Download
@@ -648,12 +652,12 @@ function TxtToPdfView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-3">
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="PDF Title" className="flex-1 min-w-[200px] h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
-        <input type="number" min={8} max={24} value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))} className="w-24 h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm" />
-        <button onClick={exportPdf} className="px-5 h-10 rounded-lg bg-[#7654F6] hover:bg-[#6442e8] text-white text-sm font-medium cursor-pointer">Export PDF</button>
+      <div className="aa-output-card rounded-2xl p-3 flex flex-wrap gap-2.5">
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="PDF Title" className={`${wbInputCls} flex-1 min-w-[200px]`} />
+        <input type="number" min={8} max={24} value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))} className={`${wbInputCls} w-24 font-mono tabular-nums`} />
+        <button onClick={exportPdf} className={`${wbBtnPrimaryCls} px-5`}>Export PDF</button>
       </div>
-      <textarea value={text} onChange={(e) => setText(e.target.value)} className="w-full h-80 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] text-sm leading-relaxed" />
+      <WorkbenchEditorPane label="Document Content" formatTag="TEXT → PDF" value={text} onChange={setText} mono={false} heightClass="h-80" onClear={() => setText('')} />
     </div>
   );
 }
@@ -670,17 +674,19 @@ function TextFileMergerView() {
 
   return (
     <div className="space-y-4">
-      <label className="flex flex-col items-center p-6 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111827] cursor-pointer">
-        <Upload className="w-5 h-5 text-[#7654F6] mb-1" />
-        <span className="text-sm">Select multiple .txt, .md, .csv, or .log files</span>
+      <label className="aa-output-card flex flex-col items-center p-8 rounded-2xl border-dashed border-2 border-white/[0.15] hover:border-[#7654F6]/65 cursor-pointer transition-colors">
+        <Upload className="w-5 h-5 text-[#C4B5FD] mb-1.5" />
+        <span className="text-sm font-medium text-white">Select multiple .txt, .md, .csv, or .log files</span>
         <input type="file" multiple accept=".txt,.md,.csv,.log,.json" onChange={(e) => setFiles(Array.from(e.target.files || []))} className="hidden" />
       </label>
-      <div className="flex flex-wrap items-center gap-3">
-        <input value={separator} onChange={(e) => setSeparator(e.target.value)} className="w-56 h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-xs" />
-        <button onClick={handleMerge} disabled={!files.length} className="px-4 py-2 rounded-lg bg-[#7654F6] text-white text-xs font-medium disabled:opacity-50 cursor-pointer">Merge {files.length} Files</button>
-        {merged && <button onClick={() => downloadText(merged, 'merged.txt')} className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs cursor-pointer">Download</button>}
+      <div className="aa-output-card rounded-2xl p-3 flex flex-wrap items-center gap-2.5">
+        <input value={separator} onChange={(e) => setSeparator(e.target.value)} className={`${wbInputSmCls} w-56 font-mono`} />
+        <button onClick={handleMerge} disabled={!files.length} className={`${wbBtnPrimaryCls} h-9 px-4`}>Merge {files.length} Files</button>
+        {merged && <button onClick={() => downloadText(merged, 'merged.txt')} className={wbBtnSecondaryCls}>Download</button>}
       </div>
-      {merged && <textarea readOnly value={merged} className="w-full h-72 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-xs" />}
+      {merged && (
+        <WorkbenchEditorPane label="Merged Output" formatTag="TXT" value={merged} readOnly heightClass="h-72" showLineNumbers downloadName="merged.txt" />
+      )}
     </div>
   );
 }
@@ -696,17 +702,17 @@ function FileSizeConverterView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-3">
-        <input type="number" value={val} onChange={(e) => setVal(Number(e.target.value))} className="w-40 h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-sm tabular-nums" />
-        <select value={unit} onChange={(e) => setUnit(e.target.value)} className="h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-sm">
+      <div className="aa-output-card rounded-2xl p-3 inline-flex gap-3">
+        <input type="number" value={val} onChange={(e) => setVal(Number(e.target.value))} className={`${wbInputCls} w-40 font-mono tabular-nums`} />
+        <select value={unit} onChange={(e) => setUnit(e.target.value)} className={wbSelectCls}>
           {Object.keys(multipliers).map((u) => <option key={u} value={u}>{u}</option>)}
         </select>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {Object.entries(multipliers).map(([k, mult]) => (
-          <div key={k} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
-            <div className="text-xs text-slate-500">{k}</div>
-            <div className="font-mono text-base font-semibold tabular-nums mt-0.5">{(bytes / mult).toLocaleString(undefined, { maximumFractionDigits: 4 })}</div>
+          <div key={k} className="aa-output-card p-4 rounded-2xl">
+            <div className="text-[11px] font-medium text-slate-400">{k}</div>
+            <div className="font-mono text-base font-semibold text-white tabular-nums mt-1">{(bytes / mult).toLocaleString(undefined, { maximumFractionDigits: 4 })}</div>
           </div>
         ))}
       </div>
@@ -731,20 +737,20 @@ function FileMetadataView() {
 
   return (
     <div className="space-y-4">
-      <label className="flex flex-col items-center p-8 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111827] cursor-pointer">
-        <Upload className="w-6 h-6 text-[#7654F6] mb-2" />
-        <span className="text-sm font-medium">Select any file to inspect locally</span>
+      <label className="aa-output-card flex flex-col items-center p-10 rounded-2xl border-dashed border-2 border-white/[0.15] hover:border-[#7654F6]/65 cursor-pointer transition-colors">
+        <Upload className="w-6 h-6 text-[#C4B5FD] mb-2" />
+        <span className="text-sm font-semibold text-white">Select any file to inspect locally</span>
         <input type="file" onChange={(e) => inspect(e.target.files?.[0])} className="hidden" />
       </label>
       {info && (
-        <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] space-y-2.5 text-sm">
-          <div className="flex justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-2"><span className="text-slate-500">Filename</span><span className="font-mono break-all">{info.name}</span></div>
-          <div className="flex justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-2"><span className="text-slate-500">MIME Type</span><span className="font-mono">{info.type}</span></div>
-          <div className="flex justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-2"><span className="text-slate-500">Size</span><span className="font-mono tabular-nums">{formatBytes(info.size)} ({info.size.toLocaleString()} bytes)</span></div>
-          <div className="flex justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-2"><span className="text-slate-500">Last Modified</span><span className="font-mono text-xs">{info.modified}</span></div>
-          <div className="space-y-1">
-            <span className="text-slate-500 text-xs">SHA-256 Checksum</span>
-            <div className="flex items-center justify-between gap-2 font-mono text-xs break-all bg-slate-50 dark:bg-[#0B0E18] p-2.5 rounded-lg">{info.sha256} <CopyButton text={info.sha256} /></div>
+        <div className="aa-output-card p-5 rounded-2xl space-y-3 text-sm">
+          <div className="flex justify-between gap-4 border-b border-white/[0.06] pb-2.5"><span className="text-slate-400">Filename</span><span className="font-mono text-white break-all">{info.name}</span></div>
+          <div className="flex justify-between gap-4 border-b border-white/[0.06] pb-2.5"><span className="text-slate-400">MIME Type</span><span className="font-mono text-white">{info.type}</span></div>
+          <div className="flex justify-between gap-4 border-b border-white/[0.06] pb-2.5"><span className="text-slate-400">Size</span><span className="font-mono text-white tabular-nums">{formatBytes(info.size)} ({info.size.toLocaleString()} bytes)</span></div>
+          <div className="flex justify-between gap-4 border-b border-white/[0.06] pb-2.5"><span className="text-slate-400">Last Modified</span><span className="font-mono text-xs text-slate-200">{info.modified}</span></div>
+          <div className="space-y-1.5">
+            <span className="text-slate-400 text-xs font-medium">SHA-256 Checksum</span>
+            <div className="flex items-center justify-between gap-2 font-mono text-xs text-[#C4B5FD] break-all bg-[#090C16] border border-white/[0.08] p-3 rounded-xl">{info.sha256} <CopyButton text={info.sha256} /></div>
           </div>
         </div>
       )}

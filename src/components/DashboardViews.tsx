@@ -10,16 +10,10 @@ import {
 } from 'recharts';
 import {
   Check,
-  CheckCircle2,
-  Clock,
-  Copy,
   LogOut,
   MailCheck,
-  RefreshCw,
-  Sparkles,
   Star,
   Trash2,
-  X,
 } from 'lucide-react';
 import { TOOL_BY_ID } from '../data/toolRegistry';
 import { api } from '../lib/api';
@@ -35,6 +29,7 @@ import type {
   UserProfile,
 } from '../types/toolnova';
 import { BrandEmblem } from './BrandLogo';
+import { PaymentCheckoutModal } from './PaymentCheckoutModal';
 
 // === PRICING & NAYAPAY QR CHECKOUT ===
 export function PricingView({
@@ -53,46 +48,11 @@ export function PricingView({
   const [busy, setBusy] = useState('');
   const [checkoutOrder, setCheckoutOrder] = useState<PaymentOrder | null>(null);
   const [paymentAccount, setPaymentAccount] = useState<PaymentSettings | null>(null);
-  const [tidInput, setTidInput] = useState('');
-  const [senderInput, setSenderInput] = useState('');
-  const [noteInput, setNoteInput] = useState('');
   const [couponInput, setCouponInput] = useState('');
-  const [proofBusy, setProofBusy] = useState(false);
-  const [proofError, setProofError] = useState('');
-  const [copiedKey, setCopiedKey] = useState('');
 
   useEffect(() => {
     api.getPaymentConfig().then(setPaymentAccount).catch(() => {});
   }, []);
-
-  // Real-time status polling while checkout modal is open and awaiting verification
-  useEffect(() => {
-    if (!checkoutOrder || (checkoutOrder.status !== 'awaiting_payment' && checkoutOrder.status !== 'submitted')) {
-      return;
-    }
-    const timer = window.setInterval(async () => {
-      try {
-        const res = await api.getPaymentStatus(checkoutOrder.id);
-        setCheckoutOrder(res.order);
-        if (res.order.status === 'verified') {
-          onUserUpdate(res.user);
-        }
-      } catch {
-        // Ignore transient polling failures
-      }
-    }, 4000);
-    return () => window.clearInterval(timer);
-  }, [checkoutOrder, onUserUpdate]);
-
-  const copyText = async (key: string, value: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey(''), 1800);
-    } catch {
-      // Clipboard fallback ignored
-    }
-  };
 
   const selectPlan = async (planId: PlanTier) => {
     if (!user) {
@@ -101,7 +61,6 @@ export function PricingView({
     }
     setBusy(planId);
     setMsg('');
-    setProofError('');
     try {
       if (planId === 'free') {
         const res = await api.changeSubscription('free', cycle);
@@ -111,37 +70,11 @@ export function PricingView({
         const res = await api.createPaymentIntent(planId, cycle, couponInput.trim() || undefined);
         setCheckoutOrder(res.order);
         setPaymentAccount(res.paymentAccount);
-        setTidInput(res.order.tid || '');
-        setSenderInput(res.order.senderAccount || '');
-        setNoteInput(res.order.paymentNote || '');
       }
     } catch (err) {
       setMsg(err instanceof Error ? err.message : 'Unable to start checkout.');
     } finally {
       setBusy('');
-    }
-  };
-
-  const submitProof = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!checkoutOrder) return;
-    setProofBusy(true);
-    setProofError('');
-    try {
-      const res = await api.submitPaymentProof({
-        orderId: checkoutOrder.id,
-        tid: tidInput,
-        senderAccount: senderInput,
-        note: noteInput,
-      });
-      setCheckoutOrder(res.order);
-      if (res.autoVerified) {
-        onUserUpdate(res.user);
-      }
-    } catch (err) {
-      setProofError(err instanceof Error ? err.message : 'Unable to submit payment proof.');
-    } finally {
-      setProofBusy(false);
     }
   };
 
@@ -154,7 +87,7 @@ export function PricingView({
           Pricing built for global creators and teams
         </h1>
         <p className="mt-3 text-sm sm:text-base text-slate-300">
-          Start free with essential tools. Upgrade instantly with NayaPay QR verification for higher daily limits and batch exports.
+          Start free with essential tools. Upgrade in minutes via NayaPay, Raast, JazzCash, EasyPaisa, or bank transfer with automated TID verification.
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <div className="inline-flex p-1 rounded-xl bg-[#090C16] border border-white/[0.08] text-xs">
@@ -166,7 +99,7 @@ export function PricingView({
             onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
             placeholder="Promo code (optional)"
             maxLength={32}
-            className="aa-input h-9 px-3 rounded-xl text-xs font-mono uppercase w-44"
+            className="aa-field h-9 px-3.5 rounded-xl text-xs font-mono uppercase w-48"
           />
         </div>
       </div>
@@ -238,10 +171,8 @@ export function PricingView({
               <button
                 disabled={isCurrent || busy === p.id}
                 onClick={() => selectPlan(p.id)}
-                className={`mt-8 w-full py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer disabled:opacity-60 ${
-                  highlight
-                    ? 'bg-[#7654F6] hover:bg-[#6442e8] text-white shadow-[0_10px_28px_rgba(118,84,246,0.35)]'
-                    : 'bg-white/[0.05] border border-white/[0.12] text-slate-100 hover:bg-white/[0.1] hover:border-[#7654F6]/45'
+                className={`mt-8 w-full py-3 rounded-xl text-sm font-semibold cursor-pointer disabled:opacity-60 ${
+                  highlight ? 'aa-btn-primary' : 'aa-btn-secondary'
                 }`}
               >
                 {isCurrent
@@ -274,216 +205,16 @@ export function PricingView({
         </table>
       </div>
 
-      {/* Live NayaPay QR Checkout Modal */}
+      {/* Multi-Step English Payment Checkout Modal */}
       {checkoutOrder && paymentAccount && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-2xl aa-card aa-card-rim rounded-3xl p-6 sm:p-7 space-y-6 my-8">
-            <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] pb-4">
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#A78BFA]">
-                  AAHORA Instant Payment Gateway
-                </div>
-                <h3 className="font-display text-xl sm:text-2xl font-bold text-white mt-1">
-                  Activate {checkoutOrder.plan.toUpperCase()} ({checkoutOrder.billingCycle})
-                </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Scan NayaPay / Raast QR or transfer to account below, then submit your Transaction ID (TID).
-                </p>
-              </div>
-              <button
-                onClick={() => setCheckoutOrder(null)}
-                className="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-slate-400 hover:text-white cursor-pointer"
-                aria-label="Close checkout"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {checkoutOrder.status === 'verified' ? (
-              <div className="p-6 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 text-center space-y-3">
-                <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
-                <h4 className="font-display text-xl font-bold text-white">
-                  Payment Verified &amp; {checkoutOrder.plan.toUpperCase()} Activated!
-                </h4>
-                <p className="text-xs text-slate-300 max-w-md mx-auto">
-                  Order <span className="font-mono text-white">{checkoutOrder.referenceCode}</span> (TID:{' '}
-                  <span className="font-mono text-white">{checkoutOrder.tid || 'Matched'}</span>) is confirmed. Your increased limits are live right now.
-                </p>
-                <div className="pt-2 flex justify-center gap-3">
-                  <button
-                    onClick={() => {
-                      setCheckoutOrder(null);
-                      onNavigate({ page: 'dashboard', tab: 'billing' });
-                    }}
-                    className="px-5 py-2.5 rounded-xl bg-[#7654F6] hover:bg-[#6442e8] text-white text-xs font-semibold cursor-pointer"
-                  >
-                    Open Dashboard
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
-                {/* Left: Cropped Pure NayaPay QR + Transfer Account Details */}
-                <div className="space-y-4">
-                  <div className="p-4 rounded-2xl bg-[#090B14] border border-white/[0.08] flex flex-col items-center text-center">
-                    <div className="bg-white p-3 rounded-2xl shadow-md">
-                      <img
-                        src={paymentAccount.qrUrl}
-                        alt="NayaPay Raast QR Code for Ahsan Ali"
-                        className="w-48 h-48 object-contain block"
-                      />
-                    </div>
-                    <div className="mt-3 text-xs font-semibold text-white">
-                      Scan with NayaPay, Easypaisa, JazzCash, SadaPay or any Bank App
-                    </div>
-                    <div className="mt-1 text-[11px] text-slate-400">
-                      Amount Due:{' '}
-                      <span className="font-mono font-bold text-[#38BDF8]">
-                        Rs. {checkoutOrder.amountPkr.toLocaleString()}
-                      </span>{' '}
-                      (${checkoutOrder.amountUsd.toFixed(2)})
-                    </div>
-                  </div>
-
-                  <div className="p-4 rounded-2xl bg-[#090B14] border border-white/[0.08] space-y-2.5 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-400">Account Name</span>
-                      <span className="font-semibold text-white">{paymentAccount.accountName}</span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-400">Account Number</span>
-                      <button
-                        type="button"
-                        onClick={() => copyText('acct', paymentAccount.accountNumber)}
-                        className="inline-flex items-center gap-1.5 font-mono font-semibold text-white hover:text-[#38BDF8] cursor-pointer"
-                      >
-                        {paymentAccount.accountNumber}
-                        {copiedKey === 'acct' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-400">NayaPay ID</span>
-                      <button
-                        type="button"
-                        onClick={() => copyText('npid', paymentAccount.nayapayId)}
-                        className="inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-200 hover:text-[#38BDF8] cursor-pointer"
-                      >
-                        {paymentAccount.nayapayId}
-                        {copiedKey === 'npid' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.06]">
-                      <span className="text-slate-400">Order Reference</span>
-                      <button
-                        type="button"
-                        onClick={() => copyText('ref', checkoutOrder.referenceCode)}
-                        className="inline-flex items-center gap-1.5 font-mono font-bold text-[#A78BFA] hover:text-white cursor-pointer"
-                      >
-                        {checkoutOrder.referenceCode}
-                        {copiedKey === 'ref' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right: Live TID Submission & Real-Time Status Tracker */}
-                <div className="space-y-4">
-                  <div className="p-4 rounded-2xl bg-[#090B14] border border-white/[0.08] space-y-2.5 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-white">Real-Time Verification</span>
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-[#38BDF8]">
-                        <RefreshCw className="w-3 h-3 animate-spin" /> Live Sync
-                      </span>
-                    </div>
-                    <div className="space-y-1.5 text-slate-400">
-                      <div className="flex items-center gap-2 text-emerald-400">
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                        <span>1. Invoice {checkoutOrder.referenceCode} generated</span>
-                      </div>
-                      <div className={`flex items-center gap-2 ${checkoutOrder.status === 'submitted' ? 'text-[#38BDF8]' : 'text-slate-400'}`}>
-                        <Clock className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          {checkoutOrder.status === 'submitted'
-                            ? `2. TID ${checkoutOrder.tid} submitted — matching Gmail notification...`
-                            : '2. Pay Rs. ' + checkoutOrder.amountPkr.toLocaleString() + ' & enter Transaction ID below'}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 text-slate-500">
-                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                        <span>3. Automatic activation upon payment match</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {checkoutOrder.status === 'rejected' && (
-                    <div className="p-3 rounded-xl border border-red-500/40 bg-red-500/10 text-xs text-red-300">
-                      Verification rejected: {checkoutOrder.rejectionReason || 'Please check your TID and re-submit.'}
-                    </div>
-                  )}
-
-                  <form onSubmit={submitProof} className="space-y-3">
-                    <div>
-                      <label className="text-xs text-slate-300 font-medium block mb-1">
-                        Transaction ID (TID / Trx ID / Reference) *
-                      </label>
-                      <input
-                        required
-                        minLength={4}
-                        maxLength={64}
-                        value={tidInput}
-                        onChange={(e) => setTidInput(e.target.value)}
-                        placeholder="e.g. NP-98421044 or 1234567890"
-                        className="aa-input w-full h-10 px-3 rounded-lg text-sm font-mono uppercase"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs text-slate-400 block mb-1">
-                        Sender Name or Account (Optional)
-                      </label>
-                      <input
-                        maxLength={80}
-                        value={senderInput}
-                        onChange={(e) => setSenderInput(e.target.value)}
-                        placeholder="e.g. Ali Raza / 0300...1234"
-                        className="aa-input w-full h-10 px-3 rounded-lg text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs text-slate-400 block mb-1">
-                        Note (Optional)
-                      </label>
-                      <input
-                        maxLength={240}
-                        value={noteInput}
-                        onChange={(e) => setNoteInput(e.target.value)}
-                        placeholder={`Ref: ${checkoutOrder.referenceCode}`}
-                        className="aa-input w-full h-10 px-3 rounded-lg text-sm"
-                      />
-                    </div>
-
-                    {proofError && (
-                      <div className="p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs">
-                        {proofError}
-                      </div>
-                    )}
-
-                    <button
-                      type="submit"
-                      disabled={proofBusy}
-                      className="w-full h-10 rounded-xl bg-[#7654F6] hover:bg-[#6442e8] text-white text-sm font-semibold cursor-pointer disabled:opacity-60 transition-colors"
-                    >
-                      {proofBusy
-                        ? 'Checking Payment...'
-                        : checkoutOrder.status === 'submitted'
-                          ? 'Update Transaction ID'
-                          : 'Submit & Verify Payment'}
-                    </button>
-                  </form>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+        <PaymentCheckoutModal
+          order={checkoutOrder}
+          paymentAccount={paymentAccount}
+          onOrderUpdate={setCheckoutOrder}
+          onUserUpdate={onUserUpdate}
+          onClose={() => setCheckoutOrder(null)}
+          onNavigate={onNavigate}
+        />
       )}
     </div>
   );
@@ -641,7 +372,7 @@ export function AuthView({
                   value={otp}
                   onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="000000"
-                  className="aa-input w-full h-12 px-3 rounded-lg text-center font-mono text-xl tracking-[0.45em]"
+                  className="aa-field w-full h-12 px-3 rounded-xl text-center font-mono text-xl tracking-[0.45em]"
                 />
               </div>
               <div className="flex items-center justify-between text-xs">
@@ -672,26 +403,26 @@ export function AuthView({
               {mode === 'register' && (
                 <div>
                   <label className="text-xs text-slate-400 block mb-1">Full Name</label>
-                  <input required value={name} onChange={(e) => setName(e.target.value)} className="aa-input w-full h-10 px-3 rounded-lg text-sm" />
+                  <input required value={name} onChange={(e) => setName(e.target.value)} className="aa-field w-full h-10 px-3.5 rounded-xl text-sm" />
                 </div>
               )}
               <div>
                 <label className="text-xs text-slate-400 block mb-1">Email Address</label>
-                <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="aa-input w-full h-10 px-3 rounded-lg text-sm" />
+                <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="aa-field w-full h-10 px-3.5 rounded-xl text-sm" />
               </div>
               {mode !== 'forgot' && (
                 <div>
                   <label className="text-xs text-slate-400 block mb-1">Password</label>
-                  <input type="password" required minLength={mode === 'register' ? 8 : 1} value={password} onChange={(e) => setPassword(e.target.value)} className="aa-input w-full h-10 px-3 rounded-lg text-sm" />
+                  <input type="password" required minLength={mode === 'register' ? 8 : 1} value={password} onChange={(e) => setPassword(e.target.value)} className="aa-field w-full h-10 px-3.5 rounded-xl text-sm" />
                 </div>
               )}
             </>
           )}
 
-          {error && <div className="p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs">{error}</div>}
-          {info && <div className="p-2.5 rounded-lg bg-[#38BDF8]/10 border border-[#38BDF8]/30 text-slate-200 text-xs">{info}</div>}
+          {error && <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs">{error}</div>}
+          {info && <div className="p-2.5 rounded-xl bg-[#38BDF8]/10 border border-[#38BDF8]/30 text-slate-200 text-xs">{info}</div>}
 
-          <button type="submit" disabled={busy} className="w-full h-10 rounded-lg bg-[#7654F6] hover:bg-[#6442e8] text-white text-sm font-semibold cursor-pointer disabled:opacity-60 transition-colors">
+          <button type="submit" disabled={busy} className="aa-btn-primary w-full h-10 rounded-xl text-sm font-semibold cursor-pointer disabled:opacity-60">
             {busy
               ? 'Please wait...'
               : mode === 'login'
@@ -784,7 +515,7 @@ export function UserDashboard({
           <h1 className="font-display text-2xl sm:text-3xl font-bold">Welcome, {user.name}</h1>
           <div className="text-xs text-slate-500 mt-0.5">{user.email} · {user.plan.toUpperCase()} Plan · {user.billingCycle}</div>
         </div>
-        <button onClick={onLogout} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800">
+        <button onClick={onLogout} className="aa-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium cursor-pointer whitespace-nowrap shrink-0">
           <LogOut className="w-3.5 h-3.5" /> Sign Out
         </button>
       </div>
@@ -931,7 +662,7 @@ export function UserDashboard({
                 <div className="font-display text-2xl font-bold capitalize">{activePlan?.name} ({user.billingCycle})</div>
                 <div className="text-xs text-slate-500 mt-1 tabular-nums">Quota: {activePlan?.dailyOperations} ops/day · {activePlan?.maxUploadMb} MB max file · {activePlan?.batchLimit} batch files</div>
               </div>
-              <button onClick={() => onNavigate({ page: 'pricing' })} className="px-4 py-2 rounded-lg bg-[#7654F6] text-white text-xs font-medium cursor-pointer">
+              <button onClick={() => onNavigate({ page: 'pricing' })} className="aa-btn-primary px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0">
                 Upgrade / Manage Plan
               </button>
             </div>
@@ -946,22 +677,24 @@ export function UserDashboard({
                 <tr>
                   <th className="py-2.5 px-4">Reference</th>
                   <th className="py-2.5 px-4">Plan</th>
+                  <th className="py-2.5 px-4">Method</th>
                   <th className="py-2.5 px-4">Amount</th>
-                  <th className="py-2.5 px-4">TID</th>
+                  <th className="py-2.5 px-4">TID (Last 11)</th>
                   <th className="py-2.5 px-4">Status</th>
                   <th className="py-2.5 px-4 text-right">Date</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
                 {myPayments.length === 0 ? (
-                  <tr><td colSpan={6} className="p-6 text-center text-slate-500">No payment orders yet.</td></tr>
+                  <tr><td colSpan={7} className="p-6 text-center text-slate-500">No payment orders yet.</td></tr>
                 ) : (
                   myPayments.map((o) => (
                     <tr key={o.id}>
-                      <td className="py-2.5 px-4 font-mono text-white">{o.referenceCode}</td>
+                      <td className="py-2.5 px-4 font-mono text-white tabular-nums">{o.referenceCode}</td>
                       <td className="py-2.5 px-4 uppercase">{o.plan} ({o.billingCycle})</td>
-                      <td className="py-2.5 px-4 font-mono">Rs. {o.amountPkr.toLocaleString()}</td>
-                      <td className="py-2.5 px-4 font-mono">{o.tid || '—'}</td>
+                      <td className="py-2.5 px-4 capitalize text-slate-300">{o.paymentMethod || 'nayapay'}</td>
+                      <td className="py-2.5 px-4 font-mono tabular-nums">Rs. {o.amountPkr.toLocaleString()}</td>
+                      <td className="py-2.5 px-4 font-mono text-slate-300 tabular-nums">{o.tidLast11 || o.tid || '—'}</td>
                       <td className="py-2.5 px-4">
                         <span className={`px-2 py-0.5 rounded text-[11px] font-medium capitalize ${
                           o.status === 'verified'
@@ -973,7 +706,7 @@ export function UserDashboard({
                           {o.status.replace('_', ' ')}
                         </span>
                       </td>
-                      <td className="py-2.5 px-4 text-right font-mono text-slate-500">{new Date(o.createdAt).toLocaleDateString()}</td>
+                      <td className="py-2.5 px-4 text-right font-mono tabular-nums text-slate-500">{new Date(o.createdAt).toLocaleDateString()}</td>
                     </tr>
                   ))
                 )}
@@ -987,7 +720,7 @@ export function UserDashboard({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] space-y-3">
             <h3 className="font-display font-semibold text-sm">Profile Settings</h3>
-            <input value={profileName} onChange={(e) => setProfileName(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0E18] text-sm" />
+            <input value={profileName} onChange={(e) => setProfileName(e.target.value)} className="aa-field w-full h-10 px-3.5 rounded-xl text-sm" />
             <button
               onClick={async () => {
                 try {
@@ -998,7 +731,7 @@ export function UserDashboard({
                   setFeedback(err instanceof Error ? err.message : 'Update failed.');
                 }
               }}
-              className="px-4 py-2 rounded-lg bg-[#7654F6] text-white text-xs font-medium cursor-pointer"
+              className="aa-btn-primary px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
               Save Profile
             </button>
@@ -1006,8 +739,8 @@ export function UserDashboard({
 
           <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] space-y-3">
             <h3 className="font-display font-semibold text-sm">Change Password</h3>
-            <input type="password" value={curPass} onChange={(e) => setCurPass(e.target.value)} placeholder="Current password" className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0E18] text-sm" />
-            <input type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="New password (min 8 chars)" className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0E18] text-sm" />
+            <input type="password" value={curPass} onChange={(e) => setCurPass(e.target.value)} placeholder="Current password" className="aa-field w-full h-10 px-3.5 rounded-xl text-sm" />
+            <input type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="New password (min 8 chars)" className="aa-field w-full h-10 px-3.5 rounded-xl text-sm" />
             <button
               onClick={async () => {
                 try {
@@ -1019,7 +752,7 @@ export function UserDashboard({
                   setFeedback(err instanceof Error ? err.message : 'Password change failed.');
                 }
               }}
-              className="px-4 py-2 rounded-lg bg-[#7654F6] text-white text-xs font-medium cursor-pointer"
+              className="aa-btn-primary px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
               Update Password
             </button>

@@ -39,6 +39,8 @@ import type {
   StoredWebhook,
 } from './server/storeTypes.ts';
 import { TOOL_REGISTRY } from './src/data/toolRegistry.ts';
+import { NAYAPAY_BENEFICIARY_IBAN } from './src/lib/emvQr.ts';
+import { extractDigitRunsLast11, extractDigitsLast11 } from './src/lib/paymentHelpers.ts';
 import { generateRobotsTxt, generateSitemapXml, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE } from './src/lib/seo.ts';
 import type { AdminNotification, AdminTabId, WebhookDelivery } from './src/types/toolnova.ts';
 
@@ -165,7 +167,7 @@ function createInitialStore(): DataStore {
       maintenanceMode: false,
       registrationOpen: true,
       requireEmailVerification: true,
-      contactEmail: 'support@aahora.ahsanali.bond',
+      contactEmail: 'aahora@ahsanali.bond',
       supportPhone: '03346920422',
       defaultLanguage: 'en',
       defaultTimezone: 'Asia/Karachi',
@@ -595,10 +597,16 @@ function getEnvAdminPasscode(): string {
 
 function getResendConfig() {
   const apiKey = (process.env.RESEND_API_KEY || '').trim();
-  const from = (process.env.RESEND_FROM_EMAIL || '').trim() || 'AAHORA <aahora@ahsanali.bond>';
+  const rawFrom = (process.env.RESEND_FROM_EMAIL || '')
+    .trim()
+    .replace(/^(['"])(.*)\1$/, '$2')
+    .trim();
+  const normalizedFrom = (rawFrom || 'AAHORA <aahora@ahsanali.bond>')
+    .replace(/@aahora\.ahsanali\.bond\b/gi, '@ahsanali.bond')
+    .replace(/\bnoreply@ahsanali\.bond\b/gi, 'aahora@ahsanali.bond');
   const appUrl = (process.env.APP_URL || '').trim() || 'https://aahora.ahsanali.bond';
   const configured = Boolean(apiKey && !apiKey.startsWith('MY_'));
-  return { apiKey, from, appUrl, configured };
+  return { apiKey, from: normalizedFrom, appUrl, configured };
 }
 
 function escapeHtml(raw: string): string {
@@ -750,8 +758,21 @@ function activatePaidOrder(
   return user;
 }
 
+function getReceiverExcludeNumbers(): string[] {
+  return [
+    store.paymentSettings.accountNumber || '',
+    store.paymentSettings.iban || NAYAPAY_BENEFICIARY_IBAN,
+    NAYAPAY_BENEFICIARY_IBAN,
+  ].filter(Boolean);
+}
+
+function getOrderTidLast11(order: StoredPaymentOrder): string {
+  return order.tidLast11 || extractDigitsLast11(order.tid || '');
+}
+
 function findMatchingOrderForGmailEvent(evt: {
   extractedTid: string;
+  extractedTidLast11?: string;
   extractedReference: string;
   extractedAmountPkr: number | null;
   subject: string;
@@ -765,13 +786,33 @@ function findMatchingOrderForGmailEvent(evt: {
   );
 
   const normEventTid = normalizePaymentId(evt.extractedTid || '');
-  const normEventRef = (evt.extractedReference || '').trim().toUpperCase();
+  const eventLast11 = evt.extractedTidLast11 || extractDigitsLast11(evt.extractedTid || '');
   const combinedHaystack = `${evt.subject}\n${evt.snippet}`.toUpperCase();
   const combinedNormHaystack = normalizePaymentId(combinedHaystack);
+  const bodyLast11Runs = new Set(extractDigitRunsLast11(combinedHaystack, getReceiverExcludeNumbers()));
+  if (eventLast11) bodyLast11Runs.add(eventLast11);
+  const normEventRef = (evt.extractedReference || '').trim().toUpperCase();
 
-  // 1. Exact TID match (either extracted TID matches order.tid or order.tid appears in email body)
+  // 1. Primary: exact trailing 11 numeric digits match (prefers submitted orders first)
+  const sortedCandidates = [...candidates].sort((a, b) => {
+    const aScore = a.status === 'submitted' ? 0 : 1;
+    const bScore = b.status === 'submitted' ? 0 : 1;
+    return aScore - bScore || b.updatedAt.localeCompare(a.updatedAt);
+  });
+
+  if (bodyLast11Runs.size > 0) {
+    const last11Match = sortedCandidates.find((o) => {
+      const oLast11 = getOrderTidLast11(o);
+      if (!oLast11) return false;
+      const amountOk = evt.extractedAmountPkr === null || evt.extractedAmountPkr >= o.amountPkr - 5;
+      return amountOk && bodyLast11Runs.has(oLast11);
+    });
+    if (last11Match) return last11Match;
+  }
+
+  // 2. Fallback: exact / substring normalized TID match (for alphanumeric or < 11 digit IDs)
   if (normEventTid.length >= 5) {
-    const tidMatch = candidates.find((o) => {
+    const tidMatch = sortedCandidates.find((o) => {
       const orderTid = normalizePaymentId(o.tid || '');
       return orderTid.length >= 5 && (orderTid === normEventTid || normEventTid.includes(orderTid) || orderTid.includes(normEventTid));
     });
@@ -782,8 +823,7 @@ function findMatchingOrderForGmailEvent(evt: {
     }
   }
 
-  // Also check if any submitted order's TID appears directly inside email text
-  const bodyTidMatch = candidates.find((o) => {
+  const bodyTidMatch = sortedCandidates.find((o) => {
     const orderTid = normalizePaymentId(o.tid || '');
     if (orderTid.length < 5) return false;
     const hasTid = combinedNormHaystack.includes(orderTid);
@@ -792,39 +832,49 @@ function findMatchingOrderForGmailEvent(evt: {
   });
   if (bodyTidMatch) return bodyTidMatch;
 
-  // 2. Exact unique Reference Code (AAH-XXXXXX) match + sufficient PKR amount
+  // 3. Exact unique Reference Code (AAH-XXXXXX) match + sufficient PKR amount
   if (normEventRef) {
-    const refMatch = candidates.find((o) => o.referenceCode.toUpperCase() === normEventRef);
+    const refMatch = sortedCandidates.find((o) => o.referenceCode.toUpperCase() === normEventRef);
     if (refMatch && (evt.extractedAmountPkr === null || evt.extractedAmountPkr >= refMatch.amountPkr - 5)) {
       return refMatch;
     }
   }
 
-  const bodyRefMatch = candidates.find((o) => {
+  return sortedCandidates.find((o) => {
     const hasRef = combinedHaystack.includes(o.referenceCode.toUpperCase());
     const amountOk = evt.extractedAmountPkr === null || evt.extractedAmountPkr >= o.amountPkr - 5;
     return hasRef && amountOk;
   });
-  return bodyRefMatch;
 }
 
 function findMatchingGmailEventForOrder(order: StoredPaymentOrder): StoredGmailEvent | undefined {
   const orderTid = normalizePaymentId(order.tid || '');
+  const orderLast11 = getOrderTidLast11(order);
   const orderRef = order.referenceCode.toUpperCase();
+  const excludedNumbers = getReceiverExcludeNumbers();
   const candidates = store.gmailEvents.filter((g) => g.matchStatus === 'unmatched');
 
   return candidates.find((g) => {
     const amtOk = g.extractedAmountPkr === null || g.extractedAmountPkr >= order.amountPkr - 5;
     if (!amtOk) return false;
+
+    const fullText = `${g.subject}\n${g.snippet}`;
+    if (orderLast11) {
+      const gLast11 = g.extractedTidLast11 || extractDigitsLast11(g.extractedTid || '');
+      if (gLast11 && gLast11 === orderLast11) return true;
+      const runs = extractDigitRunsLast11(fullText, excludedNumbers);
+      if (runs.includes(orderLast11)) return true;
+    }
+
     const gTid = normalizePaymentId(g.extractedTid || '');
-    const gHaystack = normalizePaymentId(`${g.subject}\n${g.snippet}`);
+    const gHaystack = normalizePaymentId(fullText);
     const tidHit =
       orderTid.length >= 5 &&
       ((gTid.length >= 5 && (gTid === orderTid || gTid.includes(orderTid) || orderTid.includes(gTid))) ||
         gHaystack.includes(orderTid));
     const refHit =
       (g.extractedReference && g.extractedReference.toUpperCase() === orderRef) ||
-      `${g.subject}\n${g.snippet}`.toUpperCase().includes(orderRef);
+      fullText.toUpperCase().includes(orderRef);
     return tidHit || refHit;
   });
 }
@@ -1502,12 +1552,13 @@ async function startServer() {
     res.status(201).json({ ok: true });
   });
 
-  // Public payment display config (NayaPay account + cropped QR)
+  // Public payment display config (NayaPay account + IBAN + QR)
   app.get('/api/payments/config', (_req, res) => {
     res.json({
       accountName: store.paymentSettings.accountName,
       accountNumber: store.paymentSettings.accountNumber,
       nayapayId: store.paymentSettings.nayapayId,
+      iban: store.paymentSettings.iban || NAYAPAY_BENEFICIARY_IBAN,
       pkrPerUsd: store.paymentSettings.pkrPerUsd,
       qrUrl: store.paymentSettings.qrUrl,
     });
@@ -1521,13 +1572,14 @@ async function startServer() {
     res.json({ orders });
   });
 
-  // Create a server-priced payment order for NayaPay QR checkout (with optional promotional coupon)
+  // Create a server-priced payment order for NayaPay / Raast QR checkout (with optional promotional coupon)
   app.post('/api/payments/create-intent', requireAuth, limitMiddleware(authLimiter), (req: AuthedRequest, res) => {
     const parsed = z
       .object({
         plan: z.enum(['pro', 'business']),
         billingCycle: z.enum(['monthly', 'annual']),
         couponCode: z.string().trim().max(32).optional(),
+        paymentMethod: z.enum(['nayapay', 'raast', 'jazzcash', 'easypaisa', 'bank']).optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) {
@@ -1594,12 +1646,18 @@ async function startServer() {
         new Date(o.expiresAt).getTime() > now + 60 * 60 * 1000
     );
     if (reusable) {
+      if (parsed.data.paymentMethod) {
+        reusable.paymentMethod = parsed.data.paymentMethod;
+        reusable.updatedAt = new Date().toISOString();
+        saveStore(store);
+      }
       res.json({
         order: reusable,
         paymentAccount: {
           accountName: store.paymentSettings.accountName,
           accountNumber: store.paymentSettings.accountNumber,
           nayapayId: store.paymentSettings.nayapayId,
+          iban: store.paymentSettings.iban || NAYAPAY_BENEFICIARY_IBAN,
           pkrPerUsd: store.paymentSettings.pkrPerUsd,
           qrUrl: store.paymentSettings.qrUrl,
         },
@@ -1616,6 +1674,7 @@ async function startServer() {
       userName: req.user!.name,
       plan: parsed.data.plan,
       billingCycle: parsed.data.billingCycle,
+      ...(parsed.data.paymentMethod ? { paymentMethod: parsed.data.paymentMethod } : {}),
       amountUsd,
       amountPkr,
       ...(appliedCouponCode ? { couponCode: appliedCouponCode, discountUsd } : {}),
@@ -1638,6 +1697,7 @@ async function startServer() {
         accountName: store.paymentSettings.accountName,
         accountNumber: store.paymentSettings.accountNumber,
         nayapayId: store.paymentSettings.nayapayId,
+        iban: store.paymentSettings.iban || NAYAPAY_BENEFICIARY_IBAN,
         pkrPerUsd: store.paymentSettings.pkrPerUsd,
         qrUrl: store.paymentSettings.qrUrl,
       },
@@ -1652,6 +1712,7 @@ async function startServer() {
         tid: z.string().trim().min(4).max(64),
         senderAccount: z.string().trim().max(80).optional(),
         note: z.string().trim().max(240).optional(),
+        paymentMethod: z.enum(['nayapay', 'raast', 'jazzcash', 'easypaisa', 'bank']).optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) {
@@ -1676,20 +1737,29 @@ async function startServer() {
       res.status(400).json({ error: 'Transaction ID must contain at least 4 alphanumeric characters.' });
       return;
     }
+    const tidLast11 = extractDigitsLast11(parsed.data.tid);
 
-    // Prevent reusing an already-verified TID across another order
-    const duplicateVerified = store.paymentOrders.some(
-      (o) => o.id !== order.id && o.status === 'verified' && normalizePaymentId(o.tid) === normalizedTid
-    );
+    // Prevent reusing an already-verified TID (full normalized OR last 11 digits collision)
+    const duplicateVerified = store.paymentOrders.some((o) => {
+      if (o.id === order.id || o.status !== 'verified') return false;
+      if (normalizePaymentId(o.tid) === normalizedTid) return true;
+      const existingLast11 = getOrderTidLast11(o);
+      return Boolean(tidLast11 && existingLast11 && existingLast11 === tidLast11);
+    });
     if (duplicateVerified) {
       res.status(409).json({ error: 'This Transaction ID has already been claimed on another verified order.' });
       return;
     }
 
     order.tid = parsed.data.tid.trim().toUpperCase();
+    order.tidLast11 = tidLast11 || undefined;
+    if (parsed.data.paymentMethod) {
+      order.paymentMethod = parsed.data.paymentMethod;
+    }
     order.senderAccount = parsed.data.senderAccount || '';
     order.paymentNote = parsed.data.note || '';
     order.status = 'submitted';
+    order.rejectionReason = undefined;
     order.updatedAt = new Date().toISOString();
 
     // Retroactive real-time check against already-arrived Gmail payment notifications
@@ -1765,6 +1835,7 @@ async function startServer() {
         receivedAt: z.string().trim().max(80).optional(),
         extractedAmountPkr: z.number().nonnegative().nullable().optional(),
         extractedTid: z.string().trim().max(80).optional(),
+        extractedTidLast11: z.string().trim().max(20).optional(),
         extractedReference: z.string().trim().max(40).optional(),
         extractedSender: z.string().trim().max(160).optional(),
         snippet: z.string().trim().max(2500).optional(),
@@ -1789,6 +1860,7 @@ async function startServer() {
         receivedAt: nowIso,
         extractedAmountPkr: null,
         extractedTid: '',
+        extractedTidLast11: '',
         extractedReference: '',
         extractedSender: 'System',
         snippet: 'Handshake verified with HMAC-SHA256 signature.',
@@ -1814,8 +1886,19 @@ async function startServer() {
       return;
     }
 
+    const cleanExtractedTid = (parsed.data.extractedTid || '').trim().toUpperCase();
+    const derivedLast11 =
+      extractDigitsLast11(parsed.data.extractedTidLast11 || '') ||
+      extractDigitsLast11(cleanExtractedTid) ||
+      extractDigitRunsLast11(
+        `${parsed.data.subject || ''}\n${parsed.data.snippet || ''}`,
+        getReceiverExcludeNumbers()
+      )[0] ||
+      '';
+
     const evtData = {
-      extractedTid: (parsed.data.extractedTid || '').trim().toUpperCase(),
+      extractedTid: cleanExtractedTid,
+      extractedTidLast11: derivedLast11,
       extractedReference: (parsed.data.extractedReference || '').trim().toUpperCase(),
       extractedAmountPkr:
         typeof parsed.data.extractedAmountPkr === 'number' ? parsed.data.extractedAmountPkr : null,
@@ -1832,6 +1915,7 @@ async function startServer() {
       receivedAt: parsed.data.receivedAt || nowIso,
       extractedAmountPkr: evtData.extractedAmountPkr,
       extractedTid: evtData.extractedTid,
+      extractedTidLast11: evtData.extractedTidLast11 || undefined,
       extractedReference: evtData.extractedReference,
       extractedSender: parsed.data.extractedSender || '',
       snippet: evtData.snippet,

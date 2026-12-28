@@ -294,3 +294,51 @@ test('Control Center RBAC resolves role presets, explicit overrides, and non-adm
   assert.ok(customSitemap.includes('<loc>https://aahora.ahsanali.bond/custom-landing</loc>'));
 });
 
+test('SBP Raast dynamic QR builder embeds pre-filled PKR amount with valid CRC-16/CCITT-FALSE', async () => {
+  const {
+    buildDynamicRaastQrPayload,
+    NAYAPAY_BENEFICIARY_IBAN,
+    NAYAPAY_STATIC_RAAST_QR,
+    parseRaastTlv,
+    verifyRaastQrChecksum,
+  } = await import('../src/lib/emvQr.ts');
+
+  assert.equal(verifyRaastQrChecksum(NAYAPAY_STATIC_RAAST_QR), true);
+  assert.equal(verifyRaastQrChecksum(NAYAPAY_STATIC_RAAST_QR.slice(0, -1) + '0'), false);
+
+  const dynamic = buildDynamicRaastQrPayload(NAYAPAY_STATIC_RAAST_QR, 1387);
+  assert.ok(dynamic, 'Expected valid dynamic Raast QR payload');
+  assert.equal(verifyRaastQrChecksum(dynamic), true);
+
+  const tags = parseRaastTlv(dynamic);
+  assert.ok(tags);
+  const map = new Map(tags.map((t) => [t.tag, t.value]));
+  assert.equal(map.get('00'), '02');
+  assert.equal(map.get('01'), '12');
+  assert.equal(map.get('04'), NAYAPAY_BENEFICIARY_IBAN);
+  assert.equal(map.get('05'), '1387.00');
+  assert.equal(map.get('11'), '77626734668306793007');
+  assert.equal(tags[tags.length - 1]?.tag, '10');
+
+  assert.equal(buildDynamicRaastQrPayload(NAYAPAY_STATIC_RAAST_QR, 0), null);
+  assert.equal(buildDynamicRaastQrPayload('INVALID', 500), null);
+});
+
+test('Last-11-digit TID matching handles prefixes, spacing, and receiver number exclusion', async () => {
+  const { extractDigitRunsLast11, extractDigitsLast11, tidMatchesByLast11 } =
+    await import('../src/lib/paymentHelpers.ts');
+
+  assert.equal(extractDigitsLast11('NP-2026122812345678901'), '12345678901');
+  assert.equal(extractDigitsLast11('2026 1228 1234 5678 901'), '12345678901');
+  assert.equal(extractDigitsLast11('ABC-12345'), '');
+
+  assert.equal(tidMatchesByLast11('NP-2026122812345678901', '9912345678901'), true);
+  assert.equal(tidMatchesByLast11('2026122812345678901', '2026122812345678902'), false);
+  assert.equal(tidMatchesByLast11('SHORT-1234', 'SHORT-1234'), false);
+
+  const sampleEmail =
+    'You received PKR 1,387.00 to account 03346920422 (PK09NAYA1234503346920422). Transaction ID: RAAST 20261228 98765432109 completed.';
+  const runs = extractDigitRunsLast11(sampleEmail, ['03346920422', 'PK09NAYA1234503346920422']);
+  assert.ok(runs.includes('98765432109'), `Expected transaction tail in ${JSON.stringify(runs)}`);
+  assert.ok(!runs.includes('03346920422'), 'Receiver phone must be excluded');
+});

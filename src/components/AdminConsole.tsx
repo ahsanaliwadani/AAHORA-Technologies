@@ -35,7 +35,7 @@ import { api, setAuthToken, type AdminOverviewResponse } from '../lib/api';
 import { ADMIN_ROLE_DEFINITIONS, hasAdminPermission } from '../lib/rbac';
 import type { AdminTabId, AppRoute, UserProfile } from '../types/toolnova';
 import { BrandLogo } from './BrandLogo';
-import { ADMIN_NAV_GROUPS, normalizeAdminTab, type AdminNavItem } from './admin/adminNav';
+import { ALL_NAV_ITEMS, normalizeAdminTab, type AdminNavItem } from './admin/adminNav';
 import { BillingSection } from './admin/BillingSection';
 import { CommandPalette } from './admin/CommandPalette';
 import { ContentSeoSection } from './admin/ContentSeoSection';
@@ -230,14 +230,9 @@ export function AdminConsole({
     window.location.hash = `#/admin/${normalized}`;
   }, []);
 
-  const permittedGroups = useMemo(() => {
-    return ADMIN_NAV_GROUPS.map((g) => ({
-      ...g,
-      items: g.items.filter((item) => !item.permission || hasAdminPermission(user, item.permission)),
-    })).filter((g) => g.items.length > 0);
+  const permittedItems = useMemo(() => {
+    return ALL_NAV_ITEMS.filter((item) => !item.permission || hasAdminPermission(user, item.permission));
   }, [user]);
-
-  const permittedItems = useMemo(() => permittedGroups.flatMap((g) => g.items), [permittedGroups]);
 
   // Redirect if current tab isn't permitted for this RBAC role
   useEffect(() => {
@@ -303,7 +298,7 @@ export function AdminConsole({
                   autoComplete="off"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@aahora.ahsanali.bond"
+                  placeholder="admin@ahsanali.bond"
                   className="cc-input w-full h-10 px-3 rounded-xl text-sm"
                 />
               </div>
@@ -434,51 +429,41 @@ export function AdminConsole({
         </div>
       )}
 
-      {/* Navigation Groups */}
-      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
-        {permittedGroups.map((group) => (
-          <div key={group.number}>
-            {!collapsed && (
-              <div className="px-2.5 mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--cc-muted)' }}>
-                <span className="font-mono opacity-60">{group.number}</span>
-                <span>{group.title}</span>
-              </div>
-            )}
-            <div className="space-y-0.5">
-              {group.items.map((item) => {
-                const active = tab === item.id;
-                const badge = getBadgeCount(item.badgeKey);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    title={collapsed ? `${item.label} — ${item.description}` : item.description}
-                    onClick={() => switchTab(item.id)}
-                    className={`w-full flex items-center ${
-                      collapsed ? 'justify-center px-2 py-2.5' : 'justify-between px-2.5 py-2'
-                    } rounded-xl text-xs transition-colors cursor-pointer ${
-                      active ? 'bg-[#7654F6] text-white font-semibold shadow-sm' : 'cc-row'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <NavIcon iconKey={item.iconKey} className="w-4 h-4 shrink-0" />
-                      {!collapsed && <span className="truncate">{item.label}</span>}
-                    </span>
-                    {!collapsed && badge !== undefined && (
-                      <span
-                        className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] tabular-nums ${
-                          active ? 'bg-white/20 text-white' : 'bg-[#7654F6]/15 text-[#A78BFA]'
-                        }`}
-                      >
-                        {badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
+      {/* Navigation Tabs */}
+      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1">
+        {permittedItems.map((item) => {
+          const active = tab === item.id;
+          const badge = getBadgeCount(item.badgeKey);
+          return (
+            <button
+              key={item.id}
+              type="button"
+              title={collapsed ? `${item.label} — ${item.description}` : item.description}
+              onClick={() => switchTab(item.id)}
+              className={`w-full flex items-center ${
+                collapsed ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2.5'
+              } rounded-xl text-[13px] transition-all duration-150 cursor-pointer border ${
+                active
+                  ? 'bg-[#7654F6] text-white font-semibold border-[#8E72FA]/70 shadow-[0_6px_18px_-8px_rgba(118,84,246,0.75)]'
+                  : 'border-transparent cc-row font-medium'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <NavIcon iconKey={item.iconKey} className="w-4 h-4 shrink-0 opacity-90" />
+                {!collapsed && <span className="truncate whitespace-nowrap">{item.label}</span>}
+              </span>
+              {!collapsed && badge !== undefined && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] tabular-nums shrink-0 ${
+                    active ? 'bg-white/20 text-white' : 'bg-[#7654F6]/15 text-[#A78BFA]'
+                  }`}
+                >
+                  {badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </nav>
 
       {/* Footer Account Controls */}

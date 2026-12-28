@@ -123,7 +123,7 @@ export function Layout({
             <div className="flex items-center gap-2.5 shrink-0">
               <button
                 onClick={() => onNavigate(user ? { page: 'dashboard', tab: 'overview' } : { page: 'auth', mode: 'login' })}
-                className="hidden sm:inline-flex items-center px-4 py-2 text-sm font-semibold text-white bg-[#7654F6] hover:bg-[#6442e8] shadow-[0_6px_20px_rgba(118,84,246,0.3)] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="hidden sm:inline-flex items-center px-4 py-2 text-sm font-semibold aa-btn-primary rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {user ? 'Dashboard' : 'Open Workspace'}
               </button>

@@ -1,9 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Download, Upload } from 'lucide-react';
+import { Download, Search, Upload } from 'lucide-react';
 import { api } from '../../lib/api';
 import { downloadBlob, inspectIpAddress, parseUserAgent } from '../../lib/devUtils';
 import { generateFaviconZip } from '../../lib/imageUtils';
 import { CopyButton } from './DevToolViews';
+import {
+  WorkbenchAlert,
+  WorkbenchEditorPane,
+  wbBtnPrimaryCls,
+  wbInputCls,
+  wbSelectCls,
+} from './WorkbenchPrimitives';
 
 export function SeoNetworkToolView({ toolId }: { toolId: string }) {
   if (toolId === 'dns-lookup') return <DnsLookupView />;
@@ -42,21 +49,32 @@ function DnsLookupView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        <input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="example.com" className="flex-1 min-w-[200px] h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-sm" />
-        <select value={type} onChange={(e) => setType(e.target.value as typeof type)} className="h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] font-mono text-sm">
+      <div className="aa-output-card rounded-2xl p-3 flex flex-wrap gap-2.5">
+        <input
+          value={domain}
+          onChange={(e) => setDomain(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && run()}
+          placeholder="example.com"
+          className={`${wbInputCls} flex-1 min-w-[200px] font-mono`}
+        />
+        <select value={type} onChange={(e) => setType(e.target.value as typeof type)} className={`${wbSelectCls} font-mono font-semibold w-28`}>
           {['A', 'AAAA', 'MX', 'TXT', 'CNAME', 'NS'].map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
-        <button onClick={run} disabled={loading} className="px-5 h-10 rounded-lg bg-[#7654F6] text-white text-sm font-medium disabled:opacity-60 cursor-pointer">
+        <button type="button" onClick={run} disabled={loading} className={`${wbBtnPrimaryCls} px-5`}>
+          <Search className="w-3.5 h-3.5" />
           {loading ? 'Querying...' : 'Lookup'}
         </button>
       </div>
-      {error && <div className="p-3 rounded-lg border border-red-500/40 bg-red-500/10 text-red-500 text-xs">{error}</div>}
+      {error && <WorkbenchAlert tone="error">{error}</WorkbenchAlert>}
       {data && (
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] space-y-2">
-          <div className="text-xs text-slate-500 font-mono tabular-nums">{data.domain} ({data.type}) · {data.durationMs} ms</div>
-          <pre className="p-3 rounded-lg bg-slate-50 dark:bg-[#0B0E18] font-mono text-xs overflow-auto">{JSON.stringify(data.records, null, 2)}</pre>
-        </div>
+        <WorkbenchEditorPane
+          label={`${data.domain} (${data.type})`}
+          formatTag={`${data.durationMs} MS`}
+          value={JSON.stringify(data.records, null, 2)}
+          readOnly
+          heightClass="h-72"
+          downloadName={`dns-${data.domain}-${data.type}.json`}
+        />
       )}
     </div>
   );
@@ -83,85 +101,92 @@ function HttpInspectorView({ mode }: { mode: 'meta-tag-analyzer' | 'http-header-
 
   return (
     <div className="space-y-4">
-      <div className="p-3 rounded-lg border border-[#38BDF8]/30 bg-[#38BDF8]/10 text-xs text-slate-700 dark:text-slate-200">
+      <WorkbenchAlert tone="info">
         Fetches via server-side safe inspector with private/loopback IP blocking, redirect limits, and 256 KB max response cap.
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com" className="flex-1 min-w-[240px] h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-sm" />
-        <button onClick={run} disabled={loading} className="px-5 h-10 rounded-lg bg-[#7654F6] text-white text-sm font-medium disabled:opacity-60 cursor-pointer">
+      </WorkbenchAlert>
+      <div className="aa-output-card rounded-2xl p-3 flex flex-wrap gap-2.5">
+        <input
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && run()}
+          placeholder="https://example.com"
+          className={`${wbInputCls} flex-1 min-w-[240px] font-mono`}
+        />
+        <button type="button" onClick={run} disabled={loading} className={`${wbBtnPrimaryCls} px-5`}>
+          <Search className="w-3.5 h-3.5" />
           {loading ? 'Inspecting...' : 'Inspect URL'}
         </button>
       </div>
-      {error && <div className="p-3 rounded-lg border border-red-500/40 bg-red-500/10 text-red-500 text-xs">{error}</div>}
+      {error && <WorkbenchAlert tone="error">{error}</WorkbenchAlert>}
 
       {res && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
-              <div className="text-xs text-slate-500">HTTP Status</div>
-              <div className="font-mono text-xl font-bold tabular-nums">{res.status}</div>
-            </div>
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
-              <div className="text-xs text-slate-500">Response Time</div>
-              <div className="font-mono text-xl font-bold tabular-nums">{res.durationMs} ms</div>
-            </div>
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
-              <div className="text-xs text-slate-500">HTML Size</div>
-              <div className="font-mono text-xl font-bold tabular-nums">{(res.byteLength / 1024).toFixed(1)} KB</div>
-            </div>
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
-              <div className="text-xs text-slate-500">Word Count</div>
-              <div className="font-mono text-xl font-bold tabular-nums">{res.seo.wordCount}</div>
-            </div>
+            {[
+              ['HTTP Status', String(res.status)],
+              ['Response Time', `${res.durationMs} ms`],
+              ['HTML Size', `${(res.byteLength / 1024).toFixed(1)} KB`],
+              ['Word Count', String(res.seo.wordCount)],
+            ].map(([label, val]) => (
+              <div key={label} className="aa-output-card p-4 rounded-2xl">
+                <div className="text-[11px] font-medium text-slate-400">{label}</div>
+                <div className="font-mono text-xl font-bold text-white tabular-nums mt-1">{val}</div>
+              </div>
+            ))}
           </div>
 
           {mode === 'og-preview' && (
-            <div className="max-w-lg rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] overflow-hidden">
+            <div className="aa-output-card max-w-lg rounded-2xl overflow-hidden">
               {res.seo.ogImage && (
-                <img src={res.seo.ogImage} alt="Open Graph preview" referrerPolicy="no-referrer" className="w-full h-48 object-cover bg-slate-200 dark:bg-slate-800" />
+                <img src={res.seo.ogImage} alt="Open Graph preview" referrerPolicy="no-referrer" className="w-full h-48 object-cover bg-slate-900" />
               )}
               <div className="p-4">
-                <div className="text-xs text-slate-500 truncate">{res.finalUrl}</div>
-                <div className="font-display font-semibold text-base mt-1">{res.seo.ogTitle || res.seo.title || 'No title found'}</div>
-                <div className="text-xs text-slate-600 dark:text-slate-400 mt-1 line-clamp-2">{res.seo.ogDescription || res.seo.description || 'No description found.'}</div>
+                <div className="text-xs font-mono text-slate-500 truncate">{res.finalUrl}</div>
+                <div className="font-display font-semibold text-base text-white mt-1">{res.seo.ogTitle || res.seo.title || 'No title found'}</div>
+                <div className="text-xs text-slate-400 mt-1 line-clamp-2">{res.seo.ogDescription || res.seo.description || 'No description found.'}</div>
               </div>
             </div>
           )}
 
           {mode !== 'http-header-checker' && (
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] space-y-2 text-xs">
-              <div className="font-semibold text-sm mb-2">SEO Metadata</div>
-              <div><strong>Title ({res.seo.title.length} chars):</strong> {res.seo.title || 'Missing'}</div>
-              <div><strong>Description ({res.seo.description.length} chars):</strong> {res.seo.description || 'Missing'}</div>
-              <div><strong>Canonical:</strong> {res.seo.canonical || 'Missing'}</div>
-              <div><strong>Robots:</strong> {res.seo.robotsMeta || 'Default (index, follow)'}</div>
-              <div><strong>H1 Headings:</strong> {res.seo.h1Count}</div>
-              <div><strong>Twitter Card:</strong> {res.seo.twitterCard || 'Not specified'}</div>
+            <div className="aa-output-card p-5 rounded-2xl space-y-2.5 text-xs">
+              <div className="font-display font-semibold text-sm text-white mb-2">SEO Metadata</div>
+              <div className="grid gap-2 text-slate-300">
+                <div><strong className="text-white">Title ({res.seo.title.length} chars):</strong> {res.seo.title || 'Missing'}</div>
+                <div><strong className="text-white">Description ({res.seo.description.length} chars):</strong> {res.seo.description || 'Missing'}</div>
+                <div><strong className="text-white">Canonical:</strong> <span className="font-mono text-[#C4B5FD]">{res.seo.canonical || 'Missing'}</span></div>
+                <div><strong className="text-white">Robots:</strong> {res.seo.robotsMeta || 'Default (index, follow)'}</div>
+                <div><strong className="text-white">H1 Headings:</strong> <span className="tabular-nums">{res.seo.h1Count}</span></div>
+                <div><strong className="text-white">Twitter Card:</strong> {res.seo.twitterCard || 'Not specified'}</div>
+              </div>
             </div>
           )}
 
           {res.redirects.length > 0 && (
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] text-xs space-y-1">
-              <div className="font-semibold mb-1">Redirect Chain</div>
+            <div className="aa-output-card p-4 rounded-2xl text-xs space-y-1.5">
+              <div className="font-semibold text-white mb-1">Redirect Chain</div>
               {res.redirects.map((hop, i) => (
-                <div key={i} className="font-mono">{hop.status} → {hop.url}</div>
+                <div key={i} className="font-mono text-slate-300">{hop.status} → {hop.url}</div>
               ))}
-              <div className="font-mono text-emerald-600 dark:text-emerald-400">{res.status} → {res.finalUrl}</div>
+              <div className="font-mono text-emerald-400">{res.status} → {res.finalUrl}</div>
             </div>
           )}
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] overflow-x-auto">
+          <WorkbenchEditorPane label="Response Headers" formatTag={`${Object.keys(res.headers).length} HEADERS`} heightClass="max-h-96">
             <table className="w-full text-xs">
-              <thead className="border-b border-slate-200 dark:border-slate-800 text-left text-slate-500">
-                <tr><th className="py-2 px-4">Header</th><th className="py-2 px-4">Value</th></tr>
+              <thead className="border-b border-white/[0.08] text-left text-slate-400 bg-white/[0.02]">
+                <tr><th className="py-2.5 px-4 font-semibold">Header</th><th className="py-2.5 px-4 font-semibold">Value</th></tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+              <tbody className="divide-y divide-white/[0.06]">
                 {Object.entries(res.headers).map(([k, v]) => (
-                  <tr key={k}><td className="py-2 px-4 font-mono text-[#7654F6] dark:text-[#A78BFA] whitespace-nowrap">{k}</td><td className="py-2 px-4 font-mono break-all">{v}</td></tr>
+                  <tr key={k} className="hover:bg-white/[0.03]">
+                    <td className="py-2 px-4 font-mono text-[#C4B5FD] whitespace-nowrap">{k}</td>
+                    <td className="py-2 px-4 font-mono text-slate-300 break-all">{v}</td>
+                  </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </WorkbenchEditorPane>
         </div>
       )}
     </div>
@@ -169,7 +194,7 @@ function HttpInspectorView({ mode }: { mode: 'meta-tag-analyzer' | 'http-header-
 }
 
 function RobotsCheckerView() {
-  const [content, setContent] = useState('User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /api/\nSitemap: https://example.com/sitemap.xml');
+  const [content, setContent] = useState('User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /api/\nSitemap: https://aahora.ahsanali.bond/sitemap.xml');
   const analysis = useMemo(() => {
     const lines = content.split(/\r?\n/);
     const issues: string[] = [];
@@ -197,22 +222,37 @@ function RobotsCheckerView() {
 
   return (
     <div className="space-y-4">
-      <textarea value={content} onChange={(e) => setContent(e.target.value)} className="w-full h-48 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-sm" />
+      <WorkbenchEditorPane
+        label="robots.txt Content"
+        formatTag="TEXT"
+        value={content}
+        onChange={setContent}
+        heightClass="h-56"
+        showLineNumbers
+        downloadName="robots.txt"
+      />
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-        <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">User-agents: <strong className="tabular-nums">{analysis.agents}</strong></div>
-        <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">Allow rules: <strong className="tabular-nums">{analysis.allows}</strong></div>
-        <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">Disallow rules: <strong className="tabular-nums">{analysis.disallows}</strong></div>
-        <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">Sitemaps: <strong className="tabular-nums">{analysis.sitemaps}</strong></div>
+        {[
+          ['User-agents', analysis.agents],
+          ['Allow rules', analysis.allows],
+          ['Disallow rules', analysis.disallows],
+          ['Sitemaps', analysis.sitemaps],
+        ].map(([label, val]) => (
+          <div key={String(label)} className="aa-output-card p-3.5 rounded-2xl">
+            <div className="text-slate-400">{label}</div>
+            <div className="font-mono text-xl font-bold text-white tabular-nums mt-0.5">{val}</div>
+          </div>
+        ))}
       </div>
-      <div className={`p-4 rounded-xl border text-xs ${analysis.issues.length ? 'border-amber-500/40 bg-amber-500/10' : 'border-emerald-500/40 bg-emerald-500/10'}`}>
+      <WorkbenchAlert tone={analysis.issues.length ? 'warning' : 'success'}>
         {analysis.issues.length === 0 ? 'Valid robots.txt syntax.' : analysis.issues.map((i, idx) => <div key={idx}>{i}</div>)}
-      </div>
+      </WorkbenchAlert>
     </div>
   );
 }
 
 function SitemapValidatorView() {
-  const [xml, setXml] = useState('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://example.com/</loc><lastmod>2026-12-01</lastmod></url>\n  <url><loc>https://example.com/tools</loc><lastmod>2026-12-15</lastmod></url>\n</urlset>');
+  const [xml, setXml] = useState('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://aahora.ahsanali.bond/</loc><lastmod>2026-12-01</lastmod></url>\n  <url><loc>https://aahora.ahsanali.bond/tools</loc><lastmod>2026-12-15</lastmod></url>\n</urlset>');
   const parsed = useMemo(() => {
     try {
       const doc = new DOMParser().parseFromString(xml, 'application/xml');
@@ -230,18 +270,32 @@ function SitemapValidatorView() {
 
   return (
     <div className="space-y-4">
-      <textarea value={xml} onChange={(e) => setXml(e.target.value)} className="w-full h-44 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-xs" />
+      <WorkbenchEditorPane
+        label="Sitemap XML"
+        formatTag="XML"
+        value={xml}
+        onChange={setXml}
+        heightClass="h-52"
+        showLineNumbers
+        downloadName="sitemap.xml"
+      />
       {!parsed.ok ? (
-        <div className="text-xs text-red-500">{parsed.error}</div>
+        <WorkbenchAlert tone="error">{parsed.error}</WorkbenchAlert>
       ) : (
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
-          <div className="text-xs text-emerald-600 dark:text-emerald-400 font-medium mb-2 tabular-nums">Valid XML · {parsed.urls.length} URL(s)</div>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs font-mono">
+        <WorkbenchEditorPane
+          label="Extracted URLs"
+          formatTag={`${parsed.urls.length} VALID`}
+          heightClass="max-h-72"
+        >
+          <div className="divide-y divide-white/[0.06] text-xs font-mono">
             {parsed.urls.map((u, i) => (
-              <div key={i} className="py-1.5 flex justify-between gap-4"><span className="truncate">{u.loc}</span><span className="text-slate-500 shrink-0">{u.lastmod}</span></div>
+              <div key={i} className="px-4 py-2.5 flex justify-between gap-4 hover:bg-white/[0.025]">
+                <span className="truncate text-[#C4B5FD]">{u.loc}</span>
+                <span className="text-slate-500 shrink-0 tabular-nums">{u.lastmod}</span>
+              </div>
             ))}
           </div>
-        </div>
+        </WorkbenchEditorPane>
       )}
     </div>
   );
@@ -263,10 +317,20 @@ function JsonLdValidatorView() {
 
   return (
     <div className="space-y-4">
-      <textarea value={raw} onChange={(e) => setRaw(e.target.value)} className="w-full h-56 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-xs" />
-      <div className={`p-4 rounded-xl border text-xs ${check.ok && !check.notes.length ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'}`}>
-        {check.ok && !check.notes.length ? 'Valid JSON-LD structured data block with @context and @type.' : check.notes.map((n, i) => <div key={i}>{n}</div>)}
-      </div>
+      <WorkbenchEditorPane
+        label="JSON-LD Structured Data"
+        formatTag="JSON-LD"
+        value={raw}
+        onChange={setRaw}
+        heightClass="h-64"
+        showLineNumbers
+        downloadName="schema.jsonld"
+      />
+      <WorkbenchAlert tone={check.ok && !check.notes.length ? 'success' : 'warning'}>
+        {check.ok && !check.notes.length
+          ? 'Valid JSON-LD structured data block with @context and @type.'
+          : check.notes.map((n, i) => <div key={i}>{n}</div>)}
+      </WorkbenchAlert>
     </div>
   );
 }
@@ -290,16 +354,20 @@ function FaviconGenView() {
 
   return (
     <div className="space-y-4">
-      <label className="flex flex-col items-center p-10 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111827] cursor-pointer text-center">
-        <Upload className="w-6 h-6 text-[#7654F6] mb-2" />
-        <span className="text-sm font-medium">{busy ? 'Generating favicon ZIP...' : 'Upload a square logo (PNG, JPG, or SVG)'}</span>
-        <span className="text-xs text-slate-500 mt-1">Creates 16, 32, 48, 180, 192, 512 PNGs + site.webmanifest</span>
+      <label className="aa-output-card flex flex-col items-center p-12 rounded-2xl border-dashed border-2 border-white/[0.15] hover:border-[#7654F6]/65 cursor-pointer text-center transition-colors">
+        <div className="w-12 h-12 rounded-2xl bg-[#7654F6]/15 border border-[#7654F6]/30 flex items-center justify-center mb-3">
+          <Upload className="w-5 h-5 text-[#C4B5FD]" />
+        </div>
+        <span className="text-sm font-semibold text-white">{busy ? 'Generating favicon ZIP...' : 'Upload a square logo (PNG, JPG, or SVG)'}</span>
+        <span className="text-xs text-slate-400 mt-1">Creates 16, 32, 48, 180, 192, 512 PNGs + site.webmanifest</span>
         <input type="file" accept="image/*" onChange={(e) => handleFile(e.target.files?.[0])} className="hidden" />
       </label>
       {done && (
-        <div className="p-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs inline-flex items-center gap-2">
-          <Download className="w-4 h-4" /> Favicon pack downloaded as aahora-favicons.zip
-        </div>
+        <WorkbenchAlert tone="success">
+          <span className="inline-flex items-center gap-2">
+            <Download className="w-4 h-4" /> Favicon pack downloaded as aahora-favicons.zip
+          </span>
+        </WorkbenchAlert>
       )}
     </div>
   );
@@ -310,24 +378,26 @@ function IpValidatorView() {
   const info = useMemo(() => inspectIpAddress(ip), [ip]);
   return (
     <div className="space-y-4 max-w-lg">
-      <input value={ip} onChange={(e) => setIp(e.target.value)} placeholder="Enter IPv4 or IPv6 address" className="w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-sm" />
-      <div className={`p-4 rounded-xl border text-sm ${info.valid ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-red-500/40 bg-red-500/10'}`}>
+      <div className="aa-output-card rounded-2xl p-3">
+        <input value={ip} onChange={(e) => setIp(e.target.value)} placeholder="Enter IPv4 or IPv6 address" className={`${wbInputCls} w-full font-mono`} />
+      </div>
+      <WorkbenchAlert tone={info.valid ? 'success' : 'error'}>
         {info.valid ? (
-          <div className="space-y-1">
-            <div className="font-semibold">Valid {info.version} address</div>
-            <div className="text-xs text-slate-600 dark:text-slate-300">Scope: {info.scope}</div>
+          <div className="space-y-1 text-sm">
+            <div className="font-semibold text-white">Valid {info.version} address</div>
+            <div className="text-xs">Scope: {info.scope}</div>
             <div className="text-xs font-mono">Normalized: {info.normalized}</div>
           </div>
         ) : (
-          <div className="text-red-600 dark:text-red-300 text-xs">{info.error}</div>
+          <span>{info.error}</span>
         )}
-      </div>
+      </WorkbenchAlert>
     </div>
   );
 }
 
 function UrlParserView() {
-  const [urlStr, setUrlStr] = useState('https://aahora.app:443/tools/pdf-studio?mode=edit&zoom=125#page-2');
+  const [urlStr, setUrlStr] = useState('https://aahora.ahsanali.bond:443/tools/pdf-studio?mode=edit&zoom=125#page-2');
   const parsed = useMemo(() => {
     try {
       const u = new URL(urlStr);
@@ -339,28 +409,37 @@ function UrlParserView() {
 
   return (
     <div className="space-y-4">
-      <input value={urlStr} onChange={(e) => setUrlStr(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-sm" />
+      <div className="aa-output-card rounded-2xl p-3">
+        <input value={urlStr} onChange={(e) => setUrlStr(e.target.value)} className={`${wbInputCls} w-full font-mono`} />
+      </div>
       {parsed.ok ? (
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] space-y-2 text-xs font-mono">
-          <div>Protocol: <strong>{parsed.u.protocol}</strong></div>
-          <div>Origin: <strong>{parsed.u.origin}</strong></div>
-          <div>Hostname: <strong>{parsed.u.hostname}</strong></div>
-          <div>Port: <strong>{parsed.u.port || '(default)'}</strong></div>
-          <div>Pathname: <strong>{parsed.u.pathname}</strong></div>
-          <div>Hash: <strong>{parsed.u.hash || '(none)'}</strong></div>
-          <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
-            <div className="font-semibold mb-1">Query Parameters</div>
+        <div className="aa-output-card rounded-2xl p-5 space-y-2.5 text-xs font-mono">
+          {[
+            ['Protocol', parsed.u.protocol],
+            ['Origin', parsed.u.origin],
+            ['Hostname', parsed.u.hostname],
+            ['Port', parsed.u.port || '(default)'],
+            ['Pathname', parsed.u.pathname],
+            ['Hash', parsed.u.hash || '(none)'],
+          ].map(([k, v]) => (
+            <div key={k} className="flex items-center justify-between gap-4 py-1.5 border-b border-white/[0.06]">
+              <span className="text-slate-400">{k}</span>
+              <span className="text-white break-all text-right">{v}</span>
+            </div>
+          ))}
+          <div className="pt-2">
+            <div className="font-semibold text-white mb-2">Query Parameters</div>
             {Array.from(parsed.u.searchParams.entries()).length === 0 ? (
               <div className="text-slate-500">No query parameters.</div>
             ) : (
               Array.from(parsed.u.searchParams.entries()).map(([k, v], i) => (
-                <div key={i} className="flex justify-between py-0.5"><span className="text-[#7654F6] dark:text-[#A78BFA]">{k}</span><span>{v}</span></div>
+                <div key={i} className="flex justify-between py-1"><span className="text-[#C4B5FD]">{k}</span><span className="text-slate-200">{v}</span></div>
               ))
             )}
           </div>
         </div>
       ) : (
-        <div className="text-xs text-red-500">Enter a valid absolute URL including protocol (https://).</div>
+        <WorkbenchAlert tone="error">Enter a valid absolute URL including protocol (https://).</WorkbenchAlert>
       )}
     </div>
   );
@@ -371,15 +450,27 @@ function UserAgentView() {
   const info = useMemo(() => parseUserAgent(ua), [ua]);
   return (
     <div className="space-y-4">
-      <div className="flex gap-2">
-        <textarea value={ua} onChange={(e) => setUa(e.target.value)} className="flex-1 h-24 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0E18] font-mono text-xs" />
-        <CopyButton text={ua} />
-      </div>
+      <WorkbenchEditorPane
+        label="User-Agent String"
+        formatTag="UA"
+        value={ua}
+        onChange={setUa}
+        heightClass="h-28"
+        onClear={() => setUa('')}
+        headerExtra={<CopyButton text={ua} label="Copy" />}
+      />
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]"><div className="text-xs text-slate-500">Browser</div><div className="font-semibold mt-0.5">{info.browser}</div></div>
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]"><div className="text-xs text-slate-500">Operating System</div><div className="font-semibold mt-0.5">{info.os}</div></div>
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]"><div className="text-xs text-slate-500">Engine</div><div className="font-semibold mt-0.5">{info.engine}</div></div>
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]"><div className="text-xs text-slate-500">Device Class</div><div className="font-semibold mt-0.5">{info.device}</div></div>
+        {[
+          ['Browser', info.browser],
+          ['Operating System', info.os],
+          ['Engine', info.engine],
+          ['Device Class', info.device],
+        ].map(([k, v]) => (
+          <div key={k} className="aa-output-card p-4 rounded-2xl">
+            <div className="text-[11px] font-medium text-slate-400">{k}</div>
+            <div className="font-semibold text-white mt-1">{v}</div>
+          </div>
+        ))}
       </div>
     </div>
   );
