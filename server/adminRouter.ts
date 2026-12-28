@@ -51,6 +51,7 @@ export interface AdminRouterContext {
   }) => Promise<{ ok: true; id?: string } | { ok: false; error: string; status: number }>;
   getResendConfig: () => { apiKey: string; from: string; appUrl: string; configured: boolean };
   buildOtpEmailHtml: (name: string, otp: string, appUrl: string) => string;
+  buildSystemTestEmailHtml: (name: string, fromEmail: string, appUrl: string) => string;
   getEnvAdminPasscode: () => string;
   safeSecretEqual: (input: string, expected: string) => boolean;
   pruneExpiredSessions: () => void;
@@ -139,6 +140,7 @@ export function createAdminRouter(ctx: AdminRouterContext) {
     sendResendEmail,
     getResendConfig,
     buildOtpEmailHtml,
+    buildSystemTestEmailHtml,
     getEnvAdminPasscode,
     safeSecretEqual,
     pruneExpiredSessions,
@@ -1060,6 +1062,106 @@ export function createAdminRouter(ctx: AdminRouterContext) {
     res.json({ order });
   });
 
+  router.delete('/payments/:id', requirePermission('billing.manage'), (req: AuthedRequest, res) => {
+    const id = String(req.params.id);
+    const idx = store.paymentOrders.findIndex((o) => o.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Payment order not found.' });
+      return;
+    }
+    const [removed] = store.paymentOrders.splice(idx, 1);
+    for (const evt of store.gmailEvents) {
+      if (evt.matchedOrderId === removed.id) {
+        evt.matchStatus = 'unmatched';
+        delete evt.matchedOrderId;
+        delete evt.matchedUserEmail;
+      }
+    }
+    addAudit(req.user!.email, 'payment.delete', `${removed.referenceCode}:${removed.userEmail}`);
+    saveStore(store);
+    res.json({ ok: true, deletedRef: removed.referenceCode });
+  });
+
+  router.post('/payment-events/:id/match', requirePermission('billing.manage'), (req: AuthedRequest, res) => {
+    const id = String(req.params.id);
+    const evt = store.gmailEvents.find((g) => g.id === id);
+    if (!evt) {
+      res.status(404).json({ error: 'Payment notification event not found.' });
+      return;
+    }
+    if (evt.matchStatus === 'ping') {
+      res.status(400).json({ error: 'Ping events cannot be matched to a payment order.' });
+      return;
+    }
+    const parsed = z.object({ orderId: z.string().min(1).max(100) }).safeParse(req.body || {});
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Please select a valid payment order to match.' });
+      return;
+    }
+    const order = store.paymentOrders.find((o) => o.id === parsed.data.orderId);
+    if (!order) {
+      res.status(404).json({ error: 'Selected payment order not found.' });
+      return;
+    }
+    if (order.status === 'refunded') {
+      res.status(400).json({ error: 'Refunded orders cannot be matched.' });
+      return;
+    }
+
+    evt.matchStatus = 'matched';
+    evt.matchedOrderId = order.id;
+    evt.matchedUserEmail = order.userEmail;
+    if (!order.tid && evt.extractedTid) order.tid = evt.extractedTid;
+    if (!order.tidLast11 && evt.extractedTidLast11) order.tidLast11 = evt.extractedTidLast11;
+    if (!order.senderAccount && evt.extractedSender) order.senderAccount = evt.extractedSender;
+
+    if (order.status !== 'verified') {
+      activatePaidOrder(order, 'admin', evt.id);
+      addNotification(
+        'payment',
+        'Payment Manually Matched',
+        `${order.referenceCode} (${order.plan.toUpperCase()} · Rs. ${order.amountPkr.toLocaleString()}) matched by ${req.user!.email}`,
+        'payments'
+      );
+      void dispatchOutboundWebhooks('payment.verified', {
+        orderId: order.id,
+        referenceCode: order.referenceCode,
+        userEmail: order.userEmail,
+        plan: order.plan,
+        amountPkr: order.amountPkr,
+      });
+    } else {
+      order.matchedGmailEventId = evt.id;
+      order.updatedAt = new Date().toISOString();
+    }
+
+    addAudit(req.user!.email, 'payment.manual_match', `${order.referenceCode} <- ${evt.extractedTid || evt.id}`);
+    saveStore(store);
+    res.json({ ok: true, event: evt, order });
+  });
+
+  router.post('/payment-events/clear-pings', requirePermission('billing.manage'), (req: AuthedRequest, res) => {
+    const before = store.gmailEvents.length;
+    store.gmailEvents = store.gmailEvents.filter((g) => g.matchStatus !== 'ping');
+    const removed = before - store.gmailEvents.length;
+    addAudit(req.user!.email, 'payment.clear_pings', `${removed} ping logs removed`);
+    saveStore(store);
+    res.json({ ok: true, removed });
+  });
+
+  router.delete('/payment-events/:id', requirePermission('billing.manage'), (req: AuthedRequest, res) => {
+    const id = String(req.params.id);
+    const idx = store.gmailEvents.findIndex((g) => g.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Payment notification event not found.' });
+      return;
+    }
+    const [removed] = store.gmailEvents.splice(idx, 1);
+    addAudit(req.user!.email, 'payment.event_delete', `${removed.subject.slice(0, 60)}`);
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
   router.patch('/payment-settings', requirePermission('billing.manage'), (req: AuthedRequest, res) => {
     const parsed = z
       .object({
@@ -1797,7 +1899,7 @@ export function createAdminRouter(ctx: AdminRouterContext) {
     const sent = await sendResendEmail({
       to: targetEmail,
       subject: 'AAHORA Email System Connected (Resend Test)',
-      html: buildOtpEmailHtml(req.user!.name || 'Admin', '884210', cfg.appUrl),
+      html: buildSystemTestEmailHtml(req.user!.name || 'Admin', cfg.from, cfg.appUrl),
       text: `AAHORA Resend test email from ${cfg.from} (${cfg.appUrl}). Your email delivery is working!`,
     });
     if (!sent.ok) {

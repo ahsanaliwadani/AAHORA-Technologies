@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, type AdminOverviewResponse } from '../../lib/api';
+import { SelectMenu } from '../ui';
 import type {
   ActiveSessionView,
   AdminPermission,
@@ -470,7 +471,7 @@ export function SystemSecuritySection({
                   onToast('error', err instanceof Error ? err.message : 'Failed to add rule.');
                 }
               }}
-              className="grid grid-cols-1 sm:grid-cols-[1fr_100px_1fr_auto] gap-2"
+              className="grid grid-cols-1 sm:grid-cols-[1fr_126px_1fr_auto] gap-2"
             >
               <input
                 required
@@ -479,14 +480,17 @@ export function SystemSecuritySection({
                 placeholder="IP or prefix (e.g. 203.0.113.5)"
                 className="cc-input h-9 px-3 rounded-xl font-mono"
               />
-              <select
+              <SelectMenu
+                variant="cc"
+                size="sm"
+                ariaLabel="IP Rule Mode"
                 value={newIpMode}
-                onChange={(e) => setNewIpMode(e.target.value as 'block' | 'allow')}
-                className="cc-input h-9 px-2 rounded-xl"
-              >
-                <option value="block">Block</option>
-                <option value="allow">Allow</option>
-              </select>
+                onChange={(v) => setNewIpMode(v as 'block' | 'allow')}
+                options={[
+                  { value: 'block', label: 'Block' },
+                  { value: 'allow', label: 'Allow' },
+                ]}
+              />
               <input
                 value={newIpNote}
                 onChange={(e) => setNewIpNote(e.target.value)}

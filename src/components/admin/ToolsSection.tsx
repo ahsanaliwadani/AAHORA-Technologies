@@ -3,6 +3,7 @@ import { CheckSquare, EyeOff, Search, Settings2, Square, Wrench, X } from 'lucid
 import { TOOL_CATEGORIES, TOOL_REGISTRY } from '../../data/toolRegistry';
 import { api } from '../../lib/api';
 import type { PlanTier, ToolCategoryId, ToolDefinition, ToolOverrideConfig } from '../../types/toolnova';
+import { SelectMenu } from '../ui';
 import { StatusPill } from './UiPrimitives';
 
 export function ToolsSection({
@@ -152,29 +153,35 @@ export function ToolsSection({
             className="cc-input w-full h-9 pl-9 pr-3 rounded-xl text-xs"
           />
         </div>
-        <select
+        <SelectMenu
+          variant="cc"
+          size="sm"
+          fullWidth
+          searchable
+          ariaLabel="Filter by Category"
           value={catFilter}
-          onChange={(e) => setCatFilter(e.target.value)}
-          className="cc-input h-9 px-3 rounded-xl text-xs"
-        >
-          <option value="all">All Categories</option>
-          {TOOL_CATEGORIES.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-        <select
+          onChange={setCatFilter}
+          options={[
+            { value: 'all', label: 'All Categories' },
+            ...TOOL_CATEGORIES.map((c) => ({ value: c.id, label: c.name })),
+          ]}
+        />
+        <SelectMenu
+          variant="cc"
+          size="sm"
+          fullWidth
+          align="right"
+          ariaLabel="Filter by State"
           value={stateFilter}
-          onChange={(e) => setStateFilter(e.target.value as typeof stateFilter)}
-          className="cc-input h-9 px-3 rounded-xl text-xs"
-        >
-          <option value="all">All States ({TOOL_REGISTRY.length})</option>
-          <option value="active">Active Public</option>
-          <option value="disabled">Disabled</option>
-          <option value="hidden">Hidden</option>
-          <option value="maintenance">Maintenance Mode</option>
-        </select>
+          onChange={(v) => setStateFilter(v as typeof stateFilter)}
+          options={[
+            { value: 'all', label: `All States (${TOOL_REGISTRY.length})` },
+            { value: 'active', label: 'Active Public' },
+            { value: 'disabled', label: 'Disabled' },
+            { value: 'hidden', label: 'Hidden' },
+            { value: 'maintenance', label: 'Maintenance Mode' },
+          ]}
+        />
       </div>
 
       {/* Bulk Toolbar */}
@@ -365,25 +372,33 @@ export function ToolsSection({
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div>
                 <label className="block mb-1 font-medium">Access Tier</label>
-                <select value={ovTier} onChange={(e) => setOvTier(e.target.value as PlanTier)} className="cc-input w-full h-9 px-3 rounded-xl">
-                  <option value="free">Free</option>
-                  <option value="pro">Pro</option>
-                  <option value="business">Business</option>
-                </select>
+                <SelectMenu
+                  variant="cc"
+                  size="sm"
+                  fullWidth
+                  ariaLabel="Access Tier"
+                  value={ovTier}
+                  onChange={(v) => setOvTier(v as PlanTier)}
+                  options={[
+                    { value: 'free', label: 'Free' },
+                    { value: 'pro', label: 'Pro' },
+                    { value: 'business', label: 'Business' },
+                  ]}
+                />
               </div>
               <div>
                 <label className="block mb-1 font-medium">Category</label>
-                <select
+                <SelectMenu
+                  variant="cc"
+                  size="sm"
+                  fullWidth
+                  searchable
+                  align="right"
+                  ariaLabel="Tool Category"
                   value={ovCategory}
-                  onChange={(e) => setOvCategory(e.target.value as ToolCategoryId)}
-                  className="cc-input w-full h-9 px-3 rounded-xl"
-                >
-                  {TOOL_CATEGORIES.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => setOvCategory(v as ToolCategoryId)}
+                  options={TOOL_CATEGORIES.map((c) => ({ value: c.id, label: c.name }))}
+                />
               </div>
               <div>
                 <label className="block mb-1 font-medium">Daily Free Limit</label>

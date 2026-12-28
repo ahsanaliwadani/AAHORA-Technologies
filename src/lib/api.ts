@@ -324,6 +324,26 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ reason }),
     }),
+  adminDeletePaymentOrder: (orderId: string) =>
+    request<{ ok: boolean; deletedRef: string }>(`/api/admin/payments/${encodeURIComponent(orderId)}`, {
+      method: 'DELETE',
+    }),
+  adminMatchPaymentEvent: (eventId: string, orderId: string) =>
+    request<{ ok: boolean; event: AdminOverviewResponse['gmailEvents'][number]; order: PaymentOrder }>(
+      `/api/admin/payment-events/${encodeURIComponent(eventId)}/match`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ orderId }),
+      }
+    ),
+  adminDeletePaymentEvent: (eventId: string) =>
+    request<{ ok: boolean }>(`/api/admin/payment-events/${encodeURIComponent(eventId)}`, {
+      method: 'DELETE',
+    }),
+  adminClearPingEvents: () =>
+    request<{ ok: boolean; removed: number }>('/api/admin/payment-events/clear-pings', {
+      method: 'POST',
+    }),
   adminUpdatePaymentSettings: (payload: {
     accountName?: string;
     accountNumber?: string;

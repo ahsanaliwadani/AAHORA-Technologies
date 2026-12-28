@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { api, type AdminOverviewResponse } from '../../lib/api';
 import type { SupportTicket } from '../../types/toolnova';
+import { SelectMenu } from '../ui';
 import { ConfirmModal, EmptyState, StatusPill } from './UiPrimitives';
 
 interface SupportSectionProps {
@@ -91,29 +92,36 @@ export function SupportSection({ overview, onToast, onChanged }: SupportSectionP
             className="cc-input w-full h-9 pl-9 pr-3 rounded-xl text-xs"
           />
         </div>
-        <select
+        <SelectMenu
+          variant="cc"
+          size="sm"
+          ariaLabel="Filter by Status"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-          className="cc-input h-9 px-3 rounded-xl text-xs"
-        >
-          <option value="all">All Statuses</option>
-          <option value="open">Open</option>
-          <option value="in_progress">In Progress</option>
-          <option value="waiting_user">Waiting User</option>
-          <option value="resolved">Resolved</option>
-          <option value="closed">Closed</option>
-        </select>
-        <select
+          onChange={(v) => setStatusFilter(v as typeof statusFilter)}
+          options={[
+            { value: 'all', label: 'All Statuses' },
+            { value: 'open', label: 'Open' },
+            { value: 'in_progress', label: 'In Progress' },
+            { value: 'waiting_user', label: 'Waiting User' },
+            { value: 'resolved', label: 'Resolved' },
+            { value: 'closed', label: 'Closed' },
+          ]}
+        />
+        <SelectMenu
+          variant="cc"
+          size="sm"
+          align="right"
+          ariaLabel="Filter by Priority"
           value={priorityFilter}
-          onChange={(e) => setPriorityFilter(e.target.value as typeof priorityFilter)}
-          className="cc-input h-9 px-3 rounded-xl text-xs"
-        >
-          <option value="all">All Priorities</option>
-          <option value="urgent">Urgent</option>
-          <option value="high">High</option>
-          <option value="medium">Medium</option>
-          <option value="low">Low</option>
-        </select>
+          onChange={(v) => setPriorityFilter(v as typeof priorityFilter)}
+          options={[
+            { value: 'all', label: 'All Priorities' },
+            { value: 'urgent', label: 'Urgent' },
+            { value: 'high', label: 'High' },
+            { value: 'medium', label: 'Medium' },
+            { value: 'low', label: 'Low' },
+          ]}
+        />
       </div>
 
       {filteredTickets.length === 0 ? (
@@ -170,12 +178,15 @@ export function SupportSection({ overview, onToast, onChanged }: SupportSectionP
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <select
+                  <SelectMenu
+                    variant="cc"
+                    size="sm"
+                    ariaLabel="Ticket Status"
                     value={activeTicket.status}
-                    onChange={async (e) => {
+                    onChange={async (v) => {
                       try {
                         await api.adminUpdateTicket(activeTicket.id, {
-                          status: e.target.value as SupportTicket['status'],
+                          status: v as SupportTicket['status'],
                         });
                         onChanged();
                         onToast('info', 'Ticket status updated.');
@@ -183,21 +194,25 @@ export function SupportSection({ overview, onToast, onChanged }: SupportSectionP
                         onToast('error', err instanceof Error ? err.message : 'Update failed.');
                       }
                     }}
-                    className="cc-input h-8 px-2.5 rounded-lg text-xs"
-                  >
-                    <option value="open">Open</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="waiting_user">Waiting User</option>
-                    <option value="resolved">Resolved</option>
-                    <option value="closed">Closed</option>
-                  </select>
+                    options={[
+                      { value: 'open', label: 'Open' },
+                      { value: 'in_progress', label: 'In Progress' },
+                      { value: 'waiting_user', label: 'Waiting User' },
+                      { value: 'resolved', label: 'Resolved' },
+                      { value: 'closed', label: 'Closed' },
+                    ]}
+                  />
 
-                  <select
+                  <SelectMenu
+                    variant="cc"
+                    size="sm"
+                    align="right"
+                    ariaLabel="Ticket Priority"
                     value={activeTicket.priority || 'medium'}
-                    onChange={async (e) => {
+                    onChange={async (v) => {
                       try {
                         await api.adminUpdateTicket(activeTicket.id, {
-                          priority: e.target.value as SupportTicket['priority'],
+                          priority: v as SupportTicket['priority'],
                         });
                         onChanged();
                         onToast('info', 'Ticket priority updated.');
@@ -205,13 +220,13 @@ export function SupportSection({ overview, onToast, onChanged }: SupportSectionP
                         onToast('error', err instanceof Error ? err.message : 'Update failed.');
                       }
                     }}
-                    className="cc-input h-8 px-2.5 rounded-lg text-xs"
-                  >
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                    <option value="urgent">Urgent</option>
-                  </select>
+                    options={[
+                      { value: 'low', label: 'Low' },
+                      { value: 'medium', label: 'Medium' },
+                      { value: 'high', label: 'High' },
+                      { value: 'urgent', label: 'Urgent' },
+                    ]}
+                  />
 
                   <button
                     type="button"

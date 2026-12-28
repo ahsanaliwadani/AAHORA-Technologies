@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { ADMIN_ROLE_DEFINITIONS } from '../../lib/rbac';
+import { SelectMenu } from '../ui';
 import type {
   ActiveSessionView,
   AdminRoleId,
@@ -299,55 +300,68 @@ export function UsersSection({
             className="cc-input w-full h-9 pl-9 pr-3 rounded-xl text-xs"
           />
         </div>
-        <select
+        <SelectMenu
+          variant="cc"
+          size="sm"
+          ariaLabel="Filter by Plan"
           value={planFilter}
-          onChange={(e) => {
+          onChange={(v) => {
             setPage(1);
-            setPlanFilter(e.target.value);
+            setPlanFilter(v);
           }}
-          className="cc-input h-9 px-3 rounded-xl text-xs"
-        >
-          <option value="all">All Plans</option>
-          <option value="free">Free</option>
-          <option value="pro">Pro</option>
-          <option value="business">Business</option>
-        </select>
-        <select
+          options={[
+            { value: 'all', label: 'All Plans' },
+            { value: 'free', label: 'Free' },
+            { value: 'pro', label: 'Pro' },
+            { value: 'business', label: 'Business' },
+          ]}
+        />
+        <SelectMenu
+          variant="cc"
+          size="sm"
+          ariaLabel="Filter by Role"
           value={roleFilter}
-          onChange={(e) => {
+          onChange={(v) => {
             setPage(1);
-            setRoleFilter(e.target.value);
+            setRoleFilter(v);
           }}
-          className="cc-input h-9 px-3 rounded-xl text-xs"
-        >
-          <option value="all">All Roles</option>
-          <option value="user">User</option>
-          <option value="admin">Admin</option>
-        </select>
-        <select
+          options={[
+            { value: 'all', label: 'All Roles' },
+            { value: 'user', label: 'User' },
+            { value: 'admin', label: 'Admin' },
+          ]}
+        />
+        <SelectMenu
+          variant="cc"
+          size="sm"
+          ariaLabel="Filter by Status"
           value={statusFilter}
-          onChange={(e) => {
+          onChange={(v) => {
             setPage(1);
-            setStatusFilter(e.target.value);
+            setStatusFilter(v);
           }}
-          className="cc-input h-9 px-3 rounded-xl text-xs"
-        >
-          <option value="all">All Statuses</option>
-          <option value="active">Active &amp; Verified</option>
-          <option value="banned">Suspended</option>
-          <option value="unverified">Unverified</option>
-        </select>
-        <select
+          options={[
+            { value: 'all', label: 'All Statuses' },
+            { value: 'active', label: 'Active & Verified' },
+            { value: 'banned', label: 'Suspended' },
+            { value: 'unverified', label: 'Unverified' },
+          ]}
+        />
+        <SelectMenu
+          variant="cc"
+          size="sm"
+          align="right"
+          ariaLabel="Sort Users"
           value={sort}
-          onChange={(e) => setSort(e.target.value)}
-          className="cc-input h-9 px-3 rounded-xl text-xs"
-        >
-          <option value="newest">Sort: Newest</option>
-          <option value="oldest">Sort: Oldest</option>
-          <option value="name">Sort: Name</option>
-          <option value="usage">Sort: Most Runs</option>
-          <option value="spent">Sort: Highest Spend</option>
-        </select>
+          onChange={setSort}
+          options={[
+            { value: 'newest', label: 'Sort: Newest' },
+            { value: 'oldest', label: 'Sort: Oldest' },
+            { value: 'name', label: 'Sort: Name' },
+            { value: 'usage', label: 'Sort: Most Runs' },
+            { value: 'spent', label: 'Sort: Highest Spend' },
+          ]}
+        />
       </div>
 
       {/* Bulk Action Bar */}
@@ -735,67 +749,84 @@ export function UsersSection({
                       </div>
                       <div>
                         <label className="block mb-1 font-medium">Plan</label>
-                        <select
+                        <SelectMenu
+                          variant="cc"
+                          size="sm"
+                          fullWidth
+                          ariaLabel="User Plan"
                           value={editPlan}
-                          onChange={(e) => setEditPlan(e.target.value as PlanTier)}
-                          className="cc-input w-full h-9 px-3 rounded-xl"
-                        >
-                          <option value="free">Free</option>
-                          <option value="pro">Pro</option>
-                          <option value="business">Business</option>
-                        </select>
+                          onChange={(v) => setEditPlan(v as PlanTier)}
+                          options={[
+                            { value: 'free', label: 'Free' },
+                            { value: 'pro', label: 'Pro' },
+                            { value: 'business', label: 'Business' },
+                          ]}
+                        />
                       </div>
                       <div>
                         <label className="block mb-1 font-medium">Billing Cycle</label>
-                        <select
+                        <SelectMenu
+                          variant="cc"
+                          size="sm"
+                          fullWidth
+                          ariaLabel="Billing Cycle"
                           value={editCycle}
-                          onChange={(e) => setEditCycle(e.target.value as 'monthly' | 'annual')}
-                          className="cc-input w-full h-9 px-3 rounded-xl"
-                        >
-                          <option value="monthly">Monthly</option>
-                          <option value="annual">Annual</option>
-                        </select>
+                          onChange={(v) => setEditCycle(v as 'monthly' | 'annual')}
+                          options={[
+                            { value: 'monthly', label: 'Monthly' },
+                            { value: 'annual', label: 'Annual' },
+                          ]}
+                        />
                       </div>
                       <div>
                         <label className="block mb-1 font-medium">Email Verification</label>
-                        <select
+                        <SelectMenu
+                          variant="cc"
+                          size="sm"
+                          fullWidth
+                          ariaLabel="Email Verification"
                           value={editVerified ? 'yes' : 'no'}
-                          onChange={(e) => setEditVerified(e.target.value === 'yes')}
-                          className="cc-input w-full h-9 px-3 rounded-xl"
-                        >
-                          <option value="yes">Verified</option>
-                          <option value="no">Unverified</option>
-                        </select>
+                          onChange={(v) => setEditVerified(v === 'yes')}
+                          options={[
+                            { value: 'yes', label: 'Verified' },
+                            { value: 'no', label: 'Unverified' },
+                          ]}
+                        />
                       </div>
 
                       {canManageRoles && (
                         <>
                           <div>
                             <label className="block mb-1 font-medium">Account Role</label>
-                            <select
+                            <SelectMenu
+                              variant="cc"
+                              size="sm"
+                              fullWidth
                               disabled={detail.user.id === currentAdminId}
+                              ariaLabel="Account Role"
                               value={editRole}
-                              onChange={(e) => setEditRole(e.target.value as 'user' | 'admin')}
-                              className="cc-input w-full h-9 px-3 rounded-xl disabled:opacity-50"
-                            >
-                              <option value="user">Standard User</option>
-                              <option value="admin">Admin Operator</option>
-                            </select>
+                              onChange={(v) => setEditRole(v as 'user' | 'admin')}
+                              options={[
+                                { value: 'user', label: 'Standard User' },
+                                { value: 'admin', label: 'Admin Operator' },
+                              ]}
+                            />
                           </div>
                           {editRole === 'admin' && (
                             <div>
                               <label className="block mb-1 font-medium">RBAC Role Preset</label>
-                              <select
+                              <SelectMenu
+                                variant="cc"
+                                size="sm"
+                                fullWidth
+                                ariaLabel="RBAC Role Preset"
                                 value={editAdminRole}
-                                onChange={(e) => setEditAdminRole(e.target.value as AdminRoleId)}
-                                className="cc-input w-full h-9 px-3 rounded-xl"
-                              >
-                                {Object.entries(ADMIN_ROLE_DEFINITIONS).map(([id, def]) => (
-                                  <option key={id} value={id}>
-                                    {def.label}
-                                  </option>
-                                ))}
-                              </select>
+                                onChange={(v) => setEditAdminRole(v as AdminRoleId)}
+                                options={Object.entries(ADMIN_ROLE_DEFINITIONS).map(([id, def]) => ({
+                                  value: id as AdminRoleId,
+                                  label: def.label,
+                                }))}
+                              />
                             </div>
                           )}
                         </>

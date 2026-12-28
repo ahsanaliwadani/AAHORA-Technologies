@@ -9,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api, type AdminOverviewResponse } from '../../lib/api';
+import { SelectMenu } from '../ui';
 import { EmptyState, StatusPill } from './UiPrimitives';
 
 interface ContentSeoSectionProps {
@@ -106,15 +107,18 @@ export function ContentSeoSection({
             className="cc-input w-full h-24 p-3 rounded-xl text-sm"
           />
           <div className="flex flex-wrap items-center gap-3">
-            <select
+            <SelectMenu
+              variant="cc"
+              size="sm"
+              ariaLabel="Announcement Severity"
               value={annSev}
-              onChange={(e) => setAnnSev(e.target.value as 'info' | 'update' | 'maintenance')}
-              className="cc-input h-9 px-3 rounded-xl text-xs"
-            >
-              <option value="info">Info</option>
-              <option value="update">Product Update</option>
-              <option value="maintenance">Maintenance Notice</option>
-            </select>
+              onChange={(v) => setAnnSev(v as 'info' | 'update' | 'maintenance')}
+              options={[
+                { value: 'info', label: 'Info' },
+                { value: 'update', label: 'Product Update' },
+                { value: 'maintenance', label: 'Maintenance Notice' },
+              ]}
+            />
             <button
               type="submit"
               disabled={publishingAnn}
@@ -333,7 +337,7 @@ export function ContentSeoSection({
                   setAddingRedirect(false);
                 }
               }}
-              className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_90px_auto] gap-2"
+              className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_126px_auto] gap-2"
             >
               <input
                 required
@@ -349,14 +353,17 @@ export function ContentSeoSection({
                 placeholder="/new-path"
                 className="cc-input h-9 px-3 rounded-xl font-mono"
               />
-              <select
-                value={redirectCode}
-                onChange={(e) => setRedirectCode(Number(e.target.value) as 301 | 302)}
-                className="cc-input h-9 px-2 rounded-xl font-mono"
-              >
-                <option value={301}>301</option>
-                <option value={302}>302</option>
-              </select>
+              <SelectMenu
+                variant="cc"
+                size="sm"
+                ariaLabel="Redirect Status Code"
+                value={String(redirectCode)}
+                onChange={(v) => setRedirectCode(Number(v) as 301 | 302)}
+                options={[
+                  { value: '301', label: '301' },
+                  { value: '302', label: '302' },
+                ]}
+              />
               <button
                 type="submit"
                 disabled={addingRedirect}

@@ -4,6 +4,7 @@ import {
   Copy,
   CreditCard,
   Download,
+  Link2,
   MailCheck,
   Plus,
   QrCode,
@@ -19,7 +20,10 @@ import {
 import { api, type AdminOverviewResponse } from '../../lib/api';
 import { generateAppsScriptCode } from '../../lib/appsScriptTemplate';
 import type { CouponCode, PaymentOrder, PlanDefinition } from '../../types/toolnova';
+import { SelectMenu } from '../ui';
 import { ConfirmModal, EmptyState, StatusPill } from './UiPrimitives';
+
+type GmailEventItem = AdminOverviewResponse['gmailEvents'][number];
 
 interface BillingSectionProps {
   tab: 'payments' | 'plans' | 'coupons';
@@ -90,6 +94,11 @@ export function BillingSection({
   const [rejectReason, setRejectReason] = useState('');
   const [refundOrderTarget, setRefundOrderTarget] = useState<PaymentOrder | null>(null);
   const [refundReason, setRefundReason] = useState('');
+  const [deleteOrderTarget, setDeleteOrderTarget] = useState<PaymentOrder | null>(null);
+  const [matchEventTarget, setMatchEventTarget] = useState<GmailEventItem | null>(null);
+  const [matchSearch, setMatchSearch] = useState('');
+  const [deleteEventTarget, setDeleteEventTarget] = useState<GmailEventItem | null>(null);
+  const [clearingPings, setClearingPings] = useState(false);
   const [orderActionBusy, setOrderActionBusy] = useState(false);
 
   // Script & copy
@@ -369,14 +378,19 @@ export function BillingSection({
               <label className="text-[11px]" style={{ color: 'var(--cc-muted)' }}>
                 Discount Type
               </label>
-              <select
+              <SelectMenu
+                variant="cc"
+                size="sm"
+                fullWidth
+                className="mt-1"
+                ariaLabel="Discount Type"
                 value={couponType}
-                onChange={(e) => setCouponType(e.target.value as 'percentage' | 'fixed_usd')}
-                className="cc-input w-full mt-1 h-9 px-3 rounded-xl text-xs"
-              >
-                <option value="percentage">Percentage (%)</option>
-                <option value="fixed_usd">Fixed (USD)</option>
-              </select>
+                onChange={(v) => setCouponType(v as 'percentage' | 'fixed_usd')}
+                options={[
+                  { value: 'percentage', label: 'Percentage (%)' },
+                  { value: 'fixed_usd', label: 'Fixed (USD)' },
+                ]}
+              />
             </div>
             <div>
               <label className="text-[11px]" style={{ color: 'var(--cc-muted)' }}>
@@ -396,15 +410,20 @@ export function BillingSection({
               <label className="text-[11px]" style={{ color: 'var(--cc-muted)' }}>
                 Plan Restriction
               </label>
-              <select
+              <SelectMenu
+                variant="cc"
+                size="sm"
+                fullWidth
+                className="mt-1"
+                ariaLabel="Plan Restriction"
                 value={couponPlan}
-                onChange={(e) => setCouponPlan(e.target.value as 'all' | 'pro' | 'business')}
-                className="cc-input w-full mt-1 h-9 px-3 rounded-xl text-xs"
-              >
-                <option value="all">All Paid Plans</option>
-                <option value="pro">Pro Only</option>
-                <option value="business">Business Only</option>
-              </select>
+                onChange={(v) => setCouponPlan(v as 'all' | 'pro' | 'business')}
+                options={[
+                  { value: 'all', label: 'All Paid Plans' },
+                  { value: 'pro', label: 'Pro Only' },
+                  { value: 'business', label: 'Business Only' },
+                ]}
+              />
             </div>
             <div>
               <label className="text-[11px]" style={{ color: 'var(--cc-muted)' }}>
@@ -881,11 +900,19 @@ export function BillingSection({
                           setRefundOrderTarget(o);
                           setRefundReason('');
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 font-medium cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 font-medium cursor-pointer transition-colors"
                       >
                         <RotateCcw className="w-3 h-3" /> Refund
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setDeleteOrderTarget(o)}
+                      title="Delete order"
+                      className="cc-btn-danger p-1.5 rounded-lg inline-flex items-center justify-center cursor-pointer align-middle"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </td>
                 </tr>
               ))
@@ -896,20 +923,45 @@ export function BillingSection({
 
       {/* Gmail Inspector */}
       <div className="cc-card rounded-2xl overflow-x-auto">
-        <div className="px-4 py-3 border-b flex items-center justify-between" style={{ borderColor: 'var(--cc-border)' }}>
-          <span className="text-sm font-semibold">Gmail Payment Notification Inspector</span>
-          <span className="text-xs" style={{ color: 'var(--cc-muted)' }}>
-            Live emails forwarded from Google Apps Script
-          </span>
+        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="text-sm font-semibold">Gmail Payment Notification Inspector</span>
+            <p className="text-[11px] mt-0.5" style={{ color: 'var(--cc-muted)' }}>
+              Live emails forwarded from Google Apps Script — manually match any email to an order or delete logs.
+            </p>
+          </div>
+          {overview.gmailEvents.some((g) => g.matchStatus === 'ping') && (
+            <button
+              type="button"
+              disabled={clearingPings}
+              onClick={async () => {
+                setClearingPings(true);
+                try {
+                  const res = await api.adminClearPingEvents();
+                  onChanged();
+                  onToast('info', `Cleared ${res.removed} ping log${res.removed === 1 ? '' : 's'}.`);
+                } catch (err) {
+                  onToast('error', err instanceof Error ? err.message : 'Failed to clear ping logs.');
+                } finally {
+                  setClearingPings(false);
+                }
+              }}
+              className="cc-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-60"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              {clearingPings ? 'Clearing...' : 'Clear Ping Logs'}
+            </button>
+          )}
         </div>
+        <div className="cc-divider" />
         <table className="w-full text-xs">
           <thead className="border-b text-left" style={{ borderColor: 'var(--cc-border)', color: 'var(--cc-muted)' }}>
             <tr>
-              <th className="py-2.5 px-4">Subject / Snippet</th>
+              <th className="py-2.5 px-4">Subject / Sender</th>
               <th className="py-2.5 px-4">Amount</th>
-              <th className="py-2.5 px-4">TID / Ref</th>
+              <th className="py-2.5 px-4">TID / Last 11</th>
               <th className="py-2.5 px-4">Match</th>
-              <th className="py-2.5 px-4 text-right">Received</th>
+              <th className="py-2.5 px-4 text-right">Received / Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y" style={{ borderColor: 'var(--cc-border)' }}>
@@ -922,34 +974,67 @@ export function BillingSection({
             ) : (
               overview.gmailEvents.map((g) => (
                 <tr key={g.id} className="cc-row">
-                  <td className="py-2.5 px-4 max-w-md">
+                  <td className="py-2.5 px-4 max-w-sm">
                     <div className="font-medium truncate">{g.subject}</div>
                     <div className="text-[11px] truncate" style={{ color: 'var(--cc-muted)' }}>
                       {g.from}
+                      {g.extractedSender ? ` · ${g.extractedSender}` : ''}
                     </div>
                     {g.snippet && (
-                      <div className="text-[11px] line-clamp-2 mt-0.5" style={{ color: 'var(--cc-muted)' }}>
+                      <div className="text-[11px] line-clamp-2 mt-0.5 opacity-80" style={{ color: 'var(--cc-muted)' }}>
                         {g.snippet}
                       </div>
                     )}
                   </td>
-                  <td className="py-2.5 px-4 font-mono tabular-nums text-[#A78BFA]">
+                  <td className="py-2.5 px-4 font-mono tabular-nums text-[#A78BFA] whitespace-nowrap">
                     {g.extractedAmountPkr ? `Rs. ${g.extractedAmountPkr.toLocaleString()}` : '—'}
                   </td>
-                  <td className="py-2.5 px-4 font-mono">{g.extractedTid || g.extractedReference || '—'}</td>
+                  <td className="py-2.5 px-4 font-mono">
+                    <div className="break-all max-w-[200px]">{g.extractedTid || g.extractedReference || '—'}</div>
+                    {g.extractedTidLast11 && (
+                      <div className="text-[10px] mt-0.5 text-emerald-400">
+                        Last 11: {g.extractedTidLast11}
+                      </div>
+                    )}
+                  </td>
                   <td className="py-2.5 px-4">
                     <StatusPill
                       label={g.matchStatus}
                       tone={g.matchStatus === 'matched' ? 'success' : g.matchStatus === 'ping' ? 'accent' : 'warning'}
                     />
                     {g.matchedUserEmail && (
-                      <div className="text-[10px] mt-1" style={{ color: 'var(--cc-muted)' }}>
+                      <div className="text-[10px] mt-1 font-mono" style={{ color: 'var(--cc-muted)' }}>
                         {g.matchedUserEmail}
                       </div>
                     )}
                   </td>
-                  <td className="py-2.5 px-4 text-right font-mono tabular-nums whitespace-nowrap" style={{ color: 'var(--cc-muted)' }}>
-                    {new Date(g.receivedAt).toLocaleString()}
+                  <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                    <div className="text-[11px] font-mono tabular-nums mb-1.5" style={{ color: 'var(--cc-muted)' }}>
+                      {new Date(g.receivedAt).toLocaleString()}
+                    </div>
+                    <div className="inline-flex items-center gap-1.5">
+                      {g.matchStatus !== 'ping' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMatchEventTarget(g);
+                            setMatchSearch(g.extractedTidLast11 || g.extractedReference || '');
+                          }}
+                          className="cc-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer"
+                        >
+                          <Link2 className="w-3 h-3 text-[#A78BFA]" />
+                          {g.matchStatus === 'matched' ? 'Re-match' : 'Match Order'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setDeleteEventTarget(g)}
+                        title="Delete notification"
+                        className="cc-btn-danger p-1.5 rounded-lg inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))
@@ -1094,6 +1179,206 @@ export function BillingSection({
           </div>
         </div>
       )}
+      {/* Manual Match Email -> Order Modal */}
+      {matchEventTarget && (() => {
+        const q = matchSearch.trim().toLowerCase();
+        const candidates = overview.paymentOrders
+          .filter((o) => o.status !== 'refunded')
+          .filter((o) => {
+            if (!q) return true;
+            return (
+              o.referenceCode.toLowerCase().includes(q) ||
+              o.userEmail.toLowerCase().includes(q) ||
+              o.userName.toLowerCase().includes(q) ||
+              (o.tid || '').toLowerCase().includes(q) ||
+              (o.tidLast11 || '').toLowerCase().includes(q) ||
+              String(o.amountPkr).includes(q)
+            );
+          })
+          .sort((a, b) => {
+            const score = (o: PaymentOrder) => {
+              let s = 0;
+              if (matchEventTarget.extractedAmountPkr && Math.abs(o.amountPkr - matchEventTarget.extractedAmountPkr) <= 1) s += 4;
+              if (matchEventTarget.extractedTidLast11 && (o.tidLast11 === matchEventTarget.extractedTidLast11 || (o.tid || '').endsWith(matchEventTarget.extractedTidLast11))) s += 6;
+              if (o.status === 'submitted' || o.status === 'awaiting_payment') s += 2;
+              return s;
+            };
+            return score(b) - score(a);
+          });
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setMatchEventTarget(null)}
+          >
+            <div
+              className="w-full max-w-xl cc-card rounded-2xl p-6 space-y-4 shadow-2xl max-h-[85vh] flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-display text-lg font-bold">Manually Match Payment Alert</h3>
+                  <p className="text-xs mt-0.5" style={{ color: 'var(--cc-muted)' }}>
+                    Link this received email directly to a customer order and activate their plan.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMatchEventTarget(null)}
+                  className="p-1.5 rounded-lg cc-elevated cursor-pointer opacity-80 hover:opacity-100"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="cc-elevated rounded-xl p-3 text-xs space-y-1">
+                <div className="font-semibold truncate">{matchEventTarget.subject}</div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px]" style={{ color: 'var(--cc-muted)' }}>
+                  <span>
+                    Amount:{' '}
+                    <strong className="text-[#A78BFA]">
+                      {matchEventTarget.extractedAmountPkr ? `Rs. ${matchEventTarget.extractedAmountPkr.toLocaleString()}` : 'N/A'}
+                    </strong>
+                  </span>
+                  <span>
+                    Last 11:{' '}
+                    <strong className="text-emerald-400">
+                      {matchEventTarget.extractedTidLast11 || 'N/A'}
+                    </strong>
+                  </span>
+                </div>
+                {matchEventTarget.extractedTid && (
+                  <div className="font-mono text-[10px] break-all" style={{ color: 'var(--cc-muted)' }}>
+                    TID: {matchEventTarget.extractedTid}
+                  </div>
+                )}
+              </div>
+
+              <input
+                value={matchSearch}
+                onChange={(e) => setMatchSearch(e.target.value)}
+                placeholder="Filter orders by ref, email, amount, or TID..."
+                className="cc-input w-full h-9 px-3 rounded-xl text-xs"
+              />
+              <div className="cc-divider" />
+
+              <div className="overflow-y-auto space-y-2 pr-1 flex-1 min-h-[140px]">
+                {candidates.length === 0 ? (
+                  <div className="py-8 text-center text-xs" style={{ color: 'var(--cc-muted)' }}>
+                    No matching orders found. Clear the filter to view all orders.
+                  </div>
+                ) : (
+                  candidates.map((o) => {
+                    const amountMatch =
+                      Boolean(matchEventTarget.extractedAmountPkr) &&
+                      Math.abs(o.amountPkr - (matchEventTarget.extractedAmountPkr || 0)) <= 1;
+                    const tidMatch =
+                      Boolean(matchEventTarget.extractedTidLast11) &&
+                      (o.tidLast11 === matchEventTarget.extractedTidLast11 ||
+                        (o.tid || '').replace(/\D/g, '').endsWith(matchEventTarget.extractedTidLast11 || ''));
+                    return (
+                      <div
+                        key={o.id}
+                        className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 text-xs ${
+                          tidMatch || amountMatch
+                            ? 'border-[#7654F6]/45 bg-[#7654F6]/8'
+                            : 'cc-elevated'
+                        }`}
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono font-bold">{o.referenceCode}</span>
+                            <StatusPill
+                              label={o.status.replace('_', ' ')}
+                              tone={o.status === 'verified' ? 'success' : o.status === 'rejected' ? 'danger' : 'warning'}
+                            />
+                            {tidMatch && <StatusPill label="TID Match" tone="success" />}
+                            {!tidMatch && amountMatch && <StatusPill label="Amount Match" tone="accent" />}
+                          </div>
+                          <div className="text-[11px]" style={{ color: 'var(--cc-muted)' }}>
+                            {o.userName} · <span className="font-mono">{o.userEmail}</span>
+                          </div>
+                          <div className="text-[11px] font-mono" style={{ color: 'var(--cc-muted)' }}>
+                            {o.plan.toUpperCase()} · Rs. {o.amountPkr.toLocaleString()} · TID: {o.tid || '—'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={orderActionBusy}
+                          onClick={async () => {
+                            setOrderActionBusy(true);
+                            try {
+                              await api.adminMatchPaymentEvent(matchEventTarget.id, o.id);
+                              setMatchEventTarget(null);
+                              onChanged();
+                              onToast('success', `Matched email to ${o.referenceCode} (${o.userEmail}) and updated plan.`);
+                            } catch (err) {
+                              onToast('error', err instanceof Error ? err.message : 'Manual match failed.');
+                            } finally {
+                              setOrderActionBusy(false);
+                            }
+                          }}
+                          className="cc-btn-primary px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-60 shrink-0"
+                        >
+                          {orderActionBusy ? 'Matching...' : o.status === 'verified' ? 'Link Email' : 'Match & Activate'}
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      <ConfirmModal
+        open={Boolean(deleteOrderTarget)}
+        title="Delete Payment Order"
+        description={`Permanently delete order "${deleteOrderTarget?.referenceCode}" (${deleteOrderTarget?.userEmail})? Any linked payment email will return to unmatched status.`}
+        confirmLabel="Delete Order"
+        danger
+        busy={orderActionBusy}
+        onCancel={() => setDeleteOrderTarget(null)}
+        onConfirm={async () => {
+          if (!deleteOrderTarget) return;
+          setOrderActionBusy(true);
+          try {
+            await api.adminDeletePaymentOrder(deleteOrderTarget.id);
+            setDeleteOrderTarget(null);
+            onChanged();
+            onToast('success', 'Payment order deleted.');
+          } catch (err) {
+            onToast('error', err instanceof Error ? err.message : 'Delete failed.');
+          } finally {
+            setOrderActionBusy(false);
+          }
+        }}
+      />
+
+      <ConfirmModal
+        open={Boolean(deleteEventTarget)}
+        title="Delete Notification Log"
+        description={`Remove "${deleteEventTarget?.subject}" from the Gmail Payment Notification Inspector?`}
+        confirmLabel="Delete Event"
+        danger
+        busy={orderActionBusy}
+        onCancel={() => setDeleteEventTarget(null)}
+        onConfirm={async () => {
+          if (!deleteEventTarget) return;
+          setOrderActionBusy(true);
+          try {
+            await api.adminDeletePaymentEvent(deleteEventTarget.id);
+            setDeleteEventTarget(null);
+            onChanged();
+            onToast('success', 'Notification event deleted.');
+          } catch (err) {
+            onToast('error', err instanceof Error ? err.message : 'Delete failed.');
+          } finally {
+            setOrderActionBusy(false);
+          }
+        }}
+      />
     </div>
   );
 }

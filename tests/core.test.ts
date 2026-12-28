@@ -385,3 +385,58 @@ test('Last-11-digit TID matching handles prefixes, spacing, and receiver number 
   assert.ok(runs.includes('98765432109'), `Expected transaction tail in ${JSON.stringify(runs)}`);
   assert.ok(!runs.includes('03346920422'), 'Receiver phone must be excluded');
 });
+
+test('Generated Apps Script parses real NayaPay Cha-Ching email accurately', async () => {
+  const vm = await import('node:vm');
+  const { generateAppsScriptCode } = await import('../src/lib/appsScriptTemplate.ts');
+  const script = generateAppsScriptCode('https://aahora.ahsanali.bond', '03346920422');
+  assert.ok(script.includes('from:service@nayapay.com'));
+  assert.ok(script.includes('"Cha-Ching"'));
+
+  const ctx = vm.createContext({});
+  vm.runInContext(
+    script.replace(/const ACCOUNT_WATCH_NUMBER =/, 'var ACCOUNT_WATCH_NUMBER ='),
+    ctx
+  );
+
+  const realEmailBody = [
+    'NayaPay',
+    'Cha-Ching!',
+    'Ahsan Ali',
+    'easypaisa Bank-4854',
+    '28 Dec 2026, 03:10 PM',
+    'Rs. 1,387',
+    'AMOUNT DETAILS',
+    'Service Fee (Incl. Tax)',
+    'Rs. 0',
+    'Amount Received',
+    'Rs. 1,387',
+    'Total Amount',
+    'Rs. 1,387',
+    'TRANSACTION DETAILS',
+    'Transaction ID',
+    'TMICFBPK2812270607926',
+    '80374',
+    'ADDITIONAL INFORMATION',
+    'Source Acc. Title',
+    'Ahsan Ali',
+    'Source Bank',
+    'easypaisa Bank',
+    'Raast ID / IBAN',
+    '••••4854',
+    'Destination Acc. Title',
+    'Ahsan Ali',
+    'Channel',
+    'Raast',
+  ].join('\n');
+
+  const extracted = vm.runInContext(
+    `extractPaymentFields_(${JSON.stringify('Cha-Ching! You received Rs. 1,387')}, ${JSON.stringify(realEmailBody)})`,
+    ctx
+  ) as { amountPkr: number | null; tid: string; tidLast11: string; refCode: string; senderName: string };
+
+  assert.equal(extracted.amountPkr, 1387);
+  assert.equal(extracted.tid, 'TMICFBPK281227060792680374');
+  assert.equal(extracted.tidLast11, '60792680374');
+  assert.equal(extracted.senderName, 'Ahsan Ali (easypaisa Bank - Raast)');
+});

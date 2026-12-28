@@ -19,6 +19,10 @@ export interface SelectMenuProps<T extends string = string> {
   ariaLabel?: string;
   className?: string;
   align?: 'left' | 'right';
+  size?: 'sm' | 'md';
+  disabled?: boolean;
+  variant?: 'aa' | 'cc';
+  fullWidth?: boolean;
 }
 
 export function SelectMenu<T extends string = string>({
@@ -31,6 +35,10 @@ export function SelectMenu<T extends string = string>({
   ariaLabel = 'Select option',
   className = '',
   align = 'left',
+  size = 'md',
+  disabled = false,
+  variant = 'aa',
+  fullWidth = false,
 }: SelectMenuProps<T>) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -95,40 +103,85 @@ export function SelectMenu<T extends string = string>({
     };
   }, [open, filtered, activeIndex, onChange]);
 
+  const isCc = variant === 'cc';
+  const heightCls = size === 'sm' ? 'h-9 px-3 rounded-xl text-xs' : 'h-10 px-3.5 rounded-lg text-sm';
+  const triggerCls = isCc
+    ? `cc-input ${heightCls} inline-flex items-center justify-between gap-2.5 w-full min-w-[120px] ${
+        disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+      }`
+    : `aa-field ${heightCls} inline-flex items-center justify-between gap-3 w-full min-w-[150px] ${
+        disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+      }`;
+
   return (
-    <div ref={containerRef} className={`relative inline-block ${className}`}>
+    <div ref={containerRef} className={`relative ${fullWidth ? 'block w-full' : 'inline-block'} ${className}`}>
       <button
         type="button"
+        disabled={disabled}
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="aa-field h-10 px-3.5 rounded-lg inline-flex items-center justify-between gap-3 text-sm w-full min-w-[160px] cursor-pointer"
+        onClick={() => {
+          if (!disabled) setOpen((o) => !o);
+        }}
+        className={triggerCls}
       >
         <span className="inline-flex items-center gap-2 truncate">
-          {selected?.icon && <span className="shrink-0 text-[var(--aa-muted)]">{selected.icon}</span>}
-          <span className={selected ? 'text-[var(--aa-text)] truncate' : 'text-[var(--aa-subtle)] truncate'}>
+          {selected?.icon && (
+            <span className="shrink-0" style={{ color: isCc ? 'var(--cc-muted)' : 'var(--aa-muted)' }}>
+              {selected.icon}
+            </span>
+          )}
+          <span
+            className="truncate font-medium"
+            style={{
+              color: selected
+                ? isCc
+                  ? 'var(--cc-text)'
+                  : 'var(--aa-text)'
+                : isCc
+                  ? 'var(--cc-muted)'
+                  : 'var(--aa-subtle)',
+            }}
+          >
             {selected ? selected.label : placeholder}
           </span>
         </span>
         <ChevronDown
-          className={`w-4 h-4 shrink-0 text-[var(--aa-subtle)] transition-transform duration-150 ${
-            open ? 'rotate-180 text-[var(--aa-primary)]' : ''
-          }`}
+          className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
+          style={{
+            color: open
+              ? isCc
+                ? 'var(--cc-secondary)'
+                : 'var(--aa-primary)'
+              : isCc
+                ? 'var(--cc-muted)'
+                : 'var(--aa-subtle)',
+          }}
         />
       </button>
 
       {open && (
         <div
           role="listbox"
-          className={`aa-popover-in absolute z-50 mt-2 min-w-[220px] w-full rounded-xl bg-[var(--aa-surface)] border border-[var(--aa-border-strong)] p-1.5 ${
+          className={`aa-popover-in absolute z-[70] mt-1.5 min-w-[190px] w-full rounded-xl p-1.5 border ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
-          style={{ boxShadow: 'var(--aa-shadow-float)' }}
+          style={{
+            backgroundColor: isCc ? 'var(--cc-card)' : 'var(--aa-surface)',
+            borderColor: isCc ? 'var(--cc-border-strong)' : 'var(--aa-border-strong)',
+            boxShadow: '0 22px 48px -16px rgba(0,0,0,0.45), 0 0 0 1px rgba(118,84,246,0.12)',
+          }}
         >
           {searchable && (
-            <div className="relative px-1 pb-1.5 mb-1 border-b border-[var(--aa-border)]">
-              <Search className="w-3.5 h-3.5 text-[var(--aa-subtle)] absolute left-3 top-1/2 -translate-y-[65%]" />
+            <div
+              className="relative px-1 pb-1.5 mb-1 border-b"
+              style={{ borderColor: isCc ? 'var(--cc-border)' : 'var(--aa-border)' }}
+            >
+              <Search
+                className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-[65%]"
+                style={{ color: isCc ? 'var(--cc-muted)' : 'var(--aa-subtle)' }}
+              />
               <input
                 ref={searchRef}
                 type="text"
@@ -138,14 +191,18 @@ export function SelectMenu<T extends string = string>({
                   setActiveIndex(0);
                 }}
                 placeholder={searchPlaceholder}
-                className="w-full h-8 pl-7 pr-2 rounded-md bg-transparent text-xs text-[var(--aa-text)] placeholder:text-[var(--aa-subtle)] focus:outline-none"
+                className="w-full h-8 pl-7 pr-2 rounded-md bg-transparent text-xs focus:outline-none"
+                style={{ color: isCc ? 'var(--cc-text)' : 'var(--aa-text)' }}
               />
             </div>
           )}
 
-          <div className="max-h-64 overflow-y-auto space-y-0.5">
+          <div className="max-h-64 overflow-y-auto space-y-0.5 pr-0.5">
             {filtered.length === 0 ? (
-              <div className="px-3 py-4 text-xs text-center text-[var(--aa-subtle)]">
+              <div
+                className="px-3 py-4 text-xs text-center"
+                style={{ color: isCc ? 'var(--cc-muted)' : 'var(--aa-subtle)' }}
+              >
                 No matching options
               </div>
             ) : (
@@ -163,30 +220,53 @@ export function SelectMenu<T extends string = string>({
                       onChange(opt.value);
                       setOpen(false);
                     }}
-                    className={`w-full px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
-                      isActive
-                        ? 'bg-[var(--aa-hover)] text-[var(--aa-text)]'
-                        : 'text-[var(--aa-muted)] hover:text-[var(--aa-text)]'
+                    className={`w-full px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 text-left transition-all duration-150 cursor-pointer ${
+                      isSelected
+                        ? isCc
+                          ? 'bg-[#7654F6]/16'
+                          : 'bg-[var(--aa-primary)]/10'
+                        : isActive
+                          ? isCc
+                            ? 'bg-white/[0.06]'
+                            : 'bg-[var(--aa-hover)]'
+                          : ''
                     }`}
+                    style={{
+                      color: isSelected || isActive
+                        ? isCc
+                          ? 'var(--cc-text)'
+                          : 'var(--aa-text)'
+                        : isCc
+                          ? 'var(--cc-muted)'
+                          : 'var(--aa-muted)',
+                    }}
                   >
                     <span className="flex items-start gap-2 min-w-0">
                       {opt.icon && <span className="mt-0.5 shrink-0">{opt.icon}</span>}
                       <span className="min-w-0">
                         <span
                           className={`block text-xs truncate ${
-                            isSelected ? 'font-semibold text-[var(--aa-text)]' : 'font-medium'
+                            isSelected ? 'font-semibold' : 'font-medium'
                           }`}
                         >
                           {opt.label}
                         </span>
                         {opt.description && (
-                          <span className="block text-[11px] text-[var(--aa-subtle)] truncate mt-0.5">
+                          <span
+                            className="block text-[11px] truncate mt-0.5 opacity-75"
+                            style={{ color: isCc ? 'var(--cc-muted)' : 'var(--aa-subtle)' }}
+                          >
                             {opt.description}
                           </span>
                         )}
                       </span>
                     </span>
-                    {isSelected && <Check className="w-3.5 h-3.5 text-[var(--aa-primary)] shrink-0" />}
+                    {isSelected && (
+                      <Check
+                        className="w-3.5 h-3.5 shrink-0"
+                        style={{ color: isCc ? 'var(--cc-secondary)' : 'var(--aa-primary)' }}
+                      />
+                    )}
                   </button>
                 );
               })
