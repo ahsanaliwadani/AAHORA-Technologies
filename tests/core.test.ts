@@ -294,9 +294,12 @@ test('Control Center RBAC resolves role presets, explicit overrides, and non-adm
   assert.ok(customSitemap.includes('<loc>https://aahora.ahsanali.bond/custom-landing</loc>'));
 });
 
-test('SBP Raast dynamic QR builder embeds pre-filled PKR amount with valid CRC-16/CCITT-FALSE', async () => {
+test('SBP Raast dynamic QR builder emits interoperable P2P payload with valid CRC-16/CCITT-FALSE', async () => {
   const {
     buildDynamicRaastQrPayload,
+    buildStandardRaastDynamicQrPayload,
+    formatRaastAmount,
+    isValidPakistaniIban,
     NAYAPAY_BENEFICIARY_IBAN,
     NAYAPAY_STATIC_RAAST_QR,
     parseRaastTlv,
@@ -305,6 +308,11 @@ test('SBP Raast dynamic QR builder embeds pre-filled PKR amount with valid CRC-1
 
   assert.equal(verifyRaastQrChecksum(NAYAPAY_STATIC_RAAST_QR), true);
   assert.equal(verifyRaastQrChecksum(NAYAPAY_STATIC_RAAST_QR.slice(0, -1) + '0'), false);
+  assert.equal(isValidPakistaniIban(NAYAPAY_BENEFICIARY_IBAN), true);
+  assert.equal(isValidPakistaniIban('PK00NAYA1234503346920422'), false);
+  assert.equal(formatRaastAmount(1387), '1387');
+  assert.equal(formatRaastAmount(1387.5), '1387.50');
+  assert.equal(formatRaastAmount(0), null);
 
   const dynamic = buildDynamicRaastQrPayload(NAYAPAY_STATIC_RAAST_QR, 1387);
   assert.ok(dynamic, 'Expected valid dynamic Raast QR payload');
@@ -315,13 +323,27 @@ test('SBP Raast dynamic QR builder embeds pre-filled PKR amount with valid CRC-1
   const map = new Map(tags.map((t) => [t.tag, t.value]));
   assert.equal(map.get('00'), '02');
   assert.equal(map.get('01'), '12');
+  assert.equal(map.get('02'), '30');
   assert.equal(map.get('04'), NAYAPAY_BENEFICIARY_IBAN);
-  assert.equal(map.get('05'), '1387.00');
-  assert.equal(map.get('11'), '77626734668306793007');
+  assert.equal(map.get('05'), '1387');
+  assert.equal(map.has('11'), false);
   assert.equal(tags[tags.length - 1]?.tag, '10');
+
+  const withMeta = buildStandardRaastDynamicQrPayload({
+    iban: NAYAPAY_BENEFICIARY_IBAN,
+    amountPkr: 1387.5,
+    fiName: 'NayaPay',
+    particulars: 'AAH-123456',
+  });
+  assert.ok(withMeta && verifyRaastQrChecksum(withMeta));
+  const metaMap = new Map(parseRaastTlv(withMeta)!.map((t) => [t.tag, t.value]));
+  assert.equal(metaMap.get('03'), 'NayaPay');
+  assert.equal(metaMap.get('05'), '1387.50');
+  assert.equal(metaMap.get('06'), 'AAH123456');
 
   assert.equal(buildDynamicRaastQrPayload(NAYAPAY_STATIC_RAAST_QR, 0), null);
   assert.equal(buildDynamicRaastQrPayload('INVALID', 500), null);
+  assert.equal(buildStandardRaastDynamicQrPayload({ iban: 'INVALID', amountPkr: 500 }), null);
 });
 
 test('Last-11-digit TID matching handles prefixes, spacing, and receiver number exclusion', async () => {

@@ -22,6 +22,7 @@ import {
 import { api } from '../lib/api';
 import {
   buildDynamicRaastQrPayload,
+  buildStandardRaastDynamicQrPayload,
   NAYAPAY_BENEFICIARY_IBAN,
   NAYAPAY_STATIC_RAAST_QR,
 } from '../lib/emvQr';
@@ -107,12 +108,16 @@ export function PaymentCheckoutModal({
   const iban = paymentAccount.iban || NAYAPAY_BENEFICIARY_IBAN;
   const activeMethod = PAYMENT_METHOD_BY_ID[selectedMethod];
 
-  const dynamicPayload = useMemo(
-    () => buildDynamicRaastQrPayload(NAYAPAY_STATIC_RAAST_QR, order.amountPkr),
-    [order.amountPkr]
-  );
+  const dynamicPayload = useMemo(() => {
+    const direct = buildStandardRaastDynamicQrPayload({
+      iban,
+      amountPkr: order.amountPkr,
+      schemeId: '30',
+    });
+    return direct ?? buildDynamicRaastQrPayload(NAYAPAY_STATIC_RAAST_QR, order.amountPkr);
+  }, [iban, order.amountPkr]);
 
-  // Generate high-resolution scannable PNG for the pre-filled Raast dynamic QR
+  // Generate high-resolution scannable PNG with ISO 4-module quiet zone for camera & gallery scanners
   useEffect(() => {
     let active = true;
     if (!dynamicPayload) {
@@ -123,9 +128,9 @@ export function PaymentCheckoutModal({
     setQrError(false);
     QRCode.toDataURL(dynamicPayload, {
       errorCorrectionLevel: 'M',
-      margin: 2,
-      width: 560,
-      color: { dark: '#0B0E18', light: '#FFFFFF' },
+      margin: 4,
+      width: 600,
+      color: { dark: '#000000', light: '#FFFFFF' },
     })
       .then((url) => {
         if (active) setDynamicQrDataUrl(url);
@@ -760,13 +765,25 @@ export function PaymentCheckoutModal({
                   <div className="space-y-1">
                     <div className="text-xs font-semibold text-white">
                       {showDynamicQr
-                        ? `Amount Rs. ${order.amountPkr.toLocaleString()} pre-filled inside this Raast QR`
+                        ? `Pre-filled SBP Raast QR — Rs. ${order.amountPkr.toLocaleString()}`
                         : 'Static NayaPay QR — enter the exact PKR amount in your app'}
                     </div>
                     <p className="text-[11px] text-slate-400 leading-relaxed">
-                      {showDynamicQr
-                        ? 'If your banking app opens the amount field editable or blank, enter the exact amount shown above before sending.'
-                        : 'Compatible with NayaPay, JazzCash, EasyPaisa, SadaPay, and all Pakistani bank apps.'}
+                      {showDynamicQr ? (
+                        <>
+                          Built with SBP P2P Raast standard (amount locked to Rs. {order.amountPkr.toLocaleString()}).{' '}
+                          <button
+                            type="button"
+                            onClick={() => setQrMode('static')}
+                            className="text-[#A78BFA] hover:text-white underline underline-offset-2 cursor-pointer"
+                          >
+                            Use Static QR
+                          </button>{' '}
+                          if your app requires the original sticker QR.
+                        </>
+                      ) : (
+                        'Compatible with NayaPay, JazzCash, EasyPaisa, SadaPay, and all Pakistani bank apps.'
+                      )}
                     </p>
                   </div>
 

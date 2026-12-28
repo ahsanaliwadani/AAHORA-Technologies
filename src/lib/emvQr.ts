@@ -1,12 +1,23 @@
 /**
  * SBP Interoperable P2P Raast QR (TLV) & CRC-16/CCITT-FALSE utilities.
  *
- * Verified decoded static NayaPay Raast payload from /public/assets/nayapay-qr.png:
- *   Tag 00 = "02"                       (Payload Format Indicator: P2P v2)
- *   Tag 01 = "11"                       (Point of Initiation: 11 = Static, 12 = Dynamic)
- *   Tag 02 = "00"                       (Scheme Identifier)
+ * Official specification reference:
+ *   SBP DI&SD Circular Letter No. 01 of 2022 — Standard for Interoperable P2P QR Codes:
+ *     Tag 00 = "02"  (Payload Format Indicator: P2P)            [Mandatory]
+ *     Tag 01 = "11"  (Static) or "12" (Dynamic)                 [Mandatory]
+ *     Tag 02 = "30"  (Raast P2P) or "31" (1-Link IBFT)          [Mandatory]
+ *     Tag 03 = FI Name (optional, up to 25 ASCII chars)         [Optional]
+ *     Tag 04 = 24-character Pakistani IBAN                      [Mandatory]
+ *     Tag 05 = Amount (numbers only + optional decimal, ≤10 ch) [Conditional]
+ *     Tag 06 = Particulars / Reference (optional, ASCII)        [Optional]
+ *     Tag 10 = CRC-16/CCITT-FALSE (4 uppercase hex chars)       [Mandatory]
+ *
+ * Verified decoded static NayaPay QR payload from /public/assets/nayapay-qr.png:
+ *   Tag 00 = "02"
+ *   Tag 01 = "11"                       (Static)
+ *   Tag 02 = "00"                       (NayaPay proprietary static scheme)
  *   Tag 04 = "PK09NAYA1234503346920422" (Beneficiary IBAN)
- *   Tag 11 = "77626734668306793007"     (NayaPay Wallet / Alias Reference)
+ *   Tag 11 = "77626734668306793007"     (NayaPay static proprietary token — MUST NOT be copied into dynamic QR)
  *   Tag 10 = "7E2B"                     (CRC-16/CCITT-FALSE checksum)
  */
 export const NAYAPAY_STATIC_RAAST_QR =
@@ -14,9 +25,60 @@ export const NAYAPAY_STATIC_RAAST_QR =
 
 export const NAYAPAY_BENEFICIARY_IBAN = 'PK09NAYA1234503346920422';
 
+export type RaastSchemeId = '30' | '31';
+
 export interface TlvEntry {
   tag: string;
   value: string;
+}
+
+export interface DynamicRaastQrOptions {
+  iban: string;
+  amountPkr: number;
+  schemeId?: RaastSchemeId;
+  fiName?: string;
+  particulars?: string;
+}
+
+/**
+ * Normalizes a Pakistani IBAN (uppercase, no spaces).
+ */
+export function normalizePakistaniIban(raw: string): string {
+  return (raw || '').replace(/\s+/g, '').toUpperCase();
+}
+
+/**
+ * Validates a 24-character Pakistani IBAN using format + ISO 13616 mod-97 check.
+ */
+export function isValidPakistaniIban(raw: string): boolean {
+  const iban = normalizePakistaniIban(raw);
+  if (!/^PK\d{2}[A-Z]{4}[A-Z0-9]{16}$/.test(iban)) return false;
+  const rearranged = iban.slice(4) + iban.slice(0, 4);
+  let remainder = 0;
+  for (let i = 0; i < rearranged.length; i += 1) {
+    const ch = rearranged[i];
+    const digits = ch >= 'A' && ch <= 'Z' ? String(ch.charCodeAt(0) - 55) : ch;
+    for (let j = 0; j < digits.length; j += 1) {
+      remainder = (remainder * 10 + Number(digits[j])) % 97;
+    }
+  }
+  return remainder === 1;
+}
+
+/**
+ * Formats a PKR amount for SBP P2P QR Tag 05:
+ *   - Whole numbers use clean integers (e.g. "1387") for maximum banking app compatibility.
+ *   - Fractional amounts use 2 decimal places (e.g. "1387.50").
+ *   - Enforces the SBP 10-character maximum length for Tag 05.
+ */
+export function formatRaastAmount(amountPkr: number): string | null {
+  if (!Number.isFinite(amountPkr) || amountPkr <= 0 || amountPkr > 99_999_999) return null;
+  const rounded = Math.round(amountPkr * 100) / 100;
+  if (rounded <= 0) return null;
+  const isWhole = Math.abs(rounded - Math.round(rounded)) < 1e-9;
+  const formatted = isWhole ? String(Math.round(rounded)) : rounded.toFixed(2);
+  if (formatted.length > 10) return null;
+  return formatted;
 }
 
 /**
@@ -81,36 +143,80 @@ export function verifyRaastQrChecksum(payload: string): boolean {
 }
 
 /**
- * Converts a verified static SBP Raast P2P QR payload into a dynamic QR payload
- * with the exact PKR transaction amount embedded in Tag 05 and a fresh Tag 10 CRC.
+ * Builds a clean, standards-compliant SBP P2P Raast Dynamic QR payload
+ * with the exact pre-filled PKR amount and a fresh Tag 10 CRC-16/CCITT-FALSE.
  *
- * Returns null if the base payload is invalid or fails CRC verification.
+ * Intentionally excludes proprietary static issuer tags (such as NayaPay Tag 11)
+ * and uses SBP Scheme Identifier "30" (Raast P2P) for full interoperability.
  */
-export function buildDynamicRaastQrPayload(basePayload: string, amountPkr: number): string | null {
-  if (!Number.isFinite(amountPkr) || amountPkr <= 0 || amountPkr > 99_999_999) return null;
-  if (!verifyRaastQrChecksum(basePayload)) return null;
+export function buildStandardRaastDynamicQrPayload(options: DynamicRaastQrOptions): string | null {
+  const iban = normalizePakistaniIban(options.iban);
+  if (!isValidPakistaniIban(iban)) return null;
 
+  const amountStr = formatRaastAmount(options.amountPkr);
+  if (!amountStr) return null;
+
+  const schemeId: RaastSchemeId = options.schemeId === '31' ? '31' : '30';
+  const entries: TlvEntry[] = [
+    { tag: '00', value: '02' },
+    { tag: '01', value: '12' },
+    { tag: '02', value: schemeId },
+  ];
+
+  const fiName = (options.fiName || '')
+    .replace(/[^A-Za-z0-9 ]/g, '')
+    .trim()
+    .slice(0, 25);
+  if (fiName) {
+    entries.push({ tag: '03', value: fiName });
+  }
+
+  entries.push({ tag: '04', value: iban });
+  entries.push({ tag: '05', value: amountStr });
+
+  const particulars = (options.particulars || '')
+    .replace(/[^A-Za-z0-9 ]/g, '')
+    .trim()
+    .slice(0, 25);
+  if (particulars) {
+    entries.push({ tag: '06', value: particulars });
+  }
+
+  const body = serializeRaastTlv(entries);
+  const payloadForCrc = `${body}1004`;
+  return `${payloadForCrc}${crc16CcittFalse(payloadForCrc)}`;
+}
+
+/**
+ * Converts a verified static SBP P2P QR payload into a clean, standards-compliant
+ * dynamic Raast P2P QR payload with the exact pre-filled PKR amount.
+ *
+ * Fixes interoperability issues by:
+ *   1. Stripping proprietary static issuer tokens (e.g. NayaPay Tag 11).
+ *   2. Setting SBP Scheme Identifier Tag 02 to "30" (Raast P2P).
+ *   3. Formatting whole PKR amounts cleanly without trailing ".00".
+ *   4. Recomputing Tag 10 CRC-16/CCITT-FALSE checksum.
+ */
+export function buildDynamicRaastQrPayload(
+  basePayload: string,
+  amountPkr: number,
+  options?: { schemeId?: RaastSchemeId; fiName?: string; particulars?: string }
+): string | null {
+  if (!verifyRaastQrChecksum(basePayload)) return null;
   const entries = parseRaastTlv(basePayload);
   if (!entries) return null;
 
-  const formattedAmount = amountPkr.toFixed(2);
-  const tagMap = new Map<string, string>();
-  for (const e of entries) {
-    if (e.tag === '10') continue; // CRC recomputed at the end
-    tagMap.set(e.tag, e.value);
-  }
+  const tagMap = new Map(entries.map((e) => [e.tag, e.value]));
+  if (tagMap.get('00') !== '02') return null;
 
-  // Must carry SBP P2P payload indicator and beneficiary IBAN
-  if (tagMap.get('00') !== '02' || !tagMap.get('04')) return null;
+  const iban = tagMap.get('04');
+  if (!iban) return null;
 
-  // Set dynamic initiation flag (12) and exact transaction amount (Tag 05)
-  tagMap.set('01', '12');
-  tagMap.set('05', formattedAmount);
-
-  // Maintain deterministic tag order, preserving alias/wallet reference tag 11 before CRC tag 10
-  const orderedTags = Array.from(tagMap.keys()).sort((a, b) => Number(a) - Number(b));
-  const body = serializeRaastTlv(orderedTags.map((tag) => ({ tag, value: tagMap.get(tag)! })));
-  const payloadForCrc = `${body}1004`;
-  const crc = crc16CcittFalse(payloadForCrc);
-  return `${payloadForCrc}${crc}`;
+  return buildStandardRaastDynamicQrPayload({
+    iban,
+    amountPkr,
+    schemeId: options?.schemeId ?? '30',
+    fiName: options?.fiName,
+    particulars: options?.particulars,
+  });
 }
