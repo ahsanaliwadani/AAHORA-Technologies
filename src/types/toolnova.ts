@@ -128,7 +128,7 @@ export interface PaymentOrder {
   paymentNote: string;
   status: PaymentOrderStatus;
   matchedGmailEventId?: string;
-  verifiedBy?: 'gmail_apps_script' | 'admin';
+  verifiedBy?: 'gmail_apps_script' | 'gateway' | 'admin';
   verifiedAt?: string;
   rejectionReason?: string;
   refundReason?: string;

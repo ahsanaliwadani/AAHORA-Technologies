@@ -218,7 +218,7 @@ test('Fuzzy smart search handles typos, synonyms, out-of-order words, and abbrev
   assert.ok(!filtered.some((r) => r.tool.id === 'merge-pdf'));
 });
 
-test('Email OTP hashing and Google Apps Script HMAC webhook signature verification work securely', () => {
+test('Email OTP hashing and Google Apps Script HMAC webhook signature verification work securely', async () => {
   const secret = 'test-webhook-secret-value-123456';
   const otp = generateOtpCode();
   assert.match(otp, /^\d{6}$/);
@@ -235,6 +235,21 @@ test('Email OTP hashing and Google Apps Script HMAC webhook signature verificati
   assert.equal(verifyHmacWebhookSignature(nowTs, payload, sig, secret), true);
   assert.equal(verifyHmacWebhookSignature(nowTs, payload + ' ', sig, secret), false);
   assert.equal(verifyHmacWebhookSignature(String(Number(nowTs) - 3600), payload, sig, secret), false);
+
+  // Verify ASCII-escaped Unicode email JSON (matches Apps Script toAsciiJson_) verifies cleanly
+  const unicodePayload = JSON.stringify({
+    subject: 'NayaPay • Payment Received — ₨ 1,387',
+    snippet: 'You received PKR 1,387.00\u00a0from Ali’s account ✅ ادائیگی موصول ہوئی',
+  }).replace(/[\u007f-\uffff]/g, (ch) => '\\u' + ('0000' + ch.charCodeAt(0).toString(16)).slice(-4));
+  assert.equal(/^[\x00-\x7f]*$/.test(unicodePayload), true);
+  const unicodeSig = computeHmacWebhookSignature(nowTs, unicodePayload, secret);
+  assert.equal(verifyHmacWebhookSignature(nowTs, unicodePayload, unicodeSig, secret), true);
+
+  const { generateAppsScriptCode } = await import('../src/lib/appsScriptTemplate.ts');
+  const script = generateAppsScriptCode('https://aahora.ahsanali.bond');
+  assert.ok(script.includes('toAsciiJson_'));
+  assert.ok(script.includes('Utilities.Charset.UTF_8'));
+  assert.ok(script.includes('application/json; charset=utf-8'));
 
   assert.equal(normalizePaymentId('NP-9842 10'), 'NP984210');
 });
@@ -347,8 +362,14 @@ test('SBP Raast dynamic QR builder emits interoperable P2P payload with valid CR
 });
 
 test('Last-11-digit TID matching handles prefixes, spacing, and receiver number exclusion', async () => {
-  const { extractDigitRunsLast11, extractDigitsLast11, tidMatchesByLast11 } =
+  const { extractAmountPkrFromText, extractDigitRunsLast11, extractDigitsLast11, tidMatchesByLast11 } =
     await import('../src/lib/paymentHelpers.ts');
+
+  assert.equal(extractAmountPkrFromText('You received PKR 1,387.00'), 1387);
+  assert.equal(extractAmountPkrFromText('Transfer of Rs.2,450.50 completed'), 2450.5);
+  assert.equal(extractAmountPkrFromText('Credited 5000/- to account'), 5000);
+  assert.equal(extractAmountPkrFromText('1,387 PKR received via Raast'), 1387);
+  assert.equal(extractAmountPkrFromText('No money mentioned here'), null);
 
   assert.equal(extractDigitsLast11('NP-2026122812345678901'), '12345678901');
   assert.equal(extractDigitsLast11('2026 1228 1234 5678 901'), '12345678901');

@@ -39,16 +39,26 @@ function bytesToHex_(bytes) {
     .join('');
 }
 
+function toAsciiJson_(obj) {
+  return JSON.stringify(obj).replace(/[\\u007f-\\uffff]/g, function (ch) {
+    return '\\\\u' + ('0000' + ch.charCodeAt(0).toString(16)).slice(-4);
+  });
+}
+
 function postSignedToAahora_(payloadObj) {
   const secret = getWebhookSecret_();
   const timestamp = String(Math.floor(Date.now() / 1000));
-  const rawBody = JSON.stringify(payloadObj);
-  const sigBytes = Utilities.computeHmacSha256Signature(timestamp + '.' + rawBody, secret);
+  const rawBody = toAsciiJson_(payloadObj);
+  const sigBytes = Utilities.computeHmacSha256Signature(
+    timestamp + '.' + rawBody,
+    secret,
+    Utilities.Charset.UTF_8
+  );
   const signatureHex = bytesToHex_(sigBytes);
 
   const response = UrlFetchApp.fetch(AAHORA_WEBHOOK_URL, {
     method: 'post',
-    contentType: 'application/json',
+    contentType: 'application/json; charset=utf-8',
     headers: {
       'X-AAHORA-Timestamp': timestamp,
       'X-AAHORA-Signature': signatureHex,
@@ -100,13 +110,21 @@ function testWebhookConnection() {
 function extractPaymentFields_(subject, bodyText) {
   const haystack = subject + '\\n' + bodyText;
 
-  // Match PKR / Rs. amounts such as "PKR 1,387.00" or "Rs. 1387"
+  // Match PKR / Rs. / "/-" amounts such as "PKR 1,387.00", "Rs.1387", "1,387 PKR", "1,387/-"
   var amountPkr = null;
-  const amtMatch = haystack.match(/(?:PKR|Rs\\.?)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)/i);
-  if (amtMatch && amtMatch[1]) {
-    const parsed = parseFloat(amtMatch[1].replace(/,/g, ''));
-    if (!isNaN(parsed) && parsed > 0) {
-      amountPkr = Math.round(parsed * 100) / 100;
+  const amtPatterns = [
+    /(?:PKR|Rs\\.?)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)/i,
+    /([0-9][0-9,]*(?:\\.[0-9]{1,2})?)\\s*(?:PKR|Rs\\.?|\\/-)/i,
+    /(?:amount|received|credited|sum)\\s*[:\\-]?\\s*(?:PKR|Rs\\.?)?\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)/i,
+  ];
+  for (var ap = 0; ap < amtPatterns.length; ap++) {
+    const amtMatch = haystack.match(amtPatterns[ap]);
+    if (amtMatch && amtMatch[1]) {
+      const parsed = parseFloat(amtMatch[1].replace(/,/g, ''));
+      if (!isNaN(parsed) && parsed > 0) {
+        amountPkr = Math.round(parsed * 100) / 100;
+        break;
+      }
     }
   }
 
@@ -164,11 +182,11 @@ function extractPaymentFields_(subject, bodyText) {
  */
 function checkPaymentEmails() {
   const query =
-    'is:unread newer_than:2d (from:nayapay OR "nayapay" OR "' +
+    'is:unread newer_than:3d (from:nayapay OR "nayapay" OR "' +
     ACCOUNT_WATCH_NUMBER +
-    '" OR "Raast" OR "Easypaisa" OR "JazzCash" OR "credited" OR "money received" OR "payment received" OR "AAH-")';
+    '" OR "PK09NAYA" OR "Raast" OR "SadaPay" OR "Easypaisa" OR "JazzCash" OR "credited" OR "money received" OR "payment received" OR "received PKR" OR "received Rs" OR "AAH-")';
 
-  const threads = GmailApp.search(query, 0, 20);
+  const threads = GmailApp.search(query, 0, 30);
   if (!threads.length) {
     return;
   }
@@ -191,22 +209,26 @@ function checkPaymentEmails() {
       const plainBody = (msg.getPlainBody() || '').replace(/\\s+/g, ' ').trim();
       const extracted = extractPaymentFields_(subject, plainBody);
 
-      const result = postSignedToAahora_({
-        event: 'gmail_payment',
-        gmailMessageId: msg.getId(),
-        from: from.slice(0, 220),
-        subject: subject.slice(0, 280),
-        receivedAt: msg.getDate().toISOString(),
-        extractedAmountPkr: extracted.amountPkr,
-        extractedTid: extracted.tid,
-        extractedTidLast11: extracted.tidLast11,
-        extractedReference: extracted.refCode,
-        extractedSender: extracted.senderName,
-        snippet: plainBody.slice(0, 1200),
-      });
+      try {
+        const result = postSignedToAahora_({
+          event: 'gmail_payment',
+          gmailMessageId: msg.getId(),
+          from: from.slice(0, 220),
+          subject: subject.slice(0, 280),
+          receivedAt: msg.getDate().toISOString(),
+          extractedAmountPkr: extracted.amountPkr,
+          extractedTid: extracted.tid,
+          extractedTidLast11: extracted.tidLast11,
+          extractedReference: extracted.refCode,
+          extractedSender: extracted.senderName,
+          snippet: plainBody.slice(0, 2200),
+        });
 
-      Logger.log('Processed Gmail Alert (' + subject + ') -> ' + JSON.stringify(result));
-      msg.markRead();
+        Logger.log('Processed Gmail Alert (' + subject + ') -> ' + JSON.stringify(result));
+        msg.markRead();
+      } catch (err) {
+        Logger.log('Failed to sync email (' + subject + '): ' + err);
+      }
     }
 
     thread.addLabel(label);

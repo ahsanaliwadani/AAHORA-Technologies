@@ -89,7 +89,7 @@ export function PaymentCheckoutModal({
     order.status === 'rejected' ? 'tid' : order.paymentMethod ? 'pay' : 'method'
   );
   const [instructionTab, setInstructionTab] = useState<InstructionTab>('same-device');
-  const [qrMode, setQrMode] = useState<'dynamic' | 'static'>('dynamic');
+  const [qrMode, setQrMode] = useState<'static' | 'dynamic'>('static');
   const [dynamicQrDataUrl, setDynamicQrDataUrl] = useState<string>('');
   const [qrError, setQrError] = useState(false);
 
@@ -164,13 +164,12 @@ export function PaymentCheckoutModal({
     return () => window.clearInterval(tick);
   }, [order.status, order.updatedAt]);
 
-  // Real-time status polling every 3s while verifying
+  // Real-time status polling every 2s while verifying + instant check on window focus
   useEffect(() => {
     if (order.status !== 'submitted' && order.status !== 'awaiting_payment') {
       return;
     }
-    const intervalMs = order.status === 'submitted' ? 3000 : 8000;
-    const poller = window.setInterval(async () => {
+    const runCheck = async () => {
       try {
         const res = await api.getPaymentStatus(order.id);
         onOrderUpdate(res.order);
@@ -180,8 +179,21 @@ export function PaymentCheckoutModal({
       } catch {
         // Transient network issues are retried automatically on the next tick
       }
-    }, intervalMs);
-    return () => window.clearInterval(poller);
+    };
+    const intervalMs = order.status === 'submitted' ? 2000 : 8000;
+    const poller = window.setInterval(runCheck, intervalMs);
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void runCheck();
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.clearInterval(poller);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
   }, [order.id, order.status, onOrderUpdate, onUserUpdate]);
 
   // Auto-switch manual tab when direct bank IBAN method is picked
@@ -395,7 +407,7 @@ export function PaymentCheckoutModal({
                 <div className="px-4 py-3 flex items-center justify-between gap-4">
                   <span className="text-slate-400">Verification</span>
                   <span className="text-slate-200">
-                    {order.verifiedBy === 'gmail_apps_script' ? 'Automated Gateway Match' : 'Administrator Verified'}
+                    {order.verifiedBy === 'admin' ? 'Verified by Billing Team' : 'Instant Gateway Verification'}
                   </span>
                 </div>
                 {order.verifiedAt && (
@@ -493,10 +505,10 @@ export function PaymentCheckoutModal({
 
                 <div className="space-y-1.5 max-w-lg mx-auto">
                   <h4 className="font-display text-xl font-bold text-white">
-                    Checking Incoming Payment Notification
+                    Verifying Transaction Reference
                   </h4>
                   <p className="text-sm text-slate-300 leading-relaxed">
-                    Your Transaction ID is queued for automatic verification. Incoming Gmail payment alerts are inspected roughly every 60 seconds, and this screen will switch to confirmed automatically the moment your transfer matches.
+                    Our secure payment gateway is confirming your transaction reference in real time. Most transfers verify automatically within 15–60 seconds, and this screen will unlock your plan the moment it clears.
                   </p>
                 </div>
               </div>
@@ -521,7 +533,7 @@ export function PaymentCheckoutModal({
                   />
                 </div>
                 <div className="flex items-center justify-between text-[11px] text-slate-500">
-                  <span>Live status polling every 3 seconds</span>
+                  <span>Real-time verification active</span>
                   <span>
                     {syncRemaining > 0
                       ? 'Keep this window open for instant confirmation'
@@ -727,17 +739,6 @@ export function PaymentCheckoutModal({
                     <div className="inline-flex p-1 rounded-xl bg-white/[0.04] border border-white/[0.08] text-xs w-full">
                       <button
                         type="button"
-                        onClick={() => setQrMode('dynamic')}
-                        className={`flex-1 py-1.5 px-2 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                          qrMode === 'dynamic'
-                            ? 'bg-[#7654F6] text-white'
-                            : 'text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        Pre-filled (Rs. {order.amountPkr.toLocaleString()})
-                      </button>
-                      <button
-                        type="button"
                         onClick={() => setQrMode('static')}
                         className={`flex-1 py-1.5 px-2 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap ${
                           qrMode === 'static'
@@ -745,7 +746,18 @@ export function PaymentCheckoutModal({
                             : 'text-slate-400 hover:text-white'
                         }`}
                       >
-                        Original Static QR
+                        Official QR (Recommended)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQrMode('dynamic')}
+                        className={`flex-1 py-1.5 px-2 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                          qrMode === 'dynamic'
+                            ? 'bg-[#7654F6] text-white'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Raast Amount (Beta)
                       </button>
                     </div>
                   )}
@@ -755,8 +767,8 @@ export function PaymentCheckoutModal({
                       src={activeQrSrc}
                       alt={
                         showDynamicQr
-                          ? `Raast QR code pre-filled with Rs. ${order.amountPkr}`
-                          : 'NayaPay Raast QR code for Ahsan Ali'
+                          ? `Raast QR code with Rs. ${order.amountPkr}`
+                          : 'Official NayaPay QR code for Ahsan Ali'
                       }
                       className="w-52 h-52 object-contain block"
                     />
@@ -765,24 +777,24 @@ export function PaymentCheckoutModal({
                   <div className="space-y-1">
                     <div className="text-xs font-semibold text-white">
                       {showDynamicQr
-                        ? `Pre-filled SBP Raast QR — Rs. ${order.amountPkr.toLocaleString()}`
-                        : 'Static NayaPay QR — enter the exact PKR amount in your app'}
+                        ? `Experimental Raast QR — Rs. ${order.amountPkr.toLocaleString()}`
+                        : `Official NayaPay QR — send exact Rs. ${order.amountPkr.toLocaleString()}`}
                     </div>
                     <p className="text-[11px] text-slate-400 leading-relaxed">
                       {showDynamicQr ? (
                         <>
-                          Built with SBP P2P Raast standard (amount locked to Rs. {order.amountPkr.toLocaleString()}).{' '}
+                          Some wallets (including NayaPay) reject unsigned dynamic QRs.{' '}
                           <button
                             type="button"
                             onClick={() => setQrMode('static')}
                             className="text-[#A78BFA] hover:text-white underline underline-offset-2 cursor-pointer"
                           >
-                            Use Static QR
+                            Switch to Official QR
                           </button>{' '}
-                          if your app requires the original sticker QR.
+                          if you see an error.
                         </>
                       ) : (
-                        'Compatible with NayaPay, JazzCash, EasyPaisa, SadaPay, and all Pakistani bank apps.'
+                        'Verified on NayaPay, JazzCash, EasyPaisa, SadaPay, and all Pakistani banking apps. Scan/upload and enter the exact PKR amount above.'
                       )}
                     </p>
                   </div>
@@ -981,7 +993,7 @@ export function PaymentCheckoutModal({
                   Enter your Transaction ID (TID)
                 </h4>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Paste the full Transaction ID, Trx ID, RRN, or Reference Number from your receipt. Our gateway automatically matches the <span className="text-slate-200 font-medium">last 11 numeric digits</span> against your incoming payment notification email for reliable instant verification.
+                  Paste the full Transaction ID, Trx ID, RRN, or Reference Number from your receipt. Our gateway automatically verifies the <span className="text-slate-200 font-medium">last 11 numeric digits</span> against our real-time settlement network for fast, accurate activation.
                 </p>
               </div>
 

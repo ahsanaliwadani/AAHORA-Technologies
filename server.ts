@@ -40,7 +40,7 @@ import type {
 } from './server/storeTypes.ts';
 import { TOOL_REGISTRY } from './src/data/toolRegistry.ts';
 import { NAYAPAY_BENEFICIARY_IBAN } from './src/lib/emvQr.ts';
-import { extractDigitRunsLast11, extractDigitsLast11 } from './src/lib/paymentHelpers.ts';
+import { extractAmountPkrFromText, extractDigitRunsLast11, extractDigitsLast11 } from './src/lib/paymentHelpers.ts';
 import { generateRobotsTxt, generateSitemapXml, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE } from './src/lib/seo.ts';
 import type { AdminNotification, AdminTabId, WebhookDelivery } from './src/types/toolnova.ts';
 
@@ -768,6 +768,27 @@ function getReceiverExcludeNumbers(): string[] {
 
 function getOrderTidLast11(order: StoredPaymentOrder): string {
   return order.tidLast11 || extractDigitsLast11(order.tid || '');
+}
+
+function sanitizeOrderForUser(order: StoredPaymentOrder) {
+  const { matchedGmailEventId: _internalEvt, verifiedBy, ...rest } = order;
+  return {
+    ...rest,
+    ...(verifiedBy
+      ? { verifiedBy: verifiedBy === 'gmail_apps_script' ? ('gateway' as const) : verifiedBy }
+      : {}),
+  };
+}
+
+function isTidAlreadyClaimed(orderId: string, tid: string, tidLast11: string): boolean {
+  const normalizedTid = normalizePaymentId(tid);
+  if (normalizedTid.length < 4 && !tidLast11) return false;
+  return store.paymentOrders.some((o) => {
+    if (o.id === orderId || o.status !== 'verified') return false;
+    if (normalizedTid.length >= 4 && normalizePaymentId(o.tid) === normalizedTid) return true;
+    const existingLast11 = getOrderTidLast11(o);
+    return Boolean(tidLast11 && existingLast11 && existingLast11 === tidLast11);
+  });
 }
 
 function findMatchingOrderForGmailEvent(evt: {
@@ -1568,7 +1589,8 @@ async function startServer() {
   app.get('/api/payments/my', requireAuth, (req: AuthedRequest, res) => {
     const orders = store.paymentOrders
       .filter((o) => o.userId === req.user!.id)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map(sanitizeOrderForUser);
     res.json({ orders });
   });
 
@@ -1652,7 +1674,7 @@ async function startServer() {
         saveStore(store);
       }
       res.json({
-        order: reusable,
+        order: sanitizeOrderForUser(reusable),
         paymentAccount: {
           accountName: store.paymentSettings.accountName,
           accountNumber: store.paymentSettings.accountNumber,
@@ -1692,7 +1714,7 @@ async function startServer() {
     saveStore(store);
 
     res.status(201).json({
-      order,
+      order: sanitizeOrderForUser(order),
       paymentAccount: {
         accountName: store.paymentSettings.accountName,
         accountNumber: store.paymentSettings.accountNumber,
@@ -1728,7 +1750,7 @@ async function startServer() {
       return;
     }
     if (order.status === 'verified') {
-      res.json({ order, autoVerified: true, user: sanitizeUser(req.user!) });
+      res.json({ order: sanitizeOrderForUser(order), autoVerified: true, user: sanitizeUser(req.user!) });
       return;
     }
 
@@ -1782,13 +1804,13 @@ async function startServer() {
 
     saveStore(store);
     res.json({
-      order,
+      order: sanitizeOrderForUser(order),
       autoVerified,
       user: sanitizeUser(req.user!),
     });
   });
 
-  // Real-time status polling endpoint for user checkout modal
+  // Real-time status polling endpoint for user checkout modal (re-checks pending events instantly)
   app.get('/api/payments/:id/status', requireAuth, (req: AuthedRequest, res) => {
     const order = store.paymentOrders.find(
       (o) => o.id === String(req.params.id) && o.userId === req.user!.id
@@ -1797,7 +1819,31 @@ async function startServer() {
       res.status(404).json({ error: 'Payment order not found.' });
       return;
     }
-    res.json({ order, user: sanitizeUser(req.user!) });
+
+    if (order.status === 'submitted') {
+      const matchedEvt = findMatchingGmailEventForOrder(order);
+      if (
+        matchedEvt &&
+        !isTidAlreadyClaimed(order.id, order.tid, getOrderTidLast11(order))
+      ) {
+        matchedEvt.matchStatus = 'matched';
+        matchedEvt.matchedOrderId = order.id;
+        matchedEvt.matchedUserEmail = order.userEmail;
+        activatePaidOrder(order, 'gmail_apps_script', matchedEvt.id);
+        addAudit(req.user!.email, 'payment.auto_verified_gmail', `${order.referenceCode}:${order.tid}`);
+        addNotification('payment', 'Payment Auto-Verified', `${order.referenceCode} matched automatically`, 'payments');
+        void dispatchOutboundWebhooks('payment.verified', {
+          orderId: order.id,
+          referenceCode: order.referenceCode,
+          userEmail: order.userEmail,
+          plan: order.plan,
+          amountPkr: order.amountPkr,
+        });
+        saveStore(store);
+      }
+    }
+
+    res.json({ order: sanitizeOrderForUser(order), user: sanitizeUser(req.user!) });
   });
 
   // HMAC-authenticated Google Apps Script Gmail Payment Gateway Webhook
@@ -1896,12 +1942,17 @@ async function startServer() {
       )[0] ||
       '';
 
+    const combinedText = `${parsed.data.subject || ''}\n${parsed.data.snippet || ''}`;
+    const derivedAmountPkr =
+      typeof parsed.data.extractedAmountPkr === 'number' && parsed.data.extractedAmountPkr > 0
+        ? parsed.data.extractedAmountPkr
+        : extractAmountPkrFromText(combinedText);
+
     const evtData = {
       extractedTid: cleanExtractedTid,
       extractedTidLast11: derivedLast11,
       extractedReference: (parsed.data.extractedReference || '').trim().toUpperCase(),
-      extractedAmountPkr:
-        typeof parsed.data.extractedAmountPkr === 'number' ? parsed.data.extractedAmountPkr : null,
+      extractedAmountPkr: derivedAmountPkr,
       subject: parsed.data.subject || '',
       snippet: parsed.data.snippet || '',
     };

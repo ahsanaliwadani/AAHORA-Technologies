@@ -18,7 +18,7 @@ export const PAYMENT_METHODS: PaymentMethodMeta[] = [
     shortLabel: 'NayaPay',
     badge: 'Recommended',
     speed: 'Instant verification',
-    summary: 'Scan or upload our dynamic Raast QR with the exact PKR amount pre-filled.',
+    summary: 'Scan or upload the official NayaPay QR, then enter the exact PKR amount shown.',
     appActionHint: 'Open NayaPay → Tap Scan QR → Tap the gallery icon and select the downloaded QR image.',
     supportsQrGallery: true,
   },
@@ -130,4 +130,27 @@ export function tidMatchesByLast11(submittedTid: string, candidateTid: string): 
     return subLast11 === candLast11;
   }
   return false;
+}
+
+/**
+ * Extracts a PKR amount from free-form transaction notification text.
+ * Supports formats like "PKR 1,387.00", "Rs. 1387", "Rs1,387", "1,387 PKR", "1,387/-".
+ */
+export function extractAmountPkrFromText(text: string): number | null {
+  const src = text || '';
+  const patterns = [
+    /(?:PKR|Rs\.?)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i,
+    /([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:PKR|Rs\.?|\/-)/i,
+    /(?:amount|received|credited|sum)\s*[:\-]?\s*(?:PKR|Rs\.?)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i,
+  ];
+  for (const re of patterns) {
+    const m = src.match(re);
+    if (m && m[1]) {
+      const val = parseFloat(m[1].replace(/,/g, ''));
+      if (Number.isFinite(val) && val > 0 && val <= 99_999_999) {
+        return Math.round(val * 100) / 100;
+      }
+    }
+  }
+  return null;
 }
