@@ -11,6 +11,7 @@ import {
 } from '../lib/seo';
 import type { AppRoute, ToolOverrideConfig, UserProfile } from '../types/toolnova';
 import { ToolIcon } from './ToolIcon';
+import { Button } from './ui';
 import { DevToolView } from './tools/DevToolViews';
 import { FileForgeToolView } from './tools/FileForgeViews';
 import { ProductivityToolView } from './tools/ProductivityViews';
@@ -115,15 +116,14 @@ export function ToolRunner({
   if (!tool || !seoContent) {
     return (
       <div className="aa-card rounded-2xl p-12 text-center space-y-3">
-        <div className="font-mono text-xs font-semibold text-[#A78BFA]">404</div>
-        <h1 className="font-display text-2xl font-bold text-white">Tool not found</h1>
-        <p className="text-sm text-slate-400">This tool link does not match any active {BRAND_NAME} utility.</p>
-        <button
-          onClick={() => onNavigate({ page: 'tools', category: 'all' })}
-          className="aa-btn-primary mt-2 px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer"
-        >
-          Browse All Tools
-        </button>
+        <div className="font-mono text-xs font-medium text-[var(--aa-primary)]">404</div>
+        <h1 className="font-display text-2xl font-semibold text-[var(--aa-text)]">Tool not found</h1>
+        <p className="text-sm text-[var(--aa-muted)]">This tool link does not match any active {BRAND_NAME} utility.</p>
+        <div className="pt-2">
+          <Button variant="primary" size="md" onClick={() => onNavigate({ page: 'tools', category: 'all' })}>
+            Browse all tools
+          </Button>
+        </div>
       </div>
     );
   }
@@ -131,10 +131,10 @@ export function ToolRunner({
   if (disabledTools.includes(tool.id) || ov?.enabled === false || ov?.maintenance) {
     return (
       <div className="aa-card rounded-2xl p-12 text-center space-y-3">
-        <h1 className="font-display text-xl font-bold text-white">
+        <h1 className="font-display text-xl font-semibold text-[var(--aa-text)]">
           {ov?.maintenance ? `${tool.name} is undergoing scheduled maintenance` : `${tool.name} is temporarily disabled`}
         </h1>
-        <p className="text-sm text-slate-400 mt-2">
+        <p className="text-sm text-[var(--aa-muted)] mt-2">
           {ov?.maintenance
             ? 'This utility will return shortly once updates complete.'
             : 'An administrator has paused this tool.'}
@@ -177,63 +177,74 @@ export function ToolRunner({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-white/[0.08]">
+    <div className="space-y-6 aa-animate-in">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 border-b border-[var(--aa-border)]">
         <div>
           <button
+            type="button"
             onClick={() => onNavigate({ page: 'tools', category: tool.category })}
-            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white mb-3 cursor-pointer transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs text-[var(--aa-muted)] hover:text-[var(--aa-text)] mb-3 cursor-pointer transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             {cat.name}
           </button>
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-[#7654F6]/15 border border-[#7654F6]/30 flex items-center justify-center shrink-0">
-              <ToolIcon name={tool.icon} className="w-5 h-5 text-[#A78BFA]" />
+            <div className="w-10 h-10 rounded-lg bg-[var(--aa-bg-secondary)] border border-[var(--aa-border)] flex items-center justify-center shrink-0">
+              <ToolIcon name={tool.icon} className="w-5 h-5 text-[var(--aa-primary)]" />
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">{tool.name}</h1>
+            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[var(--aa-text)]">
+              {tool.name}
+            </h1>
           </div>
-          <p className="mt-2.5 text-sm text-slate-400 max-w-2xl leading-relaxed">{seoContent.intro}</p>
-          <div className="mt-2.5 text-xs text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="mt-2.5 text-sm text-[var(--aa-muted)] max-w-2xl leading-relaxed">
+            {seoContent.intro}
+          </p>
+          <div className="mt-2.5 text-xs text-[var(--aa-subtle)] flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>{tool.subcategory}</span>
-            <span aria-hidden="true" className="text-slate-600">·</span>
-            <span className={tool.processing === 'browser' ? 'text-slate-300' : 'text-[#38BDF8]'}>
+            <span aria-hidden="true">·</span>
+            <span>
               {tool.processing === 'browser'
-                ? 'Processes privately on your device'
+                ? 'Processes privately in your browser'
                 : tool.processing === 'server'
-                  ? 'Uses secure server lookup'
+                  ? 'Uses protected server lookup'
                   : 'Hybrid processing'}
             </span>
-            <span aria-hidden="true" className="text-slate-600">·</span>
-            <span className="uppercase">{tool.tier} tier</span>
+            <span aria-hidden="true">·</span>
+            <span className="capitalize">{tool.tier} tier</span>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={handleCopyLink}
-            className="aa-btn-secondary inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
+            leftIcon={
+              copiedLink ? (
+                <Check className="w-3.5 h-3.5 text-emerald-500" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )
+            }
           >
-            {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
             {copiedLink ? 'Copied' : 'Copy link'}
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => onToggleFavorite(tool.id)}
-            className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-all ${
-              isFav
-                ? 'border-amber-400/50 bg-amber-400/15 text-amber-300 shadow-[0_6px_18px_-10px_rgba(251,191,36,0.55)]'
-                : 'aa-btn-secondary hover:border-amber-400/45'
-            }`}
+            className={isFav ? '!border-amber-500/40 !text-amber-600 dark:!text-amber-300' : ''}
+            leftIcon={
+              <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-amber-500 text-amber-500' : ''}`} />
+            }
           >
-            <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-amber-400 text-amber-400' : ''}`} />
-            {isFav ? 'Favorited' : 'Favorite'}
-          </button>
+            {isFav ? 'Saved' : 'Save'}
+          </Button>
         </div>
       </div>
 
       {savedToast && (
-        <div className="p-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-xs">
+        <div className="px-4 py-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs">
           {savedToast}
         </div>
       )}
@@ -254,82 +265,82 @@ export function ToolRunner({
         {tool.category === 'productivity' && <ProductivityToolView toolId={tool.id} />}
       </div>
 
-      {/* SEO Helpful Documentation, Specs, FAQs & Internal Links */}
-      <section className="mt-10 pt-8 border-t border-white/[0.08] space-y-6 text-sm">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="aa-card rounded-2xl p-5">
-            <h2 className="font-display font-semibold text-white mb-2.5">How to use {tool.name}</h2>
-            <ol className="list-decimal pl-5 space-y-1.5 text-slate-400 text-xs leading-relaxed">
+      {/* Open Editorial Documentation, FAQs & Related Tools */}
+      <section className="mt-12 pt-10 border-t border-[var(--aa-border)] space-y-10 text-sm">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-10">
+          <div className="space-y-3">
+            <h2 className="font-display font-semibold text-sm text-[var(--aa-text)]">
+              How to use {tool.name}
+            </h2>
+            <ol className="list-decimal pl-5 space-y-1.5 text-[var(--aa-muted)] text-xs leading-relaxed">
               {tool.howTo.map((step, idx) => (
                 <li key={idx}>{step}</li>
               ))}
             </ol>
           </div>
 
-          <div className="aa-card rounded-2xl p-5 space-y-3 text-xs text-slate-400 leading-relaxed">
-            <div>
-              <h2 className="font-display font-semibold text-sm text-white mb-2">Formats &amp; limits</h2>
-              <p>
-                <strong className="text-slate-200">Input:</strong> {seoContent.inputFormats}
-              </p>
-              <p className="mt-1.5">
-                <strong className="text-slate-200">Output:</strong> {seoContent.outputFormats}
-              </p>
-            </div>
-            <div>
-              <strong className="text-slate-200">Limitations:</strong> {seoContent.limitations}
-            </div>
+          <div className="space-y-2.5 text-xs text-[var(--aa-muted)] leading-relaxed">
+            <h2 className="font-display font-semibold text-sm text-[var(--aa-text)]">
+              Formats &amp; limits
+            </h2>
+            <p>
+              <strong className="text-[var(--aa-text)] font-medium">Input:</strong> {seoContent.inputFormats}
+            </p>
+            <p>
+              <strong className="text-[var(--aa-text)] font-medium">Output:</strong> {seoContent.outputFormats}
+            </p>
+            <p>
+              <strong className="text-[var(--aa-text)] font-medium">Limits:</strong> {seoContent.limitations}
+            </p>
           </div>
 
-          <div className="aa-card rounded-2xl p-5 flex flex-col justify-between gap-3">
-            <div>
-              <h2 className="font-display font-semibold text-white mb-2">Privacy model</h2>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                {tool.processing === 'browser'
-                  ? 'This utility executes entirely in client-side JavaScript/WebAssembly. Your inputs, files, and results stay on your device and are not uploaded to our servers.'
-                  : 'This utility sends only the requested external URL or domain to the AAHORA server with private/loopback IP blocking, request timeouts, and response size caps.'}
-              </p>
-            </div>
+          <div className="space-y-3">
+            <h2 className="font-display font-semibold text-sm text-[var(--aa-text)]">
+              Privacy model
+            </h2>
+            <p className="text-xs text-[var(--aa-muted)] leading-relaxed">
+              {tool.processing === 'browser'
+                ? 'Runs directly in your browser using client-side JavaScript/WebAssembly. Inputs and files stay on your device.'
+                : 'Sends only the requested URL or domain to the AAHORA server with loopback blocking, timeouts, and size caps.'}
+            </p>
             <button
+              type="button"
               onClick={() => onNavigate({ page: 'pdf-studio' })}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#A78BFA] hover:text-white cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--aa-primary)] hover:underline cursor-pointer"
             >
-              Open AAHORA PDF Studio <ArrowRight className="w-3.5 h-3.5" />
+              Open PDF Studio <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Visible FAQ matching FAQPage JSON-LD */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+        <div className="pt-8 border-t border-[var(--aa-border)] grid grid-cols-1 md:grid-cols-3 gap-8">
           {seoContent.faqs.map((faq) => (
-            <div key={faq.q} className="aa-card rounded-2xl p-5 space-y-1.5">
-              <h3 className="font-display text-xs font-semibold text-white">{faq.q}</h3>
-              <p className="text-xs text-slate-400 leading-relaxed">{faq.a}</p>
+            <div key={faq.q} className="space-y-1.5">
+              <h3 className="font-display text-xs font-semibold text-[var(--aa-text)]">{faq.q}</h3>
+              <p className="text-xs text-[var(--aa-muted)] leading-relaxed">{faq.a}</p>
             </div>
           ))}
         </div>
 
-        {/* Related tools for crawlable internal linking */}
         {seoContent.related.length > 0 && (
-          <div className="pt-4">
-            <h2 className="font-display font-semibold text-sm text-white mb-3">Related {BRAND_NAME} tools</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="pt-8 border-t border-[var(--aa-border)]">
+            <h2 className="font-display font-semibold text-sm text-[var(--aa-text)] mb-4">
+              Related tools
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-[var(--aa-border)]">
               {seoContent.related.map((rel) => (
                 <button
                   key={rel.id}
+                  type="button"
                   onClick={() =>
                     onNavigate(rel.id === 'pdf-studio' ? { page: 'pdf-studio' } : { page: 'tool', toolId: rel.id })
                   }
-                  className="group aa-card aa-card-interactive aa-card-rim text-left p-4 rounded-xl cursor-pointer flex items-start gap-3"
+                  className="group text-left py-4 px-3 border-b border-[var(--aa-border)] hover:bg-[var(--aa-hover)] transition-colors cursor-pointer flex items-start gap-3"
                 >
-                  <span className="w-8 h-8 rounded-lg bg-[#7654F6]/15 border border-[#7654F6]/25 flex items-center justify-center shrink-0">
-                    <ToolIcon name={rel.icon} className="w-4 h-4 text-[#A78BFA]" />
-                  </span>
+                  <ToolIcon name={rel.icon} className="w-4 h-4 text-[var(--aa-primary)] mt-0.5 shrink-0" />
                   <div className="min-w-0">
-                    <div className="font-medium text-xs text-white group-hover:text-[#C4B5FD] truncate transition-colors">
-                      {rel.name}
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5 line-clamp-2">{rel.description}</div>
+                    <div className="font-medium text-xs text-[var(--aa-text)] truncate">{rel.name}</div>
+                    <div className="text-[11px] text-[var(--aa-muted)] mt-0.5 line-clamp-2">{rel.description}</div>
                   </div>
                 </button>
               ))}

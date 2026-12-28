@@ -279,17 +279,20 @@ export function PaymentCheckoutModal({
       aria-modal="true"
       aria-label="AAHORA Payment Checkout"
     >
-      <div className="w-full max-w-3xl aa-card aa-card-rim rounded-3xl my-4 overflow-hidden">
+      <div
+        className="aa-popover-in w-full max-w-3xl rounded-2xl my-4 overflow-hidden bg-[#151222] border border-white/[0.1]"
+        style={{ boxShadow: '0 32px 80px -20px rgba(0,0,0,0.85)' }}
+      >
         {/* Top Header */}
-        <div className="px-5 sm:px-7 py-5 border-b border-white/[0.08] flex items-start justify-between gap-4 bg-[#0C101E]/80">
+        <div className="px-5 sm:px-7 py-5 border-b border-white/[0.08] flex items-start justify-between gap-4 bg-[#100D1C]">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs text-slate-400">
+            <div className="flex items-center gap-2 text-xs text-[#A7A2B8]">
               <ShieldCheck className="w-3.5 h-3.5 text-[#A78BFA] shrink-0" />
               <span>AAHORA Secure Checkout</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono text-slate-300 tabular-nums">{order.referenceCode}</span>
+              <span className="font-mono text-[#F8F7FF] tabular-nums">{order.referenceCode}</span>
             </div>
-            <h3 className="font-display text-xl sm:text-2xl font-bold text-white mt-1">
+            <h3 className="font-display text-xl sm:text-2xl font-semibold text-[#F8F7FF] mt-1">
               {isVerifiedScreen
                 ? `${order.plan.toUpperCase()} Plan Activated`
                 : isVerifyingScreen
@@ -300,7 +303,7 @@ export function PaymentCheckoutModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-slate-400 hover:text-white cursor-pointer transition-colors shrink-0"
+            className="w-8.5 h-8.5 rounded-lg inline-flex items-center justify-center hover:bg-white/[0.08] text-[#A7A2B8] hover:text-[#F8F7FF] cursor-pointer transition-colors shrink-0"
             aria-label="Close checkout"
           >
             <X className="w-4 h-4" />
@@ -308,7 +311,7 @@ export function PaymentCheckoutModal({
         </div>
 
         {/* Stepper Bar */}
-        <div className="px-5 sm:px-7 py-3.5 border-b border-white/[0.06] bg-[#0A0D18]/70">
+        <div className="px-5 sm:px-7 py-3.5 border-b border-white/[0.06] bg-[#0D0B17]">
           <div className="grid grid-cols-4 gap-2 text-xs">
             {[
               { label: '1. Method', idx: 0 },

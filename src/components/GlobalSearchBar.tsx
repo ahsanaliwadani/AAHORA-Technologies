@@ -173,7 +173,7 @@ export function GlobalSearchBar({
   return (
     <div ref={rootRef} className={`relative w-full ${className}`}>
       <div className="relative flex items-center">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+        <Search className="w-4 h-4 text-[var(--aa-subtle)] absolute left-3 pointer-events-none" />
         <input
           ref={inputRef}
           type="text"
@@ -189,7 +189,7 @@ export function GlobalSearchBar({
           }}
           onKeyDown={handleInputKeyDown}
           placeholder={placeholder}
-          className="aa-input w-full h-9 pl-9 pr-16 rounded-xl text-sm transition-all"
+          className="aa-field w-full h-9.5 pl-9 pr-14 rounded-lg text-sm"
         />
         {query ? (
           <button
@@ -199,12 +199,12 @@ export function GlobalSearchBar({
               inputRef.current?.focus();
             }}
             aria-label="Clear search"
-            className="absolute right-2.5 p-1 rounded text-slate-400 hover:text-white cursor-pointer"
+            className="absolute right-2 p-1 rounded-md text-[var(--aa-subtle)] hover:text-[var(--aa-text)] hover:bg-[var(--aa-hover)] cursor-pointer transition-colors"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         ) : (
-          <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded border border-white/[0.1] bg-[#090B14] text-[10px] font-mono text-slate-400 absolute right-2.5 pointer-events-none">
+          <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded border border-[var(--aa-border-strong)] bg-[var(--aa-bg-secondary)] text-[10px] font-mono text-[var(--aa-subtle)] absolute right-2 pointer-events-none">
             ⌘K
           </kbd>
         )}
@@ -213,12 +213,12 @@ export function GlobalSearchBar({
       {open && (
         <div
           role="listbox"
-          className="absolute left-0 right-0 top-full mt-2 z-50 rounded-2xl border border-white/[0.1] bg-[#0C101E]/98 backdrop-blur-xl shadow-[0_24px_60px_rgba(0,0,0,0.65)] overflow-hidden"
+          className="aa-popover-in absolute left-0 right-0 top-full mt-2 z-50 rounded-xl border border-[var(--aa-border-strong)] bg-[var(--aa-surface)] overflow-hidden"
+          style={{ boxShadow: 'var(--aa-shadow-float)' }}
         >
-          {/* Recent searches when query is empty */}
           {!query.trim() && recents.length > 0 && (
-            <div className="px-3 pt-3 pb-2 border-b border-white/[0.06]">
-              <div className="flex items-center justify-between text-[11px] font-semibold tracking-wide text-slate-400 mb-2">
+            <div className="px-3.5 pt-3 pb-2.5 border-b border-[var(--aa-border)]">
+              <div className="flex items-center justify-between text-[11px] font-medium text-[var(--aa-subtle)] mb-2">
                 <span className="inline-flex items-center gap-1.5">
                   <Clock className="w-3 h-3" /> Recent searches
                 </span>
@@ -228,7 +228,7 @@ export function GlobalSearchBar({
                     localStorage.removeItem(RECENT_KEY);
                     setRecents([]);
                   }}
-                  className="text-[10px] font-medium hover:text-slate-200 cursor-pointer"
+                  className="text-[11px] hover:text-[var(--aa-text)] cursor-pointer transition-colors"
                 >
                   Clear
                 </button>
@@ -242,7 +242,7 @@ export function GlobalSearchBar({
                       setQuery(term);
                       inputRef.current?.focus();
                     }}
-                    className="px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-[#7654F6]/20 hover:text-[#C4B5FD] text-xs text-slate-300 cursor-pointer transition-colors"
+                    className="px-2.5 py-1 rounded-md bg-[var(--aa-bg-secondary)] hover:bg-[var(--aa-elevated)] text-xs text-[var(--aa-muted)] hover:text-[var(--aa-text)] cursor-pointer transition-colors"
                   >
                     {term}
                   </button>
@@ -252,11 +252,11 @@ export function GlobalSearchBar({
           )}
 
           {!query.trim() && recentToolsList.length > 0 && (
-            <div className="px-3 pt-2.5 pb-1.5 border-b border-white/[0.06]">
-              <div className="px-1 pb-1 text-[11px] font-semibold tracking-wide text-[#38BDF8] inline-flex items-center gap-1.5">
+            <div className="px-2.5 pt-2.5 pb-2 border-b border-[var(--aa-border)]">
+              <div className="px-1.5 pb-1 text-[11px] font-medium text-[var(--aa-subtle)] inline-flex items-center gap-1.5">
                 <History className="w-3 h-3" /> Recently opened
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-0.5">
                 {recentToolsList.map((tool, idx) => {
                   const active = idx === activeIndex;
                   return (
@@ -268,10 +268,12 @@ export function GlobalSearchBar({
                       onMouseEnter={() => setActiveIndex(idx)}
                       onClick={() => openTool(tool)}
                       className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center gap-2.5 transition-colors cursor-pointer ${
-                        active ? 'bg-[#7654F6]/15 text-white' : 'hover:bg-white/[0.05] text-slate-200'
+                        active
+                          ? 'bg-[var(--aa-hover)] text-[var(--aa-text)]'
+                          : 'text-[var(--aa-muted)] hover:text-[var(--aa-text)]'
                       }`}
                     >
-                      <ToolIcon name={tool.icon} className="w-3.5 h-3.5 text-[#A78BFA] shrink-0" />
+                      <ToolIcon name={tool.icon} className="w-3.5 h-3.5 text-[var(--aa-primary)] shrink-0" />
                       <span className="text-xs font-medium truncate">{tool.name}</span>
                     </button>
                   );
@@ -281,21 +283,22 @@ export function GlobalSearchBar({
           )}
 
           <div className="max-h-[360px] overflow-y-auto p-1.5">
-            <div className="px-2.5 py-1.5 text-[11px] font-semibold tracking-wide text-slate-400 flex items-center justify-between">
+            <div className="px-2.5 py-1.5 text-[11px] font-medium text-[var(--aa-subtle)] flex items-center justify-between">
               <span>{query.trim() ? `Matches (${allMatches.length})` : 'Popular tools'}</span>
-              {query.trim() && <span className="font-normal text-slate-500">Fuzzy &amp; typo-tolerant</span>}
+              {query.trim() && <span>Typo-tolerant</span>}
             </div>
 
             {(query.trim() ? displayedResults.map((r) => r.tool) : popularTools).length === 0 ? (
-              <div className="p-5 text-center space-y-2">
-                <div className="text-sm font-medium text-slate-200">
+              <div className="p-6 text-center space-y-2">
+                <div className="text-sm font-medium text-[var(--aa-text)]">
                   No close matches for &ldquo;{query.trim()}&rdquo;
                 </div>
-                <p className="text-xs text-slate-400">
-                  Try broader words like <button type="button" onClick={() => setQuery('pdf')} className="text-[#A78BFA] hover:underline cursor-pointer">pdf</button>,{' '}
-                  <button type="button" onClick={() => setQuery('image')} className="text-[#A78BFA] hover:underline cursor-pointer">image</button>,{' '}
-                  <button type="button" onClick={() => setQuery('json')} className="text-[#A78BFA] hover:underline cursor-pointer">json</button>, or{' '}
-                  <button type="button" onClick={() => setQuery('qr')} className="text-[#A78BFA] hover:underline cursor-pointer">qr</button>.
+                <p className="text-xs text-[var(--aa-muted)]">
+                  Try broader terms like{' '}
+                  <button type="button" onClick={() => setQuery('pdf')} className="text-[var(--aa-primary)] hover:underline cursor-pointer">pdf</button>,{' '}
+                  <button type="button" onClick={() => setQuery('image')} className="text-[var(--aa-primary)] hover:underline cursor-pointer">image</button>,{' '}
+                  <button type="button" onClick={() => setQuery('json')} className="text-[var(--aa-primary)] hover:underline cursor-pointer">json</button>, or{' '}
+                  <button type="button" onClick={() => setQuery('qr')} className="text-[var(--aa-primary)] hover:underline cursor-pointer">qr</button>.
                 </p>
               </div>
             ) : (
@@ -312,26 +315,25 @@ export function GlobalSearchBar({
                     onMouseEnter={() => setActiveIndex(realIdx)}
                     onClick={() => openTool(tool)}
                     className={`w-full text-left px-3 py-2.5 rounded-lg flex items-center gap-3 transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#7654F6]/15 text-white'
-                        : 'hover:bg-white/[0.05] text-slate-200'
+                      active ? 'bg-[var(--aa-hover)]' : ''
                     }`}
                   >
-                    <span className="w-8 h-8 rounded-lg bg-white/[0.05] border border-white/[0.07] flex items-center justify-center shrink-0">
-                      <ToolIcon name={tool.icon} className="w-4 h-4 text-[#A78BFA]" />
+                    <span className="w-8 h-8 rounded-lg bg-[var(--aa-bg-secondary)] border border-[var(--aa-border)] flex items-center justify-center shrink-0">
+                      <ToolIcon name={tool.icon} className="w-4 h-4 text-[var(--aa-primary)]" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-sm truncate">{tool.name}</span>
-                        <span className="text-[11px] text-slate-400 shrink-0">{cat.shortName}</span>
+                      <div className="flex items-center gap-2 text-sm">
+                        <span className="font-medium text-[var(--aa-text)] truncate">{tool.name}</span>
+                        <span aria-hidden="true" className="text-[var(--aa-subtle)]">·</span>
+                        <span className="text-xs text-[var(--aa-subtle)] shrink-0">{cat.shortName}</span>
                       </div>
-                      <div className="text-xs text-slate-400 truncate">
+                      <div className="text-xs text-[var(--aa-muted)] truncate">
                         {tool.description}
                       </div>
                     </div>
                     <ArrowRight
-                      className={`w-3.5 h-3.5 shrink-0 transition-opacity ${
-                        active ? 'opacity-100 text-[#A78BFA]' : 'opacity-0'
+                      className={`w-3.5 h-3.5 shrink-0 transition-opacity text-[var(--aa-primary)] ${
+                        active ? 'opacity-100' : 'opacity-0'
                       }`}
                     />
                   </button>
@@ -341,12 +343,12 @@ export function GlobalSearchBar({
           </div>
 
           {query.trim() && (
-            <div className="border-t border-white/[0.07] px-3 py-2 bg-[#080B14]/90 flex items-center justify-between text-xs">
-              <span className="text-slate-500 hidden sm:inline">↑↓ to move · Enter to open · Esc to close</span>
+            <div className="border-t border-[var(--aa-border)] px-3.5 py-2 bg-[var(--aa-bg-secondary)] flex items-center justify-between text-xs">
+              <span className="text-[var(--aa-subtle)] hidden sm:inline">↑↓ navigate · Enter open · Esc close</span>
               <button
                 type="button"
                 onClick={() => openAllResults()}
-                className="font-medium text-[#A78BFA] hover:underline inline-flex items-center gap-1 ml-auto cursor-pointer"
+                className="font-medium text-[var(--aa-primary)] hover:underline inline-flex items-center gap-1 ml-auto cursor-pointer"
               >
                 {allMatches.length > 0 ? `See all ${allMatches.length} results` : 'Browse all tools'}
                 <ArrowRight className="w-3 h-3" />

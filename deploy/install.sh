@@ -10,6 +10,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${ROOT_DIR}"
 
+DOMAIN="${DOMAIN:-aahora.ahsanali.bond}"
+SSL_DIR="/etc/letsencrypt/live/${DOMAIN}"
+FULLCHAIN="${SSL_DIR}/fullchain.pem"
+PRIVKEY="${SSL_DIR}/privkey.pem"
+NGINX_CONF="${SCRIPT_DIR}/nginx.conf"
+
 echo "=== AAHORA Automated Setup & Deployment ==="
 
 gen_secret() {
@@ -21,17 +27,51 @@ gen_secret() {
   fi
 }
 
-get_env_val() {
+trim_ws() {
+  local s="$1"
+  s="${s#"${s%%[![:space:]]*}"}"
+  s="${s%"${s##*[![:space:]]}"}"
+  printf '%s' "${s}"
+}
+
+strip_outer_quotes() {
+  local s="$1"
+  local len="${#s}"
+  if [[ "${len}" -ge 2 ]]; then
+    local first="${s:0:1}"
+    local last="${s: -1}"
+    if [[ ( "${first}" == '"' && "${last}" == '"' ) || ( "${first}" == "'" && "${last}" == "'" ) ]]; then
+      s="${s:1:len-2}"
+    fi
+  fi
+  printf '%s' "${s}"
+}
+
+get_env_raw() {
   local key="$1"
-  awk -F= -v k="$key" '
-    $1 == k {
-      val = $0
-      sub(/^[^=]*=/, "", val)
-      gsub(/^[[:space:]"\x27]+|[[:space:]"\x27]+$/, "", val)
-      print val
-      exit
+  AA_KEY="${key}" awk '
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      if (line ~ /^[[:space:]]*#/ || line ~ /^[[:space:]]*$/) next
+      sub(/^[[:space:]]*export[[:space:]]+/, "", line)
+      eq = index(line, "=")
+      if (eq == 0) next
+      k = substr(line, 1, eq - 1)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
+      if (k == ENVIRON["AA_KEY"]) {
+        print substr(line, eq + 1)
+        exit
+      }
     }
   ' .env
+}
+
+get_env_val() {
+  local raw
+  raw="$(get_env_raw "$1")"
+  raw="$(trim_ws "${raw}")"
+  strip_outer_quotes "${raw}"
 }
 
 set_env_val() {
@@ -39,19 +79,49 @@ set_env_val() {
   local val="$2"
   local tmp
   tmp="$(mktemp)"
-  awk -v k="$key" -v v="$val" '
-    BEGIN { found = 0 }
-    $0 ~ ("^" k "=") {
-      print k "=" v
-      found = 1
-      next
+  AA_KEY="${key}" AA_VAL="${val}" awk '
+    BEGIN { found = 0; k = ENVIRON["AA_KEY"]; v = ENVIRON["AA_VAL"] }
+    {
+      line = $0
+      sub(/\r$/, "", line)
+      check = line
+      sub(/^[[:space:]]*export[[:space:]]+/, "", check)
+      eq = index(check, "=")
+      if (eq > 0) {
+        ck = substr(check, 1, eq - 1)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", ck)
+        if (ck == k) {
+          print k "=" v
+          found = 1
+          next
+        }
+      }
+      print line
     }
-    { print }
     END {
       if (!found) print k "=" v
     }
   ' .env > "${tmp}"
   mv "${tmp}" .env
+}
+
+load_env_safe() {
+  local env_file="$1"
+  local line key val
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    line="${line%$'\r'}"
+    line="$(trim_ws "${line}")"
+    [[ -z "${line}" || "${line}" == \#* ]] && continue
+    if [[ "${line}" == export[[:space:]]* ]]; then
+      line="$(trim_ws "${line#export}")"
+    fi
+    [[ "${line}" != *"="* ]] && continue
+    key="$(trim_ws "${line%%=*}")"
+    [[ ! "${key}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && continue
+    val="$(trim_ws "${line#*=}")"
+    val="$(strip_outer_quotes "${val}")"
+    export "${key}=${val}"
+  done < "${env_file}"
 }
 
 ensure_env_secret() {
@@ -64,6 +134,97 @@ ensure_env_secret() {
     return 0
   fi
   return 1
+}
+
+write_nginx_https_conf() {
+  cat > "${NGINX_CONF}" <<EOF
+map \$http_upgrade \$connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 80;
+    server_name ${DOMAIN};
+    client_max_body_size 30m;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://\$host\$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${DOMAIN};
+    client_max_body_size 30m;
+
+    ssl_certificate     ${FULLCHAIN};
+    ssl_certificate_key ${PRIVKEY};
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache   shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        proxy_pass http://aahora:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection \$connection_upgrade;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 60s;
+    }
+}
+EOF
+}
+
+write_nginx_http_conf() {
+  cat > "${NGINX_CONF}" <<EOF
+map \$http_upgrade \$connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 80;
+    server_name ${DOMAIN};
+    client_max_body_size 30m;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        proxy_pass http://aahora:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection \$connection_upgrade;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 60s;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
+    }
+}
+EOF
 }
 
 if [[ ! -f .env ]]; then
@@ -86,7 +247,13 @@ if ensure_env_secret "ADMIN_PASSCODE" 20; then
   echo "Generated initial ADMIN_PASSCODE in .env"
 fi
 
-for pair in "PORT=3000" "MAX_CONCURRENT_JOBS=2" "MAX_UPLOAD_MB=25" "DATA_DIR=./data" "APP_URL=https://aahora.ahsanali.bond" "RESEND_FROM_EMAIL=\"AAHORA <aahora@ahsanali.bond>\""; do
+for pair in \
+  "PORT=3000" \
+  "MAX_CONCURRENT_JOBS=2" \
+  "MAX_UPLOAD_MB=25" \
+  "DATA_DIR=./data" \
+  "APP_URL=https://${DOMAIN}" \
+  'RESEND_FROM_EMAIL="AAHORA <aahora@ahsanali.bond>"'; do
   k="${pair%%=*}"
   v="${pair#*=}"
   if [[ -z "$(get_env_val "${k}")" ]]; then
@@ -94,14 +261,18 @@ for pair in "PORT=3000" "MAX_CONCURRENT_JOBS=2" "MAX_UPLOAD_MB=25" "DATA_DIR=./d
   fi
 done
 
-# Ensure RESEND_FROM_EMAIL is properly quoted for bash sourcing and uses verified root domain ahsanali.bond
-CUR_FROM="$(get_env_val "RESEND_FROM_EMAIL")"
+# Ensure RESEND_FROM_EMAIL is properly quoted and uses verified root domain ahsanali.bond
+RAW_FROM="$(trim_ws "$(get_env_raw "RESEND_FROM_EMAIL")")"
+CUR_FROM="$(strip_outer_quotes "${RAW_FROM}")"
 if [[ -n "${CUR_FROM}" ]]; then
   CLEAN_FROM="${CUR_FROM//@aahora.ahsanali.bond/@ahsanali.bond}"
   CLEAN_FROM="${CLEAN_FROM//noreply@ahsanali.bond/aahora@ahsanali.bond}"
-  set_env_val "RESEND_FROM_EMAIL" "\"${CLEAN_FROM}\""
-  if [[ "${CLEAN_FROM}" != "${CUR_FROM}" ]]; then
-    echo "Updated RESEND_FROM_EMAIL to verified domain: ${CLEAN_FROM}"
+  EXPECTED_RAW="\"${CLEAN_FROM}\""
+  if [[ "${RAW_FROM}" != "${EXPECTED_RAW}" ]]; then
+    set_env_val "RESEND_FROM_EMAIL" "${EXPECTED_RAW}"
+    if [[ "${CLEAN_FROM}" != "${CUR_FROM}" ]]; then
+      echo "Updated RESEND_FROM_EMAIL to verified domain: ${CLEAN_FROM}"
+    fi
   fi
 fi
 
@@ -121,6 +292,14 @@ if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
     exit 1
   fi
 fi
+
+has_ssl_certs() {
+  if [[ -n "${SUDO}" ]]; then
+    ${SUDO} test -s "${FULLCHAIN}" && ${SUDO} test -s "${PRIVKEY}"
+  else
+    test -s "${FULLCHAIN}" && test -s "${PRIVKEY}"
+  fi
+}
 
 ARCH="$(uname -m)"
 RAM_MB="$(free -m | awk '/^Mem:/{print $2}')"
@@ -195,37 +374,77 @@ if ! ${DOCKER} compose version >/dev/null 2>&1; then
   exit 1
 fi
 
-set -a
-# shellcheck disable=SC1091
-. ./.env
-set +a
+load_env_safe .env
+
+HAS_SSL=false
+if has_ssl_certs; then
+  HAS_SSL=true
+  echo "TLS certificate found at ${FULLCHAIN}"
+  if [[ ! -f "${NGINX_CONF}" ]] || ! grep -q "ssl_certificate" "${NGINX_CONF}"; then
+    echo "Writing HTTPS nginx configuration for ${DOMAIN}..."
+    write_nginx_https_conf
+  else
+    echo "Preserving existing HTTPS nginx configuration at ${NGINX_CONF}."
+  fi
+else
+  echo "No TLS certificate found at ${FULLCHAIN}; preparing HTTP bootstrap config."
+  if [[ ! -f "${NGINX_CONF}" ]] || grep -q "ssl_certificate" "${NGINX_CONF}"; then
+    write_nginx_http_conf
+  fi
+fi
 
 echo "Building and starting AAHORA stack..."
-${DOCKER} compose --env-file .env -f deploy/docker-compose.yml up -d --build
+${DOCKER} compose --env-file .env -f deploy/docker-compose.yml up -d --build --remove-orphans
+
+if [[ "${HAS_SSL}" == true ]]; then
+  echo "Force-recreating nginx to mount latest TLS certs and configuration..."
+  ${DOCKER} compose --env-file .env -f deploy/docker-compose.yml up -d --force-recreate nginx
+fi
+
+echo "Validating nginx configuration..."
+if ! ${DOCKER} compose --env-file .env -f deploy/docker-compose.yml exec -T nginx nginx -t; then
+  echo "Error: nginx configuration test failed. Recent logs:"
+  ${DOCKER} compose --env-file .env -f deploy/docker-compose.yml logs --tail=60 nginx
+  exit 1
+fi
 
 echo "Waiting for AAHORA health endpoint..."
 READY=false
 for _ in $(seq 1 40); do
-  if curl -fsS http://127.0.0.1/api/health >/dev/null 2>&1; then
-    READY=true
-    break
+  if [[ "${HAS_SSL}" == true ]]; then
+    if curl -fsS --resolve "${DOMAIN}:443:127.0.0.1" "https://${DOMAIN}/api/health" >/dev/null 2>&1; then
+      READY=true
+      break
+    fi
+  else
+    if curl -fsS http://127.0.0.1/api/health >/dev/null 2>&1; then
+      READY=true
+      break
+    fi
   fi
   sleep 2
 done
 
 if [[ "${READY}" != true ]]; then
   echo "Error: AAHORA did not pass health check within 80s. Check logs:"
-  ${DOCKER} compose --env-file .env -f deploy/docker-compose.yml logs --tail=60 aahora
+  ${DOCKER} compose --env-file .env -f deploy/docker-compose.yml logs --tail=60 aahora nginx
   exit 1
 fi
 
 echo ""
 echo "=== AAHORA Deployment Complete ==="
-echo "Live URL: http://127.0.0.1/ (and your server public IP / domain)"
+if [[ "${HAS_SSL}" == true ]]; then
+  echo "Live URL: https://${DOMAIN}/"
+else
+  echo "Live URL: http://127.0.0.1/ (HTTP bootstrap — issue Let's Encrypt cert for ${DOMAIN} to enable HTTPS)"
+fi
 echo "Secrets & config saved in: ${ROOT_DIR}/.env"
 if [[ "${CREATED_PASSCODE}" == true ]]; then
   echo "Note: An initial ADMIN_PASSCODE was generated in .env."
 fi
+echo ""
+echo "To update from Git anytime:"
+echo "  ./deploy/deploy.sh"
 echo ""
 echo "To customize ADMIN_EMAIL & ADMIN_PASSCODE anytime:"
 echo "  nano .env"

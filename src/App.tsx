@@ -7,6 +7,7 @@ import { Layout } from './components/Layout';
 import { PdfStudio } from './components/pdf-studio/PdfStudio';
 import { ToolDirectory } from './components/ToolDirectory';
 import { ToolRunner } from './components/ToolRunner';
+import { Button } from './components/ui';
 import { getCategoryMeta, TOOL_BY_ID } from './data/toolRegistry';
 import { api, setAuthToken } from './lib/api';
 import { recordRecentToolId } from './lib/recentTools';
@@ -226,10 +227,22 @@ export default function App() {
   const [registrationOpen, setRegistrationOpen] = useState(true);
   const [seoSettings, setSeoSettings] = useState<Partial<SeoSettings> | undefined>(undefined);
 
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    if (typeof window === 'undefined') return 'dark';
+    const saved = localStorage.getItem('aahora-theme');
+    return saved === 'light' ? 'light' : 'dark';
+  });
+
   useEffect(() => {
-    document.documentElement.classList.add('dark');
-    localStorage.removeItem('aahora-theme');
-    localStorage.removeItem('toolnova-theme');
+    const root = document.documentElement;
+    root.classList.toggle('dark', theme === 'dark');
+    localStorage.setItem('aahora-theme', theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#090811' : '#FAF9FD');
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
   useEffect(() => {
@@ -458,6 +471,8 @@ export default function App() {
       user={user}
       disabledTools={disabledTools}
       maintenanceMode={maintenanceMode}
+      theme={theme}
+      onToggleTheme={toggleTheme}
     >
       {route.page === 'home' && (
         <HomeView
@@ -534,25 +549,21 @@ export default function App() {
       {route.page === 'terms' && <LegalView type="terms" onNavigate={navigate} />}
       {route.page === 'deploy' && <DeployKitView />}
       {route.page === 'not-found' && (
-        <div className="max-w-xl mx-auto px-6 py-24 text-center space-y-4">
-          <div className="font-mono text-sm font-semibold text-[#A78BFA]">404</div>
-          <h1 className="font-display text-3xl font-bold text-white">Page not found</h1>
-          <p className="text-sm text-slate-400">
-            We couldn&apos;t find <span className="font-mono text-xs">{route.path || 'this page'}</span> on {BRAND_NAME}.
+        <div className="max-w-xl mx-auto px-6 py-28 text-center space-y-5 aa-animate-in">
+          <div className="font-mono text-sm font-medium text-[var(--aa-primary)] tabular-nums">404</div>
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[var(--aa-text)]">
+            Page not found
+          </h1>
+          <p className="text-sm text-[var(--aa-muted)] leading-relaxed">
+            We couldn&apos;t find <span className="font-mono text-xs text-[var(--aa-text)]">{route.path || 'this page'}</span> on {BRAND_NAME}.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <button
-              onClick={() => navigate({ page: 'home' })}
-              className="px-5 py-2.5 rounded-lg bg-[#7654F6] hover:bg-[#6442e8] text-white text-sm font-medium cursor-pointer transition-colors"
-            >
-              Go Home
-            </button>
-            <button
-              onClick={() => navigate({ page: 'tools', category: 'all' })}
-              className="px-5 py-2.5 rounded-lg border border-white/[0.12] text-slate-200 text-sm font-medium cursor-pointer hover:bg-white/[0.06] transition-colors"
-            >
-              Browse AAHORA Tools
-            </button>
+            <Button variant="primary" size="md" onClick={() => navigate({ page: 'home' })}>
+              Return home
+            </Button>
+            <Button variant="secondary" size="md" onClick={() => navigate({ page: 'tools', category: 'all' })}>
+              Browse tools
+            </Button>
           </div>
         </div>
       )}

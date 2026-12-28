@@ -4,7 +4,9 @@ import {
   HelpCircle,
   LayoutDashboard,
   Menu,
+  Moon,
   PenTool,
+  Sun,
   Wrench,
   X,
 } from 'lucide-react';
@@ -13,6 +15,7 @@ import type { AppRoute, UserProfile } from '../types/toolnova';
 import { BrandLogo } from './BrandLogo';
 import { GlobalSearchBar } from './GlobalSearchBar';
 import { ToolIcon } from './ToolIcon';
+import { Button } from './ui';
 
 interface LayoutProps {
   route: AppRoute;
@@ -20,6 +23,8 @@ interface LayoutProps {
   user: UserProfile | null;
   disabledTools?: string[];
   maintenanceMode?: boolean;
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
   children: ReactNode;
 }
 
@@ -31,6 +36,8 @@ export function Layout({
   user,
   disabledTools = [],
   maintenanceMode = false,
+  theme,
+  onToggleTheme,
   children,
 }: LayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -50,9 +57,21 @@ export function Layout({
   const isAdmin = route.page === 'admin';
   const isMarketing = MARKETING_PAGES.has(route.page);
 
+  const themeToggleBtn = (
+    <button
+      type="button"
+      onClick={onToggleTheme}
+      aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+      title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+      className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[var(--aa-muted)] hover:text-[var(--aa-text)] hover:bg-[var(--aa-hover)] transition-colors cursor-pointer shrink-0"
+    >
+      {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+    </button>
+  );
+
   if (isStudio) {
     return (
-      <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#080B13] text-[#F8FAFC]">
+      <div className="h-screen w-screen overflow-hidden flex flex-col bg-[var(--aa-bg)] text-[var(--aa-text)]">
         {children}
       </div>
     );
@@ -60,7 +79,7 @@ export function Layout({
 
   if (isAdmin) {
     return (
-      <div className="min-h-screen w-full bg-[#070A12] text-[#F8FAFC]">
+      <div className="min-h-screen w-full bg-[#090811] text-[#F8F7FF]">
         {children}
       </div>
     );
@@ -68,100 +87,102 @@ export function Layout({
 
   if (isMarketing) {
     const navCls = (active: boolean) =>
-      `transition-colors whitespace-nowrap shrink-0 cursor-pointer py-1 ${
-        active ? 'text-white font-semibold border-b-2 border-[#7654F6]' : 'text-slate-300 hover:text-white'
+      `relative py-1 text-sm whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+        active
+          ? 'text-[var(--aa-text)] font-medium'
+          : 'text-[var(--aa-muted)] hover:text-[var(--aa-text)]'
       }`;
 
+    const navItem = (label: string, active: boolean, onClick: () => void) => (
+      <button type="button" onClick={onClick} className={navCls(active)}>
+        {label}
+        {active && (
+          <span
+            aria-hidden="true"
+            className="absolute left-0 right-0 -bottom-[2px] h-[1.5px] bg-[var(--aa-primary)] rounded-full"
+          />
+        )}
+      </button>
+    );
+
     return (
-      <div className="min-h-screen flex flex-col bg-[#090B14] text-[#F8FAFC]">
-        {/* Clean 3-zone Top Bar Contract */}
-        <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#090B14]/88 backdrop-blur-xl">
-          <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 lg:gap-6">
+      <div className="min-h-screen flex flex-col bg-[var(--aa-bg)] text-[var(--aa-text)] transition-colors duration-200">
+        <header className="sticky top-0 z-40 border-b border-[var(--aa-border)] bg-[var(--aa-bg)]/88 backdrop-blur-xl">
+          <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-6">
             <button
+              type="button"
               onClick={() => onNavigate({ page: 'home' })}
               aria-label="AAHORA Home"
               className="whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <BrandLogo />
+              <BrandLogo size="sm" />
             </button>
 
-            <nav className="hidden xl:flex items-center gap-6 text-sm font-medium shrink-0">
-              <button
-                onClick={() => onNavigate({ page: 'tools', category: 'all' })}
-                className={navCls(route.page === 'tools' && route.category !== 'developer')}
-              >
-                AAHORA Tools
-              </button>
-              <button
-                onClick={() => onNavigate({ page: 'pdf-studio' })}
-                className={navCls(false)}
-              >
-                AAHORA PDF
-              </button>
-              <button
-                onClick={() => onNavigate({ page: 'tools', category: 'developer' })}
-                className={navCls(route.page === 'tools' && route.category === 'developer')}
-              >
-                AAHORA Dev
-              </button>
-              <button
-                onClick={() => onNavigate({ page: 'pricing' })}
-                className={navCls(route.page === 'pricing')}
-              >
-                Pricing
-              </button>
+            <nav className="hidden lg:flex items-center gap-7 shrink-0">
+              {navItem('Tools', route.page === 'tools' && route.category !== 'developer', () =>
+                onNavigate({ page: 'tools', category: 'all' }),
+              )}
+              {navItem('PDF Studio', false, () => onNavigate({ page: 'pdf-studio' }))}
+              {navItem('Developer', route.page === 'tools' && route.category === 'developer', () =>
+                onNavigate({ page: 'tools', category: 'developer' }),
+              )}
+              {navItem('Pricing', route.page === 'pricing', () => onNavigate({ page: 'pricing' }))}
             </nav>
 
-            <div className="hidden md:block flex-1 max-w-md min-w-[200px]">
-              <GlobalSearchBar
-                onNavigate={onNavigate}
-                disabledTools={disabledTools}
-                placeholder="Search any tool or task..."
-              />
-            </div>
-
-            <div className="flex items-center gap-2.5 shrink-0">
-              <button
-                onClick={() => onNavigate(user ? { page: 'dashboard', tab: 'overview' } : { page: 'auth', mode: 'login' })}
-                className="hidden sm:inline-flex items-center px-4 py-2 text-sm font-semibold aa-btn-primary rounded-xl whitespace-nowrap shrink-0 cursor-pointer"
+            <div className="flex items-center gap-2 shrink-0">
+              {themeToggleBtn}
+              <Button
+                variant="primary"
+                size="sm"
+                className="hidden sm:inline-flex"
+                onClick={() =>
+                  onNavigate(user ? { page: 'dashboard', tab: 'overview' } : { page: 'auth', mode: 'login' })
+                }
               >
                 {user ? 'Dashboard' : 'Open Workspace'}
-              </button>
+              </Button>
               <button
+                type="button"
                 onClick={() => setMobileMenuOpen((v) => !v)}
                 aria-label="Toggle navigation menu"
-                className="xl:hidden p-2 rounded-lg text-slate-300 hover:bg-white/[0.07] cursor-pointer"
+                className="lg:hidden w-9 h-9 rounded-lg inline-flex items-center justify-center text-[var(--aa-muted)] hover:text-[var(--aa-text)] hover:bg-[var(--aa-hover)] cursor-pointer"
               >
                 {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
               </button>
             </div>
           </div>
 
-          <div className="md:hidden px-4 pb-3">
-            <GlobalSearchBar
-              onNavigate={onNavigate}
-              disabledTools={disabledTools}
-              placeholder="Search any tool (no exact words needed)..."
-            />
-          </div>
-
           {mobileMenuOpen && (
-            <div className="xl:hidden border-t border-slate-200 dark:border-slate-800 px-6 py-4 space-y-2 bg-white dark:bg-[#111827]">
+            <div className="lg:hidden border-t border-[var(--aa-border)] px-5 py-4 space-y-1 bg-[var(--aa-surface)]">
+              <div className="pb-3">
+                <GlobalSearchBar
+                  onNavigate={(r) => {
+                    onNavigate(r);
+                    setMobileMenuOpen(false);
+                  }}
+                  disabledTools={disabledTools}
+                  placeholder="Search any tool..."
+                />
+              </div>
               {[
-                { label: 'AAHORA Tools', target: { page: 'tools', category: 'all' } as AppRoute },
-                { label: 'AAHORA PDF', target: { page: 'pdf-studio' } as AppRoute },
-                { label: 'AAHORA Dev', target: { page: 'tools', category: 'developer' } as AppRoute },
+                { label: 'All Tools', target: { page: 'tools', category: 'all' } as AppRoute },
+                { label: 'PDF Studio', target: { page: 'pdf-studio' } as AppRoute },
+                { label: 'Developer Tools', target: { page: 'tools', category: 'developer' } as AppRoute },
                 { label: 'Converters', target: { page: 'tools', category: 'converter' } as AppRoute },
                 { label: 'Pricing', target: { page: 'pricing' } as AppRoute },
-                { label: user ? 'Dashboard' : 'Sign In', target: (user ? { page: 'dashboard', tab: 'overview' } : { page: 'auth', mode: 'login' }) as AppRoute },
+                {
+                  label: user ? 'Dashboard' : 'Sign in',
+                  target: (user ? { page: 'dashboard', tab: 'overview' } : { page: 'auth', mode: 'login' }) as AppRoute,
+                },
               ].map((item) => (
                 <button
                   key={item.label}
+                  type="button"
                   onClick={() => {
                     onNavigate(item.target);
                     setMobileMenuOpen(false);
                   }}
-                  className="block w-full text-left py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-[#7654F6] cursor-pointer"
+                  className="block w-full text-left px-2 py-2.5 rounded-lg text-sm font-medium text-[var(--aa-muted)] hover:text-[var(--aa-text)] hover:bg-[var(--aa-hover)] transition-colors cursor-pointer"
                 >
                   {item.label}
                 </button>
@@ -172,52 +193,53 @@ export function Layout({
 
         <main className="flex-1">
           {maintenanceMode && (
-            <div className="border-b border-amber-500/30 bg-amber-500/10 text-amber-200 px-4 py-2 text-xs text-center">
-              Scheduled maintenance is currently in progress. Some server operations may experience brief interruptions.
+            <div className="border-b border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-200 px-4 py-2 text-xs text-center">
+              Scheduled maintenance is in progress. Browser-based tools remain fully available.
             </div>
           )}
           {children}
         </main>
 
-        <footer className="border-t border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#0D101B]">
-          <div className="max-w-[1280px] mx-auto px-6 py-12 grid grid-cols-2 md:grid-cols-5 gap-8 text-sm">
-            <div className="col-span-2">
-              <BrandLogo size="lg" />
-              <p className="mt-3 text-slate-400 max-w-sm leading-relaxed">
-                One Name. Endless Possibilities. Fast, private PDF editing, file conversion, and developer utilities built by AAHORA Technologies.
+        <footer className="border-t border-[var(--aa-border)] bg-[var(--aa-bg-secondary)]/55">
+          <div className="max-w-[1280px] mx-auto px-6 py-14 grid grid-cols-2 md:grid-cols-5 gap-10 text-sm">
+            <div className="col-span-2 space-y-3">
+              <BrandLogo size="md" />
+              <p className="text-[var(--aa-muted)] max-w-sm leading-relaxed text-sm">
+                One Platform. Endless Possibilities. Private browser-first PDF editing, file conversion, and developer utilities built by AAHORA Technologies.
               </p>
             </div>
 
             <div>
-              <div className="font-semibold text-white mb-3">Platform</div>
-              <ul className="space-y-2 text-slate-400">
-                <li><button onClick={() => onNavigate({ page: 'tools', category: 'all' })} className="hover:text-white cursor-pointer">AAHORA Tools</button></li>
-                <li><button onClick={() => onNavigate({ page: 'pdf-studio' })} className="hover:text-white cursor-pointer">AAHORA PDF</button></li>
-                <li><button onClick={() => onNavigate({ page: 'tools', category: 'developer' })} className="hover:text-white cursor-pointer">AAHORA Dev</button></li>
-                <li><button onClick={() => onNavigate({ page: 'tools', category: 'image' })} className="hover:text-white cursor-pointer">Image Tools</button></li>
-                <li><button onClick={() => onNavigate({ page: 'pricing' })} className="hover:text-white cursor-pointer">Pricing</button></li>
+              <div className="font-medium text-[var(--aa-text)] mb-3.5 text-xs tracking-wide">Platform</div>
+              <ul className="space-y-2.5 text-[var(--aa-muted)]">
+                <li><button type="button" onClick={() => onNavigate({ page: 'tools', category: 'all' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">All Tools</button></li>
+                <li><button type="button" onClick={() => onNavigate({ page: 'pdf-studio' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">PDF Studio</button></li>
+                <li><button type="button" onClick={() => onNavigate({ page: 'tools', category: 'developer' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Developer</button></li>
+                <li><button type="button" onClick={() => onNavigate({ page: 'tools', category: 'image' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Image Tools</button></li>
+                <li><button type="button" onClick={() => onNavigate({ page: 'pricing' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Pricing</button></li>
               </ul>
             </div>
 
             <div>
-              <div className="font-semibold text-white mb-3">Account</div>
-              <ul className="space-y-2 text-slate-400">
-                <li><button onClick={() => onNavigate({ page: 'dashboard', tab: 'overview' })} className="hover:text-white cursor-pointer">User Dashboard</button></li>
-                <li><button onClick={() => onNavigate({ page: 'help' })} className="hover:text-white cursor-pointer">Help Center</button></li>
+              <div className="font-medium text-[var(--aa-text)] mb-3.5 text-xs tracking-wide">Resources</div>
+              <ul className="space-y-2.5 text-[var(--aa-muted)]">
+                <li><button type="button" onClick={() => onNavigate({ page: 'dashboard', tab: 'overview' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Dashboard</button></li>
+                <li><button type="button" onClick={() => onNavigate({ page: 'help' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Help Center</button></li>
+                <li><button type="button" onClick={() => onNavigate({ page: 'contact' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Contact</button></li>
               </ul>
             </div>
 
             <div>
-              <div className="font-semibold text-white mb-3">Legal</div>
-              <ul className="space-y-2 text-slate-400">
-                <li><button onClick={() => onNavigate({ page: 'contact' })} className="hover:text-white cursor-pointer">Contact</button></li>
-                <li><button onClick={() => onNavigate({ page: 'privacy' })} className="hover:text-white cursor-pointer">Privacy Policy</button></li>
-                <li><button onClick={() => onNavigate({ page: 'terms' })} className="hover:text-white cursor-pointer">Terms of Service</button></li>
+              <div className="font-medium text-[var(--aa-text)] mb-3.5 text-xs tracking-wide">Legal</div>
+              <ul className="space-y-2.5 text-[var(--aa-muted)]">
+                <li><button type="button" onClick={() => onNavigate({ page: 'privacy' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Privacy Policy</button></li>
+                <li><button type="button" onClick={() => onNavigate({ page: 'terms' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Terms of Service</button></li>
               </ul>
             </div>
           </div>
-          <div className="border-t border-slate-200 dark:border-slate-800/70">
-            <div className="max-w-[1280px] mx-auto px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+
+          <div className="border-t border-[var(--aa-border)]">
+            <div className="max-w-[1280px] mx-auto px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--aa-subtle)]">
               <span>© {new Date().getFullYear()} AAHORA Technologies. Founded by Ahsan Ali.</span>
               <span>Private processing · No watermarks</span>
             </div>
@@ -229,9 +251,10 @@ export function Layout({
 
   // SaaS Workspace Layout (Sidebar + Breadcrumb Header)
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white dark:bg-[#0D101B] border-r border-slate-200 dark:border-slate-800/80">
-      <div className="h-14 px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800/80 shrink-0">
+    <div className="flex flex-col h-full bg-[var(--aa-surface)] dark:bg-[#0D0B17] border-r border-[var(--aa-border)]">
+      <div className="h-14 px-5 flex items-center justify-between border-b border-[var(--aa-border)] shrink-0">
         <button
+          type="button"
           onClick={() => onNavigate({ page: 'home' })}
           aria-label="AAHORA Home"
           className="cursor-pointer"
@@ -239,28 +262,37 @@ export function Layout({
           <BrandLogo size="sm" />
         </button>
         <button
+          type="button"
           onClick={() => setSidebarOpen(false)}
-          className="lg:hidden p-1 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+          className="lg:hidden p-1.5 rounded-lg text-[var(--aa-muted)] hover:text-[var(--aa-text)] hover:bg-[var(--aa-hover)] cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
         <div className="space-y-1">
           <button
-            onClick={() => { onNavigate({ page: 'pdf-studio' }); setSidebarOpen(false); }}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium bg-[#7654F6]/12 text-[#6D4AFF] dark:text-[#A78BFA] hover:bg-[#7654F6]/20 transition-colors cursor-pointer"
+            type="button"
+            onClick={() => {
+              onNavigate({ page: 'pdf-studio' });
+              setSidebarOpen(false);
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium bg-[var(--aa-primary)]/10 text-[var(--aa-primary)] hover:bg-[var(--aa-primary)]/16 transition-colors cursor-pointer"
           >
             <PenTool className="w-4 h-4 shrink-0" />
             <span className="truncate">PDF Studio</span>
           </button>
           <button
-            onClick={() => { onNavigate({ page: 'tools', category: 'all' }); setSidebarOpen(false); }}
+            type="button"
+            onClick={() => {
+              onNavigate({ page: 'tools', category: 'all' });
+              setSidebarOpen(false);
+            }}
             className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
               route.page === 'tools' && (!route.category || route.category === 'all')
-                ? 'bg-slate-100 dark:bg-slate-800/80 text-slate-900 dark:text-white'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-white'
+                ? 'bg-[var(--aa-hover)] text-[var(--aa-text)]'
+                : 'text-[var(--aa-muted)] hover:bg-[var(--aa-hover)] hover:text-[var(--aa-text)]'
             }`}
           >
             <Wrench className="w-4 h-4 shrink-0" />
@@ -269,25 +301,32 @@ export function Layout({
         </div>
 
         <div>
-          <div className="px-3 mb-2 text-xs font-medium text-slate-400 dark:text-slate-500">Categories</div>
+          <div className="px-3 mb-2 text-[11px] font-medium text-[var(--aa-subtle)]">Categories</div>
           <div className="space-y-0.5">
             {TOOL_CATEGORIES.map((cat) => {
               const active = route.page === 'tools' && route.category === cat.id;
               return (
                 <button
                   key={cat.id}
-                  onClick={() => { onNavigate({ page: 'tools', category: cat.id }); setSidebarOpen(false); }}
+                  type="button"
+                  onClick={() => {
+                    onNavigate({ page: 'tools', category: cat.id });
+                    setSidebarOpen(false);
+                  }}
                   className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-sm transition-colors cursor-pointer ${
                     active
-                      ? 'bg-white/[0.08] text-white font-medium'
-                      : 'text-slate-400 hover:bg-white/[0.04] hover:text-white'
+                      ? 'bg-[var(--aa-hover)] text-[var(--aa-text)] font-medium'
+                      : 'text-[var(--aa-muted)] hover:bg-[var(--aa-hover)] hover:text-[var(--aa-text)]'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <ToolIcon name={cat.icon} className="w-4 h-4 shrink-0 opacity-80" />
+                    <ToolIcon
+                      name={cat.icon}
+                      className={`w-4 h-4 shrink-0 ${active ? 'text-[var(--aa-primary)]' : 'opacity-75'}`}
+                    />
                     <span className="truncate">{cat.shortName}</span>
                   </span>
-                  <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                  <span className="text-[11px] font-mono tabular-nums text-[var(--aa-subtle)]">
                     {categoryCounts[cat.id] || 0}
                   </span>
                 </button>
@@ -297,22 +336,30 @@ export function Layout({
         </div>
 
         <div>
-          <div className="px-3 mb-2 text-xs font-medium text-slate-400 dark:text-slate-500">Account</div>
+          <div className="px-3 mb-2 text-[11px] font-medium text-[var(--aa-subtle)]">Account</div>
           <div className="space-y-0.5">
             <button
-              onClick={() => { onNavigate({ page: 'dashboard', tab: 'overview' }); setSidebarOpen(false); }}
+              type="button"
+              onClick={() => {
+                onNavigate({ page: 'dashboard', tab: 'overview' });
+                setSidebarOpen(false);
+              }}
               className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm transition-colors cursor-pointer ${
                 route.page === 'dashboard'
-                  ? 'bg-slate-100 dark:bg-slate-800/80 text-slate-900 dark:text-white font-medium'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/50'
+                  ? 'bg-[var(--aa-hover)] text-[var(--aa-text)] font-medium'
+                  : 'text-[var(--aa-muted)] hover:bg-[var(--aa-hover)] hover:text-[var(--aa-text)]'
               }`}
             >
               <LayoutDashboard className="w-4 h-4 shrink-0" />
               <span>Dashboard</span>
             </button>
             <button
-              onClick={() => { onNavigate({ page: 'help' }); setSidebarOpen(false); }}
-              className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm text-slate-400 hover:bg-slate-800/50 cursor-pointer"
+              type="button"
+              onClick={() => {
+                onNavigate({ page: 'help' });
+                setSidebarOpen(false);
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm text-[var(--aa-muted)] hover:bg-[var(--aa-hover)] hover:text-[var(--aa-text)] cursor-pointer transition-colors"
             >
               <HelpCircle className="w-4 h-4 shrink-0" />
               <span>Help</span>
@@ -321,14 +368,17 @@ export function Layout({
         </div>
       </div>
 
-      <div className="p-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
-        <span className="text-[11px] text-slate-500">AAHORA</span>
+      <div className="p-3.5 border-t border-[var(--aa-border)] flex items-center justify-between gap-2">
         <button
-          onClick={() => onNavigate(user ? { page: 'dashboard', tab: 'settings' } : { page: 'auth', mode: 'login' })}
-          className="text-xs font-medium text-[#A78BFA] hover:underline truncate cursor-pointer"
+          type="button"
+          onClick={() =>
+            onNavigate(user ? { page: 'dashboard', tab: 'settings' } : { page: 'auth', mode: 'login' })
+          }
+          className="text-xs font-medium text-[var(--aa-text)] hover:text-[var(--aa-primary)] truncate cursor-pointer transition-colors"
         >
           {user ? user.name : 'Sign in'}
         </button>
+        {themeToggleBtn}
       </div>
     </div>
   );
@@ -345,35 +395,39 @@ export function Layout({
           : 'Workspace';
 
   return (
-    <div className="min-h-screen flex bg-[#090B14] text-[#F8FAFC]">
+    <div className="min-h-screen flex bg-[var(--aa-bg)] text-[var(--aa-text)] transition-colors duration-200">
       <aside className="hidden lg:block w-60 shrink-0 sticky top-0 h-screen">{sidebarContent}</aside>
 
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-black/60" onClick={() => setSidebarOpen(false)} />
+          <div className="fixed inset-0 bg-black/55 backdrop-blur-xs" onClick={() => setSidebarOpen(false)} />
           <div className="relative w-64 max-w-[85vw] h-full">{sidebarContent}</div>
         </div>
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#090B14]/90 backdrop-blur-xl">
+        <header className="sticky top-0 z-30 border-b border-[var(--aa-border)] bg-[var(--aa-bg)]/90 backdrop-blur-xl">
           <div className="h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
             <div className="flex items-center gap-2 min-w-0 text-sm shrink-0">
               <button
+                type="button"
                 onClick={() => setSidebarOpen(true)}
                 aria-label="Open menu"
-                className="lg:hidden p-1.5 -ml-1.5 rounded-lg text-slate-300 hover:bg-white/[0.07] cursor-pointer"
+                className="lg:hidden p-1.5 -ml-1.5 rounded-lg text-[var(--aa-muted)] hover:text-[var(--aa-text)] hover:bg-[var(--aa-hover)] cursor-pointer"
               >
                 <Menu className="w-5 h-5" />
               </button>
               <button
+                type="button"
                 onClick={() => onNavigate({ page: 'home' })}
-                className="text-slate-400 hover:text-white whitespace-nowrap shrink-0 cursor-pointer font-medium"
+                className="text-[var(--aa-muted)] hover:text-[var(--aa-text)] whitespace-nowrap shrink-0 cursor-pointer font-medium transition-colors"
               >
                 AAHORA
               </button>
-              <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="font-medium text-slate-900 dark:text-white truncate max-w-[140px] sm:max-w-[200px]">{crumbLabel}</span>
+              <ChevronRight className="w-3.5 h-3.5 text-[var(--aa-subtle)] shrink-0" />
+              <span className="font-medium text-[var(--aa-text)] truncate max-w-[140px] sm:max-w-[200px]">
+                {crumbLabel}
+              </span>
             </div>
 
             <div className="hidden md:block flex-1 max-w-md mx-2">
@@ -386,31 +440,30 @@ export function Layout({
 
             <div className="flex items-center gap-2 shrink-0">
               <button
+                type="button"
                 onClick={() => onNavigate({ page: 'pricing' })}
-                className="hidden sm:inline-flex text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white px-2.5 py-1.5 whitespace-nowrap cursor-pointer"
+                className="hidden sm:inline-flex text-xs font-medium text-[var(--aa-muted)] hover:text-[var(--aa-text)] px-2.5 py-1.5 whitespace-nowrap cursor-pointer transition-colors"
               >
                 Pricing
               </button>
-              <button
-                onClick={() => onNavigate({ page: 'pdf-studio' })}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#7654F6] hover:bg-[#6442e8] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Open PDF Studio
-              </button>
+              <div className="hidden sm:block">{themeToggleBtn}</div>
+              <Button variant="primary" size="xs" onClick={() => onNavigate({ page: 'pdf-studio' })}>
+                PDF Studio
+              </Button>
             </div>
           </div>
           <div className="md:hidden px-4 pb-2.5">
             <GlobalSearchBar
               onNavigate={onNavigate}
               disabledTools={disabledTools}
-              placeholder="Search any tool (no exact words needed)..."
+              placeholder="Search any tool..."
             />
           </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
           {maintenanceMode && (
-            <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 px-4 py-2.5 text-xs">
+            <div className="mb-5 rounded-xl border border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-200 px-4 py-2.5 text-xs">
               Scheduled maintenance is currently active. Core in-browser tools remain available.
             </div>
           )}

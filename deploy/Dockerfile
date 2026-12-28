@@ -22,7 +22,13 @@ COPY --from=builder --chown=aahora:aahora /app/dist ./dist
 COPY --from=builder --chown=aahora:aahora /app/server.ts ./server.ts
 COPY --from=builder --chown=aahora:aahora /app/server ./server
 COPY --from=builder --chown=aahora:aahora /app/src ./src
-RUN mkdir -p /data && chown -R aahora:aahora /data
+RUN test -f /app/server.ts \
+ && test -d /app/server \
+ && test -d /app/dist \
+ && test -f /app/src/lib/rbac.ts \
+ && test -f /app/src/lib/seo.ts \
+ && mkdir -p /data \
+ && chown -R aahora:aahora /data
 USER aahora
 EXPOSE 3000
 ENTRYPOINT ["/sbin/tini", "--"]

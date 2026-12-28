@@ -280,71 +280,68 @@ export function HelpView({ onNavigate }: { onNavigate?: (r: AppRoute) => void })
   ];
 
   return (
-    <div className="max-w-4xl mx-auto px-6 py-14 space-y-10">
-      <div className="flex flex-col sm:flex-row sm:items-center gap-5 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]">
-        <BrandEmblem className="w-24 h-24 sm:w-28 sm:h-28" alt="AAHORA Technologies" />
+    <div className="max-w-4xl mx-auto px-6 py-16 space-y-12 aa-animate-in">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-6 pb-8 border-b border-[var(--aa-border)]">
+        <BrandEmblem className="w-20 h-20 sm:w-24 sm:h-24" alt="AAHORA Technologies" />
         <div className="space-y-1.5">
-          <h1 className="font-display text-3xl font-bold text-slate-900 dark:text-white">Help Center</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <h1 className="font-display text-3xl font-semibold text-[var(--aa-text)]">Help Center</h1>
+          <p className="text-sm text-[var(--aa-muted)] leading-relaxed">
             Clear answers about AAHORA PDF Studio, browser privacy, file tools, accounts, and plans.
           </p>
         </div>
       </div>
 
-      <div className="divide-y divide-slate-200 dark:divide-slate-800 border-y border-slate-200 dark:border-slate-800">
+      <div className="divide-y divide-[var(--aa-border)] border-b border-[var(--aa-border)]">
         {faqs.map((f) => (
           <div key={f.q} className="py-5 space-y-1.5">
-            <h2 className="font-display font-semibold text-base text-slate-900 dark:text-white">{f.q}</h2>
-            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">{f.a}</p>
+            <h2 className="font-display font-semibold text-base text-[var(--aa-text)]">{f.q}</h2>
+            <p className="text-sm text-[var(--aa-muted)] leading-relaxed">{f.a}</p>
           </div>
         ))}
       </div>
 
       {onNavigate && (
-        <div className="grid sm:grid-cols-3 gap-5 text-xs">
+        <div className="grid sm:grid-cols-3 gap-8 text-xs">
           <button
+            type="button"
             onClick={() => onNavigate({ page: 'privacy' })}
-            className="group aa-card aa-card-interactive aa-card-rim text-left p-5 rounded-2xl cursor-pointer flex flex-col justify-between gap-4"
+            className="group text-left pt-5 border-t border-[var(--aa-border-strong)] cursor-pointer flex flex-col justify-between gap-3"
           >
             <div>
-              <div className="w-10 h-10 rounded-xl bg-[#7654F6]/12 border border-[#7654F6]/25 flex items-center justify-center mb-3.5 text-[#A78BFA] group-hover:bg-[#7654F6] group-hover:text-white transition-colors">
-                <ShieldCheck className="w-4 h-4" />
-              </div>
-              <div className="font-display text-sm font-semibold text-white">Privacy Policy</div>
-              <p className="text-slate-400 mt-1 leading-relaxed">How browser processing and data safeguards work.</p>
+              <ShieldCheck className="w-4 h-4 text-[var(--aa-primary)] mb-2.5" />
+              <div className="font-display text-sm font-semibold text-[var(--aa-text)]">Privacy Policy</div>
+              <p className="text-[var(--aa-muted)] mt-1 leading-relaxed">How browser processing and data safeguards work.</p>
             </div>
-            <span className="inline-flex items-center gap-1 text-[#A78BFA] font-medium group-hover:text-white transition-colors">
-              Read policy <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
+            <span className="inline-flex items-center gap-1 text-[var(--aa-primary)] font-medium group-hover:underline">
+              Read policy <ArrowRight className="w-3.5 h-3.5" />
             </span>
           </button>
           <button
+            type="button"
             onClick={() => onNavigate({ page: 'terms' })}
-            className="group aa-card aa-card-interactive aa-card-rim text-left p-5 rounded-2xl cursor-pointer flex flex-col justify-between gap-4"
+            className="group text-left pt-5 border-t border-[var(--aa-border-strong)] cursor-pointer flex flex-col justify-between gap-3"
           >
             <div>
-              <div className="w-10 h-10 rounded-xl bg-[#38BDF8]/10 border border-[#38BDF8]/25 flex items-center justify-center mb-3.5 text-[#38BDF8] group-hover:bg-[#38BDF8]/20 transition-colors">
-                <Scale className="w-4 h-4" />
-              </div>
-              <div className="font-display text-sm font-semibold text-white">Terms of Service</div>
-              <p className="text-slate-400 mt-1 leading-relaxed">Acceptable use, quotas, and PDF disclosures.</p>
+              <Scale className="w-4 h-4 text-[var(--aa-primary)] mb-2.5" />
+              <div className="font-display text-sm font-semibold text-[var(--aa-text)]">Terms of Service</div>
+              <p className="text-[var(--aa-muted)] mt-1 leading-relaxed">Acceptable use, quotas, and PDF disclosures.</p>
             </div>
-            <span className="inline-flex items-center gap-1 text-[#38BDF8] font-medium group-hover:text-white transition-colors">
-              Read terms <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
+            <span className="inline-flex items-center gap-1 text-[var(--aa-primary)] font-medium group-hover:underline">
+              Read terms <ArrowRight className="w-3.5 h-3.5" />
             </span>
           </button>
           <button
+            type="button"
             onClick={() => onNavigate({ page: 'contact' })}
-            className="group aa-card aa-card-interactive aa-card-rim text-left p-5 rounded-2xl cursor-pointer flex flex-col justify-between gap-4"
+            className="group text-left pt-5 border-t border-[var(--aa-border-strong)] cursor-pointer flex flex-col justify-between gap-3"
           >
             <div>
-              <div className="w-10 h-10 rounded-xl bg-[#A78BFA]/12 border border-[#A78BFA]/25 flex items-center justify-center mb-3.5 text-[#C4B5FD] group-hover:bg-[#7654F6] group-hover:text-white transition-colors">
-                <Mail className="w-4 h-4" />
-              </div>
-              <div className="font-display text-sm font-semibold text-white">Contact Support</div>
-              <p className="text-slate-400 mt-1 leading-relaxed">Send feedback, bug reports, or privacy requests.</p>
+              <Mail className="w-4 h-4 text-[var(--aa-primary)] mb-2.5" />
+              <div className="font-display text-sm font-semibold text-[var(--aa-text)]">Contact Support</div>
+              <p className="text-[var(--aa-muted)] mt-1 leading-relaxed">Send feedback, bug reports, or privacy requests.</p>
             </div>
-            <span className="inline-flex items-center gap-1 text-[#A78BFA] font-medium group-hover:text-white transition-colors">
-              Open form <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
+            <span className="inline-flex items-center gap-1 text-[var(--aa-primary)] font-medium group-hover:underline">
+              Open form <ArrowRight className="w-3.5 h-3.5" />
             </span>
           </button>
         </div>
@@ -476,27 +473,19 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
 
       <div className="relative max-w-[1200px] mx-auto px-6 py-12 sm:py-16 space-y-10">
         {/* Hero Banner */}
-        <section className="aa-card aa-card-rim rounded-3xl p-7 sm:p-10">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-28 -right-24 w-80 h-80 rounded-full bg-[#7654F6]/16 blur-3xl"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -bottom-24 left-1/3 w-72 h-72 rounded-full bg-[#38BDF8]/10 blur-3xl"
-          />
-          <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-7">
+        <section className="pb-8 border-b border-[var(--aa-border)]">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-7">
             <div className="flex flex-col sm:flex-row sm:items-center gap-6">
-              <BrandEmblem className="w-24 h-24 sm:w-28 sm:h-28" alt="AAHORA Technologies" />
+              <BrandEmblem className="w-20 h-20 sm:w-24 sm:h-24" alt="AAHORA Technologies" />
               <div className="space-y-2 max-w-xl">
-                <div className="text-xs font-semibold text-[#38BDF8]">
+                <div className="text-xs font-medium text-[var(--aa-primary)]">
                   AAHORA Technologies · Support
                 </div>
-                <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-[-0.025em] text-white">
-                  How can we help you today?
+                <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-[-0.025em] text-[var(--aa-text)]">
+                  How can we help?
                 </h1>
-                <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                  Reach the AAHORA team for tool feedback, bug reports, business onboarding, or privacy requests. Every submission creates a tracked support ticket.
+                <p className="text-sm sm:text-base text-[var(--aa-muted)] leading-relaxed">
+                  Reach our team for tool feedback, bug reports, business onboarding, or privacy requests. Every submission creates a tracked ticket.
                 </p>
               </div>
             </div>
@@ -506,10 +495,10 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
                 <button
                   type="button"
                   onClick={() => onNavigate({ page: 'help' })}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.05] border border-white/[0.12] hover:bg-white/[0.1] hover:border-[#7654F6]/45 text-xs font-semibold text-slate-100 transition-all cursor-pointer"
+                  className="aa-btn-secondary inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-medium cursor-pointer"
                 >
-                  <HelpCircle className="w-4 h-4 text-[#A78BFA]" />
-                  Browse Help Center
+                  <HelpCircle className="w-4 h-4 text-[var(--aa-primary)]" />
+                  Help Center
                 </button>
               </div>
             )}
@@ -517,18 +506,18 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
         </section>
 
         {/* Main 12-Column Split */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left Column: Topic Selector + Guidance */}
-          <aside className="lg:col-span-5 space-y-5">
-            <div className="aa-card rounded-3xl p-6 sm:p-7 space-y-4">
+          <aside className="lg:col-span-5 space-y-6">
+            <div className="space-y-3">
               <div>
-                <h2 className="font-display text-lg font-semibold text-white">Choose a topic</h2>
-                <p className="text-xs text-slate-400 mt-1">
-                  Selecting a topic helps organize your message and pre-fills the subject line.
+                <h2 className="font-display text-base font-semibold text-[var(--aa-text)]">Choose a topic</h2>
+                <p className="text-xs text-[var(--aa-muted)] mt-0.5">
+                  Helps route your message and pre-fills the subject line.
                 </p>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="divide-y divide-[var(--aa-border)] border-y border-[var(--aa-border)]">
                 {CONTACT_TOPICS.map((item) => {
                   const Icon = item.icon;
                   const active = item.id === topic;
@@ -537,28 +526,18 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
                       key={item.id}
                       type="button"
                       onClick={() => handleSelectTopic(item.id)}
-                      className={`w-full text-left p-3.5 rounded-2xl border transition-all duration-200 flex items-center gap-3.5 cursor-pointer ${
-                        active
-                          ? 'bg-[#7654F6]/14 border-[#7654F6]/60 shadow-[inset_0_1px_0_rgba(196,181,253,0.2)]'
-                          : 'bg-white/[0.02] border-white/[0.07] hover:bg-white/[0.05] hover:border-white/[0.14]'
+                      className={`w-full text-left py-3.5 px-2 transition-colors flex items-center gap-3.5 cursor-pointer ${
+                        active ? 'bg-[var(--aa-primary)]/8' : 'hover:bg-[var(--aa-hover)]'
                       }`}
                     >
-                      <div
-                        className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
-                          active
-                            ? 'bg-[#7654F6] border-[#A78BFA]/60 text-white'
-                            : 'bg-white/[0.04] border-white/[0.08] ' + item.accent
-                        }`}
-                      >
-                        <Icon className="w-4 h-4" />
-                      </div>
+                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[var(--aa-primary)]' : 'text-[var(--aa-subtle)]'}`} />
                       <div className="min-w-0 flex-1">
-                        <div className={`text-sm font-semibold ${active ? 'text-white' : 'text-slate-200'}`}>
+                        <div className="text-sm font-medium text-[var(--aa-text)]">
                           {item.label}
                         </div>
-                        <div className="text-xs text-slate-400 truncate">{item.desc}</div>
+                        <div className="text-xs text-[var(--aa-muted)] truncate">{item.desc}</div>
                       </div>
-                      {active && <Check className="w-4 h-4 text-[#C4B5FD] shrink-0" />}
+                      {active && <Check className="w-4 h-4 text-[var(--aa-primary)] shrink-0" />}
                     </button>
                   );
                 })}
@@ -691,41 +670,41 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
             ) : (
               <form
                 onSubmit={submit}
-                className="aa-card-featured aa-card-rim rounded-3xl p-7 sm:p-9 space-y-6"
+                className="aa-card rounded-2xl p-7 sm:p-9 space-y-6"
               >
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-white/[0.08]">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--aa-border)]">
                   <div>
-                    <h2 className="font-display text-xl font-bold text-white">Send a message</h2>
-                    <p className="text-xs text-slate-400 mt-1">
-                      Topic: <span className="text-[#C4B5FD] font-medium">{selectedTopic.label}</span>
+                    <h2 className="font-display text-xl font-semibold text-[var(--aa-text)]">Send a message</h2>
+                    <p className="text-xs text-[var(--aa-muted)] mt-0.5">
+                      Topic: <span className="text-[var(--aa-primary)] font-medium">{selectedTopic.label}</span>
                     </p>
                   </div>
-                  <span className="text-xs text-slate-500">All fields required</span>
+                  <span className="text-xs text-[var(--aa-subtle)]">All fields required</span>
                 </div>
 
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label htmlFor="contact-name" className="block text-xs font-medium text-slate-300">
+                    <label htmlFor="contact-name" className="block text-xs font-medium text-[var(--aa-muted)]">
                       Your name
                     </label>
                     <div className="relative">
-                      <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <User className="w-4 h-4 text-[var(--aa-subtle)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         id="contact-name"
                         required
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="Full name"
-                        className="aa-input w-full h-11 pl-10 pr-3.5 rounded-xl text-sm"
+                        className="aa-field w-full h-10.5 pl-10 pr-3.5 rounded-lg text-sm"
                       />
                     </div>
                   </div>
                   <div className="space-y-1.5">
-                    <label htmlFor="contact-email" className="block text-xs font-medium text-slate-300">
+                    <label htmlFor="contact-email" className="block text-xs font-medium text-[var(--aa-muted)]">
                       Email address
                     </label>
                     <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Mail className="w-4 h-4 text-[var(--aa-subtle)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         id="contact-email"
                         required
@@ -733,14 +712,14 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="you@example.com"
-                        className="aa-input w-full h-11 pl-10 pr-3.5 rounded-xl text-sm"
+                        className="aa-field w-full h-10.5 pl-10 pr-3.5 rounded-lg text-sm"
                       />
                     </div>
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <label htmlFor="contact-subject" className="block text-xs font-medium text-slate-300">
+                  <label htmlFor="contact-subject" className="block text-xs font-medium text-[var(--aa-muted)]">
                     Subject
                   </label>
                   <input
@@ -749,16 +728,16 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
                     placeholder="Briefly summarize how we can help"
-                    className="aa-input w-full h-11 px-3.5 rounded-xl text-sm"
+                    className="aa-field w-full h-10.5 px-3.5 rounded-lg text-sm"
                   />
                 </div>
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <label htmlFor="contact-message" className="block text-xs font-medium text-slate-300">
+                    <label htmlFor="contact-message" className="block text-xs font-medium text-[var(--aa-muted)]">
                       Message
                     </label>
-                    <span className={`text-[11px] font-mono tabular-nums ${message.trim().length >= 10 ? 'text-slate-400' : 'text-slate-500'}`}>
+                    <span className="text-[11px] font-mono tabular-nums text-[var(--aa-subtle)]">
                       {message.length} chars{message.trim().length < 10 ? ' · min 10' : ''}
                     </span>
                   </div>
@@ -769,12 +748,12 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
                     placeholder="Share the tool name, what you expected to happen, or details about your request..."
-                    className="aa-input w-full h-44 p-3.5 rounded-xl text-sm leading-relaxed resize-y"
+                    className="aa-field w-full h-44 p-3.5 rounded-lg text-sm leading-relaxed resize-y"
                   />
                 </div>
 
                 {error && (
-                  <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/35 text-xs text-red-300">
+                  <div className="p-3.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-xs text-rose-700 dark:text-rose-300">
                     {error}
                   </div>
                 )}
@@ -783,13 +762,13 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
                   <button
                     type="submit"
                     disabled={busy}
-                    className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#7654F6] hover:bg-[#6442e8] disabled:opacity-60 text-white text-sm font-semibold shadow-[0_10px_28px_rgba(118,84,246,0.35)] transition-all cursor-pointer"
+                    className="aa-btn-primary inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg disabled:opacity-60 text-sm font-medium cursor-pointer"
                   >
                     <Send className="w-4 h-4" />
-                    {busy ? 'Sending message...' : 'Send Message'}
+                    {busy ? 'Sending...' : 'Send message'}
                   </button>
-                  <p className="text-xs text-slate-400">
-                    Operated by AAHORA Technologies · Founded by Ahsan Ali
+                  <p className="text-xs text-[var(--aa-subtle)]">
+                    AAHORA Technologies · Founded by Ahsan Ali
                   </p>
                 </div>
               </form>
@@ -1082,13 +1061,12 @@ const DOCKER_COMPOSE = `services:
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - certbot_www:/var/www/certbot:ro
-      - certbot_conf:/etc/letsencrypt:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
 
 volumes:
   aahora_data:
   postgres_data:
   certbot_www:
-  certbot_conf:
 `;
 
 export function DeployKitView() {

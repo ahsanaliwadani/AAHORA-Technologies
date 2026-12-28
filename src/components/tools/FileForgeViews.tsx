@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import JSZip from 'jszip';
-import { ArrowDown, ArrowUp, Download, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, Trash2 } from 'lucide-react';
+import { FileDropzone } from '../ui';
 import { computeHashes, downloadBlob, downloadText, formatBytes, hexToRgb, rgbToHsl } from '../../lib/devUtils';
 import { readFileAsDataUrl, transformImage, type ProcessedImageResult } from '../../lib/imageUtils';
 import {
@@ -99,12 +100,11 @@ function PdfUtilityView({ toolId }: { toolId: string }) {
   const [pageOrder, setPageOrder] = useState<number[]>([]);
   const [renderedImages, setRenderedImages] = useState<Array<{ pageNumber: number; dataUrl: string; blob: Blob }>>([]);
 
-  const handleFiles = async (incoming: FileList | null) => {
-    if (!incoming?.length) return;
+  const handleFileArray = async (list: File[]) => {
+    if (!list.length) return;
     setError('');
     setStatusMsg('');
     setRenderedImages([]);
-    const list = Array.from(incoming);
     setFiles((prev) => (toolId === 'merge-pdf' || toolId === 'jpg-to-pdf' ? [...prev, ...list] : [list[0]]));
 
     const first = list[0];
@@ -248,41 +248,37 @@ function PdfUtilityView({ toolId }: { toolId: string }) {
 
   return (
     <div className="space-y-5">
-      <label className="flex flex-col items-center justify-center p-8 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111827] hover:border-[#7654F6] transition-colors cursor-pointer text-center">
-        <Upload className="w-6 h-6 text-[#7654F6] dark:text-[#A78BFA] mb-2" />
-        <div className="text-sm font-medium text-slate-900 dark:text-white">
-          {toolId === 'jpg-to-pdf'
-            ? 'Select JPG, PNG, or WebP images'
+      <FileDropzone
+        accept={toolId === 'jpg-to-pdf' ? 'image/*' : 'application/pdf,.pdf'}
+        multiple={toolId === 'merge-pdf' || toolId === 'jpg-to-pdf'}
+        files={[]}
+        onFilesSelected={handleFileArray}
+        title={
+          toolId === 'jpg-to-pdf'
+            ? 'Drop JPG, PNG, or WebP images here'
             : toolId === 'merge-pdf'
-              ? 'Select multiple PDF files to merge'
-              : 'Select a PDF file'}
-        </div>
-        <div className="text-xs text-slate-500 mt-1">Processed locally in your browser. Files never leave your device.</div>
-        <input
-          type="file"
-          accept={toolId === 'jpg-to-pdf' ? 'image/*' : 'application/pdf,.pdf'}
-          multiple={toolId === 'merge-pdf' || toolId === 'jpg-to-pdf'}
-          onChange={(e) => handleFiles(e.target.files)}
-          className="hidden"
-        />
-      </label>
+              ? 'Drop PDF files here to merge'
+              : 'Drop a PDF file here, or browse'
+        }
+        description="Processed privately in your browser"
+      />
 
       {files.length > 0 && (
-        <div className="aa-output-card rounded-2xl divide-y divide-white/[0.06] overflow-hidden">
+        <div className="aa-output-card rounded-xl divide-y divide-[var(--aa-border)] overflow-hidden">
           {files.map((f, idx) => (
-            <div key={`${f.name}-${idx}`} className="px-4 py-3 flex items-center justify-between gap-3 text-sm hover:bg-white/[0.025]">
+            <div key={`${f.name}-${idx}`} className="px-4 py-3 flex items-center justify-between gap-3 text-sm hover:bg-[var(--aa-hover)]">
               <div className="min-w-0 truncate">
-                <span className="font-medium text-white">{f.name}</span>
-                <span className="ml-2 text-xs text-slate-400 tabular-nums">{formatBytes(f.size)}</span>
+                <span className="font-medium text-[var(--aa-text)]">{f.name}</span>
+                <span className="ml-2 text-xs text-[var(--aa-subtle)] tabular-nums">{formatBytes(f.size)}</span>
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 {(toolId === 'merge-pdf' || toolId === 'jpg-to-pdf') && (
                   <>
-                    <button onClick={() => moveFile(idx, -1)} className="p-1.5 rounded-lg hover:bg-white/[0.08] text-slate-300 cursor-pointer"><ArrowUp className="w-3.5 h-3.5" /></button>
-                    <button onClick={() => moveFile(idx, 1)} className="p-1.5 rounded-lg hover:bg-white/[0.08] text-slate-300 cursor-pointer"><ArrowDown className="w-3.5 h-3.5" /></button>
+                    <button type="button" onClick={() => moveFile(idx, -1)} className="p-1.5 rounded-lg hover:bg-[var(--aa-hover)] text-[var(--aa-muted)] cursor-pointer"><ArrowUp className="w-3.5 h-3.5" /></button>
+                    <button type="button" onClick={() => moveFile(idx, 1)} className="p-1.5 rounded-lg hover:bg-[var(--aa-hover)] text-[var(--aa-muted)] cursor-pointer"><ArrowDown className="w-3.5 h-3.5" /></button>
                   </>
                 )}
-                <button onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))} className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/15 cursor-pointer">
+                <button type="button" onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))} className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 cursor-pointer">
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -505,13 +501,19 @@ function ImageUtilityView({ toolId }: { toolId: string }) {
 
   return (
     <div className="space-y-5">
-      <label className="flex flex-col items-center justify-center p-8 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111827] hover:border-[#7654F6] cursor-pointer text-center">
-        <Upload className="w-6 h-6 text-[#7654F6] dark:text-[#A78BFA] mb-2" />
-        <div className="text-sm font-medium text-slate-900 dark:text-white">
-          {toolId === 'svg-to-png' ? 'Upload an SVG file' : 'Upload a PNG, JPG, WebP, or GIF image'}
-        </div>
-        <input type="file" accept={toolId === 'svg-to-png' ? '.svg,image/svg+xml' : 'image/*'} onChange={(e) => handleFile(e.target.files?.[0])} className="hidden" />
-      </label>
+      <FileDropzone
+        accept={toolId === 'svg-to-png' ? '.svg,image/svg+xml' : 'image/*'}
+        multiple={false}
+        files={file ? [file] : []}
+        onFilesSelected={(list) => handleFile(list[0])}
+        onRemoveFile={() => {
+          setFile(null);
+          setPreviewSrc('');
+          setResult(null);
+        }}
+        title={toolId === 'svg-to-png' ? 'Drop an SVG file here, or browse' : 'Drop an image here, or browse'}
+        description="PNG, JPG, WebP, or GIF · stays on your device"
+      />
 
       {file && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -674,11 +676,16 @@ function TextFileMergerView() {
 
   return (
     <div className="space-y-4">
-      <label className="aa-output-card flex flex-col items-center p-8 rounded-2xl border-dashed border-2 border-white/[0.15] hover:border-[#7654F6]/65 cursor-pointer transition-colors">
-        <Upload className="w-5 h-5 text-[#C4B5FD] mb-1.5" />
-        <span className="text-sm font-medium text-white">Select multiple .txt, .md, .csv, or .log files</span>
-        <input type="file" multiple accept=".txt,.md,.csv,.log,.json" onChange={(e) => setFiles(Array.from(e.target.files || []))} className="hidden" />
-      </label>
+      <FileDropzone
+        accept=".txt,.md,.csv,.log,.json"
+        multiple
+        files={files}
+        onFilesSelected={(incoming) => setFiles(incoming)}
+        onRemoveFile={(i) => setFiles((prev) => prev.filter((_, idx) => idx !== i))}
+        onClearAll={() => setFiles([])}
+        title="Drop text files here to merge"
+        description=".txt, .md, .csv, .log, or .json · stays in your browser"
+      />
       <div className="aa-output-card rounded-2xl p-3 flex flex-wrap items-center gap-2.5">
         <input value={separator} onChange={(e) => setSeparator(e.target.value)} className={`${wbInputSmCls} w-56 font-mono`} />
         <button onClick={handleMerge} disabled={!files.length} className={`${wbBtnPrimaryCls} h-9 px-4`}>Merge {files.length} Files</button>
@@ -711,8 +718,8 @@ function FileSizeConverterView() {
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {Object.entries(multipliers).map(([k, mult]) => (
           <div key={k} className="aa-output-card p-4 rounded-2xl">
-            <div className="text-[11px] font-medium text-slate-400">{k}</div>
-            <div className="font-mono text-base font-semibold text-white tabular-nums mt-1">{(bytes / mult).toLocaleString(undefined, { maximumFractionDigits: 4 })}</div>
+            <div className="text-[11px] font-medium text-[var(--aa-muted)]">{k}</div>
+            <div className="font-mono text-base font-semibold text-[var(--aa-text)] tabular-nums mt-1">{(bytes / mult).toLocaleString(undefined, { maximumFractionDigits: 4 })}</div>
           </div>
         ))}
       </div>
@@ -737,20 +744,22 @@ function FileMetadataView() {
 
   return (
     <div className="space-y-4">
-      <label className="aa-output-card flex flex-col items-center p-10 rounded-2xl border-dashed border-2 border-white/[0.15] hover:border-[#7654F6]/65 cursor-pointer transition-colors">
-        <Upload className="w-6 h-6 text-[#C4B5FD] mb-2" />
-        <span className="text-sm font-semibold text-white">Select any file to inspect locally</span>
-        <input type="file" onChange={(e) => inspect(e.target.files?.[0])} className="hidden" />
-      </label>
+      <FileDropzone
+        multiple={false}
+        files={[]}
+        onFilesSelected={(incoming) => inspect(incoming[0])}
+        title="Drop any file here to inspect locally"
+        description="Reads MIME type, size, modified date & SHA-256 checksum in your browser"
+      />
       {info && (
         <div className="aa-output-card p-5 rounded-2xl space-y-3 text-sm">
-          <div className="flex justify-between gap-4 border-b border-white/[0.06] pb-2.5"><span className="text-slate-400">Filename</span><span className="font-mono text-white break-all">{info.name}</span></div>
-          <div className="flex justify-between gap-4 border-b border-white/[0.06] pb-2.5"><span className="text-slate-400">MIME Type</span><span className="font-mono text-white">{info.type}</span></div>
-          <div className="flex justify-between gap-4 border-b border-white/[0.06] pb-2.5"><span className="text-slate-400">Size</span><span className="font-mono text-white tabular-nums">{formatBytes(info.size)} ({info.size.toLocaleString()} bytes)</span></div>
-          <div className="flex justify-between gap-4 border-b border-white/[0.06] pb-2.5"><span className="text-slate-400">Last Modified</span><span className="font-mono text-xs text-slate-200">{info.modified}</span></div>
+          <div className="flex justify-between gap-4 border-b border-[var(--aa-border)] pb-2.5"><span className="text-[var(--aa-muted)]">Filename</span><span className="font-mono text-[var(--aa-text)] break-all">{info.name}</span></div>
+          <div className="flex justify-between gap-4 border-b border-[var(--aa-border)] pb-2.5"><span className="text-[var(--aa-muted)]">MIME Type</span><span className="font-mono text-[var(--aa-text)]">{info.type}</span></div>
+          <div className="flex justify-between gap-4 border-b border-[var(--aa-border)] pb-2.5"><span className="text-[var(--aa-muted)]">Size</span><span className="font-mono text-[var(--aa-text)] tabular-nums">{formatBytes(info.size)} ({info.size.toLocaleString()} bytes)</span></div>
+          <div className="flex justify-between gap-4 border-b border-[var(--aa-border)] pb-2.5"><span className="text-[var(--aa-muted)]">Last Modified</span><span className="font-mono text-xs text-[var(--aa-muted)]">{info.modified}</span></div>
           <div className="space-y-1.5">
-            <span className="text-slate-400 text-xs font-medium">SHA-256 Checksum</span>
-            <div className="flex items-center justify-between gap-2 font-mono text-xs text-[#C4B5FD] break-all bg-[#090C16] border border-white/[0.08] p-3 rounded-xl">{info.sha256} <CopyButton text={info.sha256} /></div>
+            <span className="text-[var(--aa-muted)] text-xs font-medium">SHA-256 Checksum</span>
+            <div className="flex items-center justify-between gap-2 font-mono text-xs text-[var(--aa-primary)] break-all bg-[var(--aa-bg-secondary)] border border-[var(--aa-border)] p-3 rounded-xl">{info.sha256} <CopyButton text={info.sha256} /></div>
           </div>
         </div>
       )}

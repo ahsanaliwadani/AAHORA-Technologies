@@ -5,6 +5,7 @@ import { getRecentToolIds } from '../lib/recentTools';
 import { searchTools } from '../lib/toolSearch';
 import type { AppRoute, ToolCategoryId, ToolOverrideConfig } from '../types/toolnova';
 import { ToolIcon } from './ToolIcon';
+import { Button, SelectMenu, Tabs, type TabOption } from './ui';
 
 interface ToolDirectoryProps {
   initialCategory?: ToolCategoryId | 'all';
@@ -56,7 +57,7 @@ export function ToolDirectory({
             }
           : t;
       }),
-    [disabledSet, toolOverrides]
+    [disabledSet, toolOverrides],
   );
 
   const categoryCounts = useMemo(() => {
@@ -67,8 +68,27 @@ export function ToolDirectory({
 
   const activeRecentCount = useMemo(
     () => recentIds.filter((id) => activeTools.some((t) => t.id === id)).length,
-    [recentIds, activeTools]
+    [recentIds, activeTools],
   );
+
+  const categoryTabs = useMemo<TabOption<ToolCategoryId | 'all' | 'favorites' | 'recent'>[]>(() => {
+    const list: TabOption<ToolCategoryId | 'all' | 'favorites' | 'recent'>[] = [
+      { id: 'all', label: 'All', count: activeTools.length },
+    ];
+    if (activeRecentCount > 0) {
+      list.push({
+        id: 'recent',
+        label: 'Recent',
+        count: activeRecentCount,
+        icon: <History className="w-3.5 h-3.5" />,
+      });
+    }
+    list.push({ id: 'favorites', label: 'Favorites', count: favorites.length });
+    for (const cat of TOOL_CATEGORIES) {
+      list.push({ id: cat.id, label: cat.shortName, count: categoryCounts[cat.id] || 0 });
+    }
+    return list;
+  }, [activeTools.length, activeRecentCount, favorites.length, categoryCounts]);
 
   const filtered = useMemo(() => {
     const base = searchTools(query, { disabledIds: disabledSet })
@@ -109,150 +129,110 @@ export function ToolDirectory({
 
   const heading =
     category === 'all'
-      ? 'All Tools'
+      ? 'All tools'
       : category === 'favorites'
-        ? 'Favorite Tools'
+        ? 'Favorites'
         : category === 'recent'
-          ? 'Recently Opened'
+          ? 'Recently opened'
           : TOOL_CATEGORIES.find((c) => c.id === category)?.name || 'Tools';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 aa-animate-in">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">{heading}</h1>
-          <p className="text-sm text-slate-400 mt-1 tabular-nums">
-            Showing {filtered.length} of {activeTools.length} working tools ready to run.
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[var(--aa-text)]">
+            {heading}
+          </h1>
+          <p className="text-sm text-[var(--aa-muted)] mt-1 tabular-nums">
+            {filtered.length} of {activeTools.length} utilities ready to run
           </p>
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="relative flex-1 min-w-[220px] sm:w-72">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="relative flex-1 min-w-[220px] sm:w-64">
+            <Search className="w-4 h-4 text-[var(--aa-subtle)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Smart search (no exact words needed)..."
-              className="aa-field w-full pl-9 pr-8 h-9 rounded-xl text-sm"
+              placeholder="Filter tools..."
+              className="aa-field w-full pl-9 pr-8 h-10 rounded-lg text-sm"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Clear filter"
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-[var(--aa-subtle)] hover:text-[var(--aa-text)] cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
 
-          <div className="inline-flex p-0.5 rounded-xl bg-[#0D111E] border border-white/[0.08] text-xs">
-            {(['all', 'browser', 'server'] as const).map((mode) => (
-              <button
-                key={mode}
-                onClick={() => setProcessingFilter(mode)}
-                className={`px-2.5 py-1.5 rounded-lg font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                  processingFilter === mode
-                    ? 'bg-[#7654F6] text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {mode === 'all' ? 'All Modes' : mode === 'browser' ? 'Browser' : 'Server/Hybrid'}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            variant="segmented"
+            value={processingFilter}
+            onChange={(v) => setProcessingFilter(v as 'all' | 'browser' | 'server')}
+            ariaLabel="Processing mode filter"
+            items={[
+              { id: 'all', label: 'All' },
+              { id: 'browser', label: 'Browser' },
+              { id: 'server', label: 'Server' },
+            ]}
+          />
 
-          <select
-            aria-label="Sort tools"
+          <SelectMenu<SortOption>
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortOption)}
-            className="aa-select h-9 px-3 rounded-xl text-xs font-medium text-slate-200 cursor-pointer"
-          >
-            <option value="recommended">Sort: Recommended</option>
-            <option value="az">Sort: Name (A–Z)</option>
-            <option value="browser">Sort: Browser first</option>
-          </select>
+            onChange={setSortBy}
+            align="right"
+            ariaLabel="Sort tools"
+            className="w-44"
+            options={[
+              { value: 'recommended', label: 'Recommended', description: 'Most useful first' },
+              { value: 'az', label: 'Name (A–Z)', description: 'Alphabetical order' },
+              { value: 'browser', label: 'Browser first', description: 'Private local tools' },
+            ]}
+          />
         </div>
       </div>
 
-      {/* Category Filter Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-2">
-        <button
-          onClick={() => setCategory('all')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer tabular-nums ${
-            category === 'all'
-              ? 'bg-[#7654F6] text-white'
-              : 'bg-[#0D111E] border border-white/[0.08] text-slate-300 hover:border-[#7654F6]/50 hover:text-white'
-          }`}
-        >
-          All ({activeTools.length})
-        </button>
-        {activeRecentCount > 0 && (
-          <button
-            onClick={() => setCategory('recent')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer tabular-nums ${
-              category === 'recent'
-                ? 'bg-[#7654F6] text-white'
-                : 'bg-[#0D111E] border border-white/[0.08] text-slate-300 hover:border-[#7654F6]/50 hover:text-white'
-            }`}
-          >
-            <History className="w-3 h-3 text-[#38BDF8]" />
-            Recent ({activeRecentCount})
-          </button>
-        )}
-        <button
-          onClick={() => setCategory('favorites')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer tabular-nums ${
-            category === 'favorites'
-              ? 'bg-[#7654F6] text-white'
-              : 'bg-[#0D111E] border border-white/[0.08] text-slate-300 hover:border-[#7654F6]/50 hover:text-white'
-          }`}
-        >
-          Favorites ({favorites.length})
-        </button>
-        {TOOL_CATEGORIES.map((cat) => (
-          <button
-            key={cat.id}
-            onClick={() => setCategory(cat.id)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer tabular-nums ${
-              category === cat.id
-                ? 'bg-[#7654F6] text-white'
-                : 'bg-[#0D111E] border border-white/[0.08] text-slate-300 hover:border-[#7654F6]/50 hover:text-white'
-            }`}
-          >
-            {cat.shortName} <span className="opacity-65 ml-0.5">{categoryCounts[cat.id] || 0}</span>
-          </button>
-        ))}
-      </div>
+      {/* Minimal Scrollable Underline Category Tabs */}
+      <Tabs
+        variant="underline"
+        value={category}
+        onChange={setCategory}
+        items={categoryTabs}
+        ariaLabel="Tool categories"
+      />
 
-      {/* Results Grid */}
+      {/* Open Hairline Directory Grid */}
       {filtered.length === 0 ? (
-        <div className="aa-card rounded-2xl p-12 text-center">
-          <div className="font-display text-base font-semibold text-white">No matching tools found</div>
-          <p className="text-sm text-slate-400 mt-1.5">
-            Try clearing your search filter or choosing another category.
+        <div className="py-20 text-center space-y-3 border border-[var(--aa-border)] rounded-2xl bg-[var(--aa-surface)]">
+          <div className="font-display text-base font-semibold text-[var(--aa-text)]">
+            No matching tools found
+          </div>
+          <p className="text-sm text-[var(--aa-muted)]">
+            Try clearing your search query or choosing another category.
           </p>
-          <button
-            onClick={() => {
-              setQuery('');
-              setCategory('all');
-              setProcessingFilter('all');
-              setSortBy('recommended');
-            }}
-            className="mt-5 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#7654F6] hover:bg-[#6442e8] transition-colors cursor-pointer"
-          >
-            Reset Filters
-          </button>
+          <div className="pt-2">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setQuery('');
+                setCategory('all');
+                setProcessingFilter('all');
+                setSortBy('recommended');
+              }}
+            >
+              Reset filters
+            </Button>
+          </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {filtered.map((t, idx) => {
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 border-t border-[var(--aa-border)]">
+          {filtered.map((t) => {
             const isFav = favSet.has(t.id);
-            const isCyan = t.processing !== 'browser' || idx % 4 === 2;
-            const iconBox = isCyan
-              ? 'bg-[#38BDF8]/10 border-[#38BDF8]/25 text-[#38BDF8] group-hover:bg-[#38BDF8]/18 group-hover:border-[#38BDF8]/50'
-              : 'bg-[#7654F6]/12 border-[#7654F6]/25 text-[#A78BFA] group-hover:bg-[#7654F6] group-hover:border-[#A78BFA]/60 group-hover:text-white';
             const openTool = () =>
               t.id === 'pdf-studio'
                 ? onNavigate({ page: 'pdf-studio' })
@@ -261,65 +241,59 @@ export function ToolDirectory({
             return (
               <div
                 key={t.id}
-                className="group aa-card aa-card-interactive aa-card-rim rounded-2xl p-6 flex flex-col justify-between min-h-[208px]"
+                className="group p-5 sm:p-6 border-b border-[var(--aa-border)] md:odd:border-r xl:odd:border-r-0 xl:[&:not(:nth-child(3n))]:border-r flex flex-col justify-between min-h-[184px] hover:bg-[var(--aa-hover)] transition-colors"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3 mb-4">
                     <button
                       type="button"
                       onClick={openTool}
-                      className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-all duration-200 cursor-pointer shrink-0 ${iconBox}`}
+                      className="w-9 h-9 rounded-lg bg-[var(--aa-bg-secondary)] border border-[var(--aa-border)] flex items-center justify-center text-[var(--aa-primary)] group-hover:bg-[var(--aa-primary)] group-hover:text-white group-hover:border-[var(--aa-primary)] transition-colors cursor-pointer shrink-0"
                       aria-label={`Open ${t.name}`}
                     >
-                      <ToolIcon name={t.icon} className="w-5 h-5" />
+                      <ToolIcon name={t.icon} className="w-4.5 h-4.5" />
                     </button>
-                    <div className="flex items-center gap-2 pt-0.5">
-                      <div className="text-[11px] font-medium text-slate-400 text-right leading-tight">
-                        <span>{t.subcategory}</span>
-                        <span aria-hidden="true" className="mx-1.5 text-slate-600">
-                          ·
-                        </span>
-                        <span className={t.processing === 'browser' ? 'text-slate-300' : 'text-[#38BDF8]'}>
-                          {t.processing === 'browser' ? 'Browser' : t.processing === 'server' ? 'Server' : 'Hybrid'}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onToggleFavorite(t.id)}
-                        aria-label={isFav ? 'Remove from favorites' : 'Add to favorites'}
-                        className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                          isFav
-                            ? 'text-amber-400 bg-amber-400/10 border-amber-400/30'
-                            : 'text-slate-500 border-transparent hover:text-amber-400 hover:bg-white/[0.04]'
-                        }`}
-                      >
-                        <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onToggleFavorite(t.id)}
+                      aria-label={isFav ? 'Remove from favorites' : 'Add to favorites'}
+                      className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                        isFav
+                          ? 'text-amber-500 bg-amber-500/10'
+                          : 'text-[var(--aa-subtle)] hover:text-amber-500 hover:bg-[var(--aa-hover)]'
+                      }`}
+                    >
+                      <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-amber-500' : ''}`} />
+                    </button>
                   </div>
                   <button type="button" onClick={openTool} className="text-left w-full cursor-pointer">
-                    <h3 className="font-display text-[17px] font-semibold tracking-[-0.015em] text-white group-hover:text-[#C4B5FD] transition-colors">
+                    <h3 className="font-display text-base font-semibold text-[var(--aa-text)]">
                       {t.name}
                     </h3>
-                    <p className="mt-2 text-sm text-slate-400 leading-relaxed line-clamp-2">
+                    <p className="mt-1.5 text-sm text-[var(--aa-muted)] leading-relaxed line-clamp-2">
                       {toolOverrides[t.id]?.description || t.description}
                     </p>
                   </button>
                 </div>
 
-                <div className="mt-5 pt-4 border-t border-white/[0.06] flex items-center justify-between">
-                  <span className="text-xs text-slate-500 capitalize">
+                <div className="mt-5 flex items-center justify-between text-xs">
+                  <span className="text-[var(--aa-subtle)]">
+                    {t.subcategory} ·{' '}
                     {toolOverrides[t.id]?.maintenance
                       ? 'Maintenance'
-                      : `${toolOverrides[t.id]?.tier || t.tier} tier${t.isNew ? ' · New' : ''}`}
+                      : t.processing === 'browser'
+                        ? 'In browser'
+                        : t.processing === 'server'
+                          ? 'Server'
+                          : 'Hybrid'}
                   </span>
                   <button
                     type="button"
                     onClick={openTool}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#A78BFA] group-hover:text-white transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 font-medium text-[var(--aa-primary)] cursor-pointer opacity-80 group-hover:opacity-100 transition-opacity"
                   >
-                    Launch{' '}
-                    <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
+                    Open
+                    <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
                   </button>
                 </div>
               </div>

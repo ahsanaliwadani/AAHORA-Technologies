@@ -51,12 +51,12 @@ export function BrandLogo({
     <span className={`inline-flex items-center gap-2.5 select-none ${className}`}>
       <BrandEmblem className={iconSize} alt="AAHORA Technologies logo" />
       {showText && (
-        <span className="inline-flex items-baseline gap-1.5 leading-none">
-          <span className={`font-display ${textSize} font-extrabold tracking-tight text-[#F8FAFC]`}>
+        <span className="inline-flex items-baseline gap-1.5 leading-none whitespace-nowrap">
+          <span className={`font-display ${textSize} font-bold tracking-tight text-[var(--aa-text)]`}>
             AAHORA
           </span>
           {sub && (
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A78BFA]">
+            <span className="text-[11px] font-medium text-[var(--aa-primary)]">
               {sub}
             </span>
           )}
