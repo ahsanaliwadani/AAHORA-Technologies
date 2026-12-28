@@ -79,16 +79,9 @@ export const ALL_NAV_ITEMS: AdminNavItem[] = [
     iconKey: 'coupons',
   },
   {
-    id: 'seo',
-    label: 'SEO & Sitemap',
-    description: 'Meta titles, SERP preview, robots.txt, sitemap & 301/302 rules',
-    permission: 'seo.manage',
-    iconKey: 'seo',
-  },
-  {
     id: 'announcements',
     label: 'Announcements',
-    description: 'Platform banners, release notices & maintenance alerts',
+    description: 'Banners, popups, images, CTA buttons, delays & schedules',
     permission: 'marketing.manage',
     iconKey: 'announcements',
   },
@@ -123,8 +116,8 @@ export const ALL_NAV_ITEMS: AdminNavItem[] = [
   },
   {
     id: 'settings',
-    label: 'Settings',
-    description: 'Registration policy, upload rules, legal copy & Resend test',
+    label: 'Website Settings',
+    description: 'Maintenance mode, welcome popup, top bar, branding & email',
     permission: 'settings.manage',
     iconKey: 'settings',
   },
@@ -149,5 +142,6 @@ export function normalizeAdminTab(tab?: AdminTabId): AdminTabId {
   if (tab === 'billing') return 'payments';
   if (tab === 'marketing') return 'announcements';
   if (tab === 'integrations') return 'developer';
+  if (tab === 'seo') return 'settings';
   return tab;
 }

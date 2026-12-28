@@ -444,9 +444,17 @@ export const api = {
       method: 'DELETE',
     }),
 
-  adminCreateAnnouncement: (payload: { title: string; body: string; severity: 'info' | 'update' | 'maintenance' }) =>
+  adminCreateAnnouncement: (payload: Omit<AnnouncementItem, 'id' | 'createdAt' | 'updatedAt'>) =>
     request<{ announcement: AnnouncementItem }>('/api/admin/announcements', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  adminUpdateAnnouncement: (
+    id: string,
+    payload: Partial<Omit<AnnouncementItem, 'id' | 'createdAt' | 'updatedAt'>>
+  ) =>
+    request<{ announcement: AnnouncementItem }>(`/api/admin/announcements/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
       body: JSON.stringify(payload),
     }),
   adminDeleteAnnouncement: (id: string) =>

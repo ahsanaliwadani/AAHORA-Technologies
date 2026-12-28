@@ -1214,21 +1214,66 @@ async function startServer() {
             ...(bingVerification ? { bingVerification } : {}),
           }
         : undefined;
+    const nowMs = Date.now();
+    const activeAnnouncements = store.announcements
+      .filter((a) => {
+        if (a.active === false) return false;
+        if (a.startsAt && new Date(a.startsAt).getTime() > nowMs) return false;
+        if (a.expiresAt && new Date(a.expiresAt).getTime() < nowMs) return false;
+        return true;
+      })
+      .slice(0, 12);
+
     res.json({
       plans: store.plans,
       disabledTools: store.disabledTools,
       toolOverrides: store.toolOverrides,
-      announcements: store.announcements.slice(0, 5),
+      announcements: activeAnnouncements,
       siteTitle: store.siteSettings.siteTitle,
       maintenanceMode: store.siteSettings.maintenanceMode,
       siteSettings: {
         siteTitle: store.siteSettings.siteTitle,
         tagline: store.siteSettings.tagline,
         maintenanceMode: store.siteSettings.maintenanceMode,
+        maintenanceTitle: store.siteSettings.maintenanceTitle,
+        maintenanceMessage: store.siteSettings.maintenanceMessage,
+        maintenanceEta: store.siteSettings.maintenanceEta,
+        maintenanceImageUrl: store.siteSettings.maintenanceImageUrl,
+        maintenanceCtaLabel: store.siteSettings.maintenanceCtaLabel,
+        maintenanceCtaUrl: store.siteSettings.maintenanceCtaUrl,
+        maintenanceShowCountdown: store.siteSettings.maintenanceShowCountdown ?? true,
+        maintenanceAllowAdmins: store.siteSettings.maintenanceAllowAdmins ?? true,
         registrationOpen: store.siteSettings.registrationOpen ?? true,
+        allowGuestTools: store.siteSettings.allowGuestTools ?? true,
+        showPricingNav: store.siteSettings.showPricingNav ?? true,
+        cookieNoticeEnabled: store.siteSettings.cookieNoticeEnabled ?? false,
+        cookieNoticeText: store.siteSettings.cookieNoticeText,
+        footerCopyright: store.siteSettings.footerCopyright,
         contactEmail: store.siteSettings.contactEmail,
         privacySummary: store.siteSettings.privacySummary,
         termsSummary: store.siteSettings.termsSummary,
+        topBarEnabled: store.siteSettings.topBarEnabled ?? false,
+        topBarMessage: store.siteSettings.topBarMessage,
+        topBarTone: store.siteSettings.topBarTone || 'info',
+        topBarCtaLabel: store.siteSettings.topBarCtaLabel,
+        topBarCtaUrl: store.siteSettings.topBarCtaUrl,
+        topBarDismissible: store.siteSettings.topBarDismissible ?? true,
+        welcomePopupEnabled: store.siteSettings.welcomePopupEnabled ?? false,
+        welcomePopupBadge: store.siteSettings.welcomePopupBadge,
+        welcomePopupTitle: store.siteSettings.welcomePopupTitle,
+        welcomePopupMessage: store.siteSettings.welcomePopupMessage,
+        welcomePopupImageUrl: store.siteSettings.welcomePopupImageUrl,
+        welcomePopupCtaLabel: store.siteSettings.welcomePopupCtaLabel,
+        welcomePopupCtaUrl: store.siteSettings.welcomePopupCtaUrl,
+        welcomePopupSecondaryLabel: store.siteSettings.welcomePopupSecondaryLabel,
+        welcomePopupSecondaryUrl: store.siteSettings.welcomePopupSecondaryUrl,
+        welcomePopupDelaySeconds: store.siteSettings.welcomePopupDelaySeconds ?? 2,
+        welcomePopupFrequency: store.siteSettings.welcomePopupFrequency || 'once_session',
+        welcomePopupDismissible: store.siteSettings.welcomePopupDismissible ?? true,
+        socialTwitter: store.siteSettings.socialTwitter,
+        socialGithub: store.siteSettings.socialGithub,
+        socialLinkedin: store.siteSettings.socialLinkedin,
+        socialYoutube: store.siteSettings.socialYoutube,
       },
       seoSettings: {
         globalTitleSuffix: store.seoSettings.globalTitleSuffix,

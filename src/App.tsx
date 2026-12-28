@@ -4,6 +4,13 @@ import { AuthView, PricingView, UserDashboard } from './components/DashboardView
 import { HomeView } from './components/HomeView';
 import { ContactView, DeployKitView, HelpView, LegalView } from './components/InfoPages';
 import { Layout } from './components/Layout';
+import {
+  AdminMaintenanceStrip,
+  CookieNoticeBar,
+  MaintenanceScreen,
+  OpeningPopupModal,
+  TopAnnouncementBar,
+} from './components/SiteOverlays';
 import { PdfStudio } from './components/pdf-studio/PdfStudio';
 import { ToolDirectory } from './components/ToolDirectory';
 import { ToolRunner } from './components/ToolRunner';
@@ -225,6 +232,7 @@ export default function App() {
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [registrationOpen, setRegistrationOpen] = useState(true);
+  const [siteSettings, setSiteSettings] = useState<PublicConfig['siteSettings']>();
   const [seoSettings, setSeoSettings] = useState<Partial<SeoSettings> | undefined>(undefined);
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -416,6 +424,7 @@ export default function App() {
         setToolOverrides(cfg.toolOverrides || {});
         setAnnouncements(cfg.announcements || []);
         setMaintenanceMode(Boolean(cfg.maintenanceMode));
+        setSiteSettings(cfg.siteSettings);
         setRegistrationOpen(cfg.siteSettings?.registrationOpen !== false);
         setSeoSettings(cfg.seoSettings);
         applyOptionalAnalytics(cfg.analytics);
@@ -464,16 +473,39 @@ export default function App() {
     });
   };
 
+  const isAdminUser = user?.role === 'admin';
+  const allowAdminsDuringMaint = siteSettings?.maintenanceAllowAdmins !== false;
+  const isMaintenanceBlocked =
+    maintenanceMode &&
+    route.page !== 'admin' &&
+    route.page !== 'auth' &&
+    !(isAdminUser && allowAdminsDuringMaint);
+
+  if (isMaintenanceBlocked) {
+    return <MaintenanceScreen settings={siteSettings} onNavigate={navigate} />;
+  }
+
   return (
-    <Layout
-      route={route}
-      onNavigate={navigate}
-      user={user}
-      disabledTools={disabledTools}
-      maintenanceMode={maintenanceMode}
-      theme={theme}
-      onToggleTheme={toggleTheme}
-    >
+    <>
+      {maintenanceMode && isAdminUser && route.page !== 'admin' && (
+        <AdminMaintenanceStrip onOpenSettings={() => navigate({ page: 'admin', tab: 'settings' })} />
+      )}
+      {route.page !== 'admin' && route.page !== 'pdf-studio' && (
+        <TopAnnouncementBar
+          settings={siteSettings}
+          announcements={announcements}
+          onNavigate={navigate}
+        />
+      )}
+      <Layout
+        route={route}
+        onNavigate={navigate}
+        user={user}
+        disabledTools={disabledTools}
+        siteSettings={siteSettings}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      >
       {route.page === 'home' && (
         <HomeView
           onNavigate={navigate}
@@ -567,6 +599,17 @@ export default function App() {
           </div>
         </div>
       )}
-    </Layout>
+      </Layout>
+      {route.page !== 'admin' && route.page !== 'pdf-studio' && route.page !== 'auth' && (
+        <>
+          <OpeningPopupModal
+            settings={siteSettings}
+            announcements={announcements}
+            onNavigate={navigate}
+          />
+          <CookieNoticeBar settings={siteSettings} onNavigate={navigate} />
+        </>
+      )}
+    </>
   );
 }

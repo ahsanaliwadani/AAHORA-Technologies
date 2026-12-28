@@ -190,12 +190,30 @@ export interface UsageLogEntry {
   createdAt: string;
 }
 
+export type AnnouncementSeverity = 'info' | 'update' | 'promo' | 'maintenance';
+export type AnnouncementDisplayType = 'banner' | 'card' | 'popup' | 'both';
+export type DisplayFrequency = 'always' | 'once_session' | 'once_day' | 'once_ever';
+
 export interface AnnouncementItem {
   id: string;
   title: string;
   body: string;
-  severity: 'info' | 'update' | 'maintenance';
+  severity: AnnouncementSeverity;
+  displayType?: AnnouncementDisplayType;
+  badgeLabel?: string;
+  imageUrl?: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  secondaryCtaLabel?: string;
+  secondaryCtaUrl?: string;
+  delaySeconds?: number;
+  frequency?: DisplayFrequency;
+  dismissible?: boolean;
+  active?: boolean;
+  startsAt?: string | null;
+  expiresAt?: string | null;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface TicketReply {
@@ -388,8 +406,21 @@ export interface SiteSettingsConfig {
   siteTitle: string;
   tagline?: string;
   maintenanceMode: boolean;
+  maintenanceTitle?: string;
+  maintenanceMessage?: string;
+  maintenanceEta?: string | null;
+  maintenanceImageUrl?: string;
+  maintenanceCtaLabel?: string;
+  maintenanceCtaUrl?: string;
+  maintenanceShowCountdown?: boolean;
+  maintenanceAllowAdmins?: boolean;
   registrationOpen?: boolean;
   requireEmailVerification?: boolean;
+  allowGuestTools?: boolean;
+  showPricingNav?: boolean;
+  cookieNoticeEnabled?: boolean;
+  cookieNoticeText?: string;
+  footerCopyright?: string;
   contactEmail?: string;
   supportPhone?: string;
   defaultLanguage?: string;
@@ -402,6 +433,28 @@ export interface SiteSettingsConfig {
   termsSummary?: string;
   cookiePolicySummary?: string;
   accentColor?: string;
+  topBarEnabled?: boolean;
+  topBarMessage?: string;
+  topBarTone?: AnnouncementSeverity;
+  topBarCtaLabel?: string;
+  topBarCtaUrl?: string;
+  topBarDismissible?: boolean;
+  welcomePopupEnabled?: boolean;
+  welcomePopupBadge?: string;
+  welcomePopupTitle?: string;
+  welcomePopupMessage?: string;
+  welcomePopupImageUrl?: string;
+  welcomePopupCtaLabel?: string;
+  welcomePopupCtaUrl?: string;
+  welcomePopupSecondaryLabel?: string;
+  welcomePopupSecondaryUrl?: string;
+  welcomePopupDelaySeconds?: number;
+  welcomePopupFrequency?: DisplayFrequency;
+  welcomePopupDismissible?: boolean;
+  socialTwitter?: string;
+  socialGithub?: string;
+  socialLinkedin?: string;
+  socialYoutube?: string;
 }
 
 export interface PublicConfig {

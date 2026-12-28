@@ -11,9 +11,10 @@ import {
   X,
 } from 'lucide-react';
 import { TOOL_CATEGORIES, TOOL_REGISTRY } from '../data/toolRegistry';
-import type { AppRoute, UserProfile } from '../types/toolnova';
+import type { AppRoute, SiteSettingsConfig, UserProfile } from '../types/toolnova';
 import { BrandLogo } from './BrandLogo';
 import { GlobalSearchBar } from './GlobalSearchBar';
+import { safePublicHref } from './SiteOverlays';
 import { ToolIcon } from './ToolIcon';
 import { Button } from './ui';
 
@@ -22,7 +23,7 @@ interface LayoutProps {
   onNavigate: (r: AppRoute) => void;
   user: UserProfile | null;
   disabledTools?: string[];
-  maintenanceMode?: boolean;
+  siteSettings?: Partial<SiteSettingsConfig>;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   children: ReactNode;
@@ -35,11 +36,18 @@ export function Layout({
   onNavigate,
   user,
   disabledTools = [],
-  maintenanceMode = false,
+  siteSettings,
   theme,
   onToggleTheme,
   children,
 }: LayoutProps) {
+  const showPricing = siteSettings?.showPricingNav !== false;
+  const socialLinks = [
+    { label: 'X / Twitter', href: safePublicHref(siteSettings?.socialTwitter) },
+    { label: 'GitHub', href: safePublicHref(siteSettings?.socialGithub) },
+    { label: 'LinkedIn', href: safePublicHref(siteSettings?.socialLinkedin) },
+    { label: 'YouTube', href: safePublicHref(siteSettings?.socialYoutube) },
+  ].filter((s) => Boolean(s.href));
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -126,7 +134,7 @@ export function Layout({
               {navItem('Developer', route.page === 'tools' && route.category === 'developer', () =>
                 onNavigate({ page: 'tools', category: 'developer' }),
               )}
-              {navItem('Pricing', route.page === 'pricing', () => onNavigate({ page: 'pricing' }))}
+              {showPricing && navItem('Pricing', route.page === 'pricing', () => onNavigate({ page: 'pricing' }))}
             </nav>
 
             <div className="flex items-center gap-2 shrink-0">
@@ -169,7 +177,7 @@ export function Layout({
                 { label: 'PDF Studio', target: { page: 'pdf-studio' } as AppRoute },
                 { label: 'Developer Tools', target: { page: 'tools', category: 'developer' } as AppRoute },
                 { label: 'Converters', target: { page: 'tools', category: 'converter' } as AppRoute },
-                { label: 'Pricing', target: { page: 'pricing' } as AppRoute },
+                ...(showPricing ? [{ label: 'Pricing', target: { page: 'pricing' } as AppRoute }] : []),
                 {
                   label: user ? 'Dashboard' : 'Sign in',
                   target: (user ? { page: 'dashboard', tab: 'overview' } : { page: 'auth', mode: 'login' }) as AppRoute,
@@ -192,11 +200,6 @@ export function Layout({
         </header>
 
         <main className="flex-1">
-          {maintenanceMode && (
-            <div className="border-b border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-200 px-4 py-2 text-xs text-center">
-              Scheduled maintenance is in progress. Browser-based tools remain fully available.
-            </div>
-          )}
           {children}
         </main>
 
@@ -240,8 +243,24 @@ export function Layout({
 
           <div className="border-t border-[var(--aa-border)]">
             <div className="max-w-[1280px] mx-auto px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--aa-subtle)]">
-              <span>© {new Date().getFullYear()} AAHORA Technologies. Founded by Ahsan Ali.</span>
-              <span>Private processing · No watermarks</span>
+              <span>{siteSettings?.footerCopyright?.trim() || `© ${new Date().getFullYear()} AAHORA Technologies. Founded by Ahsan Ali.`}</span>
+              {socialLinks.length > 0 ? (
+                <div className="flex items-center gap-4">
+                  {socialLinks.map((s) => (
+                    <a
+                      key={s.label}
+                      href={s.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-[var(--aa-text)] transition-colors"
+                    >
+                      {s.label}
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <span>Private processing · No watermarks</span>
+              )}
             </div>
           </div>
         </footer>
@@ -462,11 +481,6 @@ export function Layout({
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-          {maintenanceMode && (
-            <div className="mb-5 rounded-xl border border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-200 px-4 py-2.5 text-xs">
-              Scheduled maintenance is currently active. Core in-browser tools remain available.
-            </div>
-          )}
           {children}
         </main>
       </div>

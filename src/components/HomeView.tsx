@@ -18,6 +18,7 @@ import { getRecentToolIds } from '../lib/recentTools';
 import { searchTools } from '../lib/toolSearch';
 import type { AnnouncementItem, AppRoute, PlanDefinition, ToolDefinition } from '../types/toolnova';
 import { BrandEmblem } from './BrandLogo';
+import { navigateWithHref, safePublicHref, safePublicImage } from './SiteOverlays';
 import { ToolIcon } from './ToolIcon';
 import { Button, Tabs } from './ui';
 
@@ -77,23 +78,63 @@ export function HomeView({ onNavigate, plans, disabledTools, announcements }: Ho
     [activeTools],
   );
 
+  const highlightCard = useMemo(
+    () => announcements.find((a) => a.active !== false && a.displayType === 'card'),
+    [announcements],
+  );
+
   return (
     <div className="overflow-x-clip">
-      {announcements[0] && (
-        <div className="border-b border-[var(--aa-border)] bg-[var(--aa-bg-secondary)]/70">
-          <div className="max-w-[1280px] mx-auto px-6 py-2 flex items-center justify-between gap-4 text-xs">
-            <div className="truncate flex items-center gap-2 text-[var(--aa-muted)]">
-              <span className="font-medium text-[var(--aa-text)]">{announcements[0].title}</span>
-              <span className="hidden sm:inline opacity-50">·</span>
-              <span className="hidden sm:inline truncate">{announcements[0].body}</span>
+      {highlightCard && (
+        <div className="max-w-[1280px] mx-auto px-6 pt-6">
+          <div className="aa-card rounded-2xl overflow-hidden flex flex-col md:flex-row items-stretch">
+            {safePublicImage(highlightCard.imageUrl) && (
+              <div className="md:w-64 h-44 md:h-auto shrink-0 bg-[var(--aa-bg-secondary)]">
+                <img
+                  src={safePublicImage(highlightCard.imageUrl)}
+                  alt={highlightCard.title}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
+            <div className="flex-1 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {highlightCard.badgeLabel && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#7654F6]/15 border border-[#7654F6]/30 text-[#A78BFA] text-[10px] font-bold uppercase tracking-wider">
+                      {highlightCard.badgeLabel}
+                    </span>
+                  )}
+                  <span className="font-display text-base font-bold text-[var(--aa-text)]">
+                    {highlightCard.title}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm text-[var(--aa-muted)] leading-relaxed max-w-2xl">
+                  {highlightCard.body}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {highlightCard.ctaLabel && safePublicHref(highlightCard.ctaUrl) && (
+                  <button
+                    type="button"
+                    onClick={() => navigateWithHref(highlightCard.ctaUrl, onNavigate)}
+                    className="aa-btn-primary px-4 h-9 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {highlightCard.ctaLabel}
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                {highlightCard.secondaryCtaLabel && safePublicHref(highlightCard.secondaryCtaUrl) && (
+                  <button
+                    type="button"
+                    onClick={() => navigateWithHref(highlightCard.secondaryCtaUrl, onNavigate)}
+                    className="aa-btn-secondary px-3.5 h-9 rounded-xl text-xs font-medium cursor-pointer"
+                  >
+                    {highlightCard.secondaryCtaLabel}
+                  </button>
+                )}
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate({ page: 'pdf-studio' })}
-              className="text-[var(--aa-primary)] hover:underline font-medium whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Open Studio
-            </button>
           </div>
         </div>
       )}

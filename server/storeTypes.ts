@@ -88,8 +88,22 @@ export interface StoredAnnouncement {
   id: string;
   title: string;
   body: string;
-  severity: 'info' | 'update' | 'maintenance';
+  severity: 'info' | 'update' | 'promo' | 'maintenance';
+  displayType?: 'banner' | 'card' | 'popup' | 'both';
+  badgeLabel?: string;
+  imageUrl?: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  secondaryCtaLabel?: string;
+  secondaryCtaUrl?: string;
+  delaySeconds?: number;
+  frequency?: 'always' | 'once_session' | 'once_day' | 'once_ever';
+  dismissible?: boolean;
+  active?: boolean;
+  startsAt?: string | null;
+  expiresAt?: string | null;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface StoredTicket {

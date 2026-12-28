@@ -11,7 +11,6 @@ import {
   DatabaseBackup,
   ExternalLink,
   FileSearch,
-  Globe,
   Layers,
   Lock,
   LogOut,
@@ -46,6 +45,7 @@ import { SystemSecuritySection } from './admin/SystemSecuritySection';
 import { ToolsSection } from './admin/ToolsSection';
 import { ToastStack, type ToastItem } from './admin/UiPrimitives';
 import { UsersSection } from './admin/UsersSection';
+import { WebsiteSettingsSection } from './admin/WebsiteSettingsSection';
 
 interface AdminConsoleProps {
   user: UserProfile | null;
@@ -78,8 +78,6 @@ function NavIcon({ iconKey, className }: { iconKey: AdminNavItem['iconKey']; cla
       return <Layers className={className} />;
     case 'coupons':
       return <Tag className={className} />;
-    case 'seo':
-      return <Globe className={className} />;
     case 'announcements':
       return <Megaphone className={className} />;
     case 'tickets':
@@ -770,9 +768,8 @@ export function AdminConsole({
                 />
               )}
 
-              {(tab === 'seo' || tab === 'announcements') && (
+              {tab === 'announcements' && (
                 <ContentSeoSection
-                  tab={tab}
                   overview={overview}
                   onToast={pushToast}
                   onChanged={() => void refreshOverview()}
@@ -788,7 +785,16 @@ export function AdminConsole({
                 />
               )}
 
-              {(tab === 'system' || tab === 'security' || tab === 'audit' || tab === 'settings' || tab === 'backups') && (
+              {tab === 'settings' && (
+                <WebsiteSettingsSection
+                  overview={overview}
+                  onToast={pushToast}
+                  onChanged={() => void refreshOverview()}
+                  onConfigChanged={onConfigChanged}
+                />
+              )}
+
+              {(tab === 'system' || tab === 'security' || tab === 'audit' || tab === 'backups') && (
                 <SystemSecuritySection
                   tab={tab}
                   overview={overview}

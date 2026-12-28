@@ -1379,27 +1379,87 @@ export function createAdminRouter(ctx: AdminRouterContext) {
     res.json({ ok: true, seoSettings: store.seoSettings });
   });
 
+  const safeHrefSchema = z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      (val) =>
+        val === '' ||
+        val.startsWith('#/') ||
+        val.startsWith('/') ||
+        /^https?:\/\//i.test(val) ||
+        /^mailto:/i.test(val),
+      'URL must start with https://, http://, mailto:, /, or #/'
+    );
+
+  const safeImageSchema = z
+    .string()
+    .trim()
+    .max(950_000)
+    .refine(
+      (val) =>
+        val === '' ||
+        val.startsWith('/') ||
+        /^https?:\/\//i.test(val) ||
+        /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(val),
+      'Image must be an https:// URL, local path, or PNG/JPG/WebP/GIF upload'
+    );
+
+  const announcementPayloadSchema = z.object({
+    title: z.string().trim().min(2).max(140),
+    body: z.string().trim().min(2).max(900),
+    severity: z.enum(['info', 'update', 'promo', 'maintenance']).default('info'),
+    displayType: z.enum(['banner', 'card', 'popup', 'both']).default('banner'),
+    badgeLabel: z.string().trim().max(40).optional(),
+    imageUrl: safeImageSchema.optional(),
+    ctaLabel: z.string().trim().max(60).optional(),
+    ctaUrl: safeHrefSchema.optional(),
+    secondaryCtaLabel: z.string().trim().max(60).optional(),
+    secondaryCtaUrl: safeHrefSchema.optional(),
+    delaySeconds: z.number().int().min(0).max(60).default(2),
+    frequency: z.enum(['always', 'once_session', 'once_day', 'once_ever']).default('once_session'),
+    dismissible: z.boolean().default(true),
+    active: z.boolean().default(true),
+    startsAt: z.string().trim().max(40).nullable().optional(),
+    expiresAt: z.string().trim().max(40).nullable().optional(),
+  });
+
   router.post('/announcements', requirePermission('marketing.manage'), (req: AuthedRequest, res) => {
-    const parsed = z
-      .object({
-        title: z.string().trim().min(3).max(120),
-        body: z.string().trim().min(5).max(500),
-        severity: z.enum(['info', 'update', 'maintenance']),
-      })
-      .safeParse(req.body);
+    const parsed = announcementPayloadSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Please complete title and message.' });
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Please complete title and message.' });
       return;
     }
+    const nowIso = new Date().toISOString();
     const item: StoredAnnouncement = {
       id: crypto.randomUUID(),
       ...parsed.data,
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
+      updatedAt: nowIso,
     };
     store.announcements.unshift(item);
     addAudit(req.user!.email, 'announcement.create', item.title);
     saveStore(store);
     res.status(201).json({ announcement: item });
+  });
+
+  router.patch('/announcements/:id', requirePermission('marketing.manage'), (req: AuthedRequest, res) => {
+    const id = String(req.params.id);
+    const existing = store.announcements.find((a) => a.id === id);
+    if (!existing) {
+      res.status(404).json({ error: 'Announcement not found.' });
+      return;
+    }
+    const parsed = announcementPayloadSchema.partial().safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid announcement update.' });
+      return;
+    }
+    Object.assign(existing, parsed.data, { updatedAt: new Date().toISOString() });
+    addAudit(req.user!.email, 'announcement.update', existing.title);
+    saveStore(store);
+    res.json({ announcement: existing });
   });
 
   router.delete('/announcements/:id', requirePermission('marketing.manage'), (req: AuthedRequest, res) => {
@@ -1862,9 +1922,22 @@ export function createAdminRouter(ctx: AdminRouterContext) {
         siteTitle: z.string().trim().min(2).max(40).optional(),
         tagline: z.string().trim().max(120).optional(),
         maintenanceMode: z.boolean().optional(),
+        maintenanceTitle: z.string().trim().max(140).optional(),
+        maintenanceMessage: z.string().trim().max(700).optional(),
+        maintenanceEta: z.string().trim().max(40).nullable().optional(),
+        maintenanceImageUrl: safeImageSchema.optional(),
+        maintenanceCtaLabel: z.string().trim().max(60).optional(),
+        maintenanceCtaUrl: safeHrefSchema.optional(),
+        maintenanceShowCountdown: z.boolean().optional(),
+        maintenanceAllowAdmins: z.boolean().optional(),
         registrationOpen: z.boolean().optional(),
         requireEmailVerification: z.boolean().optional(),
-        contactEmail: z.string().trim().email().optional(),
+        allowGuestTools: z.boolean().optional(),
+        showPricingNav: z.boolean().optional(),
+        cookieNoticeEnabled: z.boolean().optional(),
+        cookieNoticeText: z.string().trim().max(320).optional(),
+        footerCopyright: z.string().trim().max(140).optional(),
+        contactEmail: z.string().trim().email().or(z.literal('')).optional(),
         supportPhone: z.string().trim().max(40).optional(),
         defaultLanguage: z.string().trim().max(20).optional(),
         defaultTimezone: z.string().trim().max(50).optional(),
@@ -1876,6 +1949,28 @@ export function createAdminRouter(ctx: AdminRouterContext) {
         termsSummary: z.string().trim().max(600).optional(),
         cookiePolicySummary: z.string().trim().max(600).optional(),
         accentColor: z.string().trim().max(24).optional(),
+        topBarEnabled: z.boolean().optional(),
+        topBarMessage: z.string().trim().max(260).optional(),
+        topBarTone: z.enum(['info', 'update', 'promo', 'maintenance']).optional(),
+        topBarCtaLabel: z.string().trim().max(50).optional(),
+        topBarCtaUrl: safeHrefSchema.optional(),
+        topBarDismissible: z.boolean().optional(),
+        welcomePopupEnabled: z.boolean().optional(),
+        welcomePopupBadge: z.string().trim().max(40).optional(),
+        welcomePopupTitle: z.string().trim().max(140).optional(),
+        welcomePopupMessage: z.string().trim().max(800).optional(),
+        welcomePopupImageUrl: safeImageSchema.optional(),
+        welcomePopupCtaLabel: z.string().trim().max(60).optional(),
+        welcomePopupCtaUrl: safeHrefSchema.optional(),
+        welcomePopupSecondaryLabel: z.string().trim().max(60).optional(),
+        welcomePopupSecondaryUrl: safeHrefSchema.optional(),
+        welcomePopupDelaySeconds: z.number().int().min(0).max(60).optional(),
+        welcomePopupFrequency: z.enum(['always', 'once_session', 'once_day', 'once_ever']).optional(),
+        welcomePopupDismissible: z.boolean().optional(),
+        socialTwitter: safeHrefSchema.optional(),
+        socialGithub: safeHrefSchema.optional(),
+        socialLinkedin: safeHrefSchema.optional(),
+        socialYoutube: safeHrefSchema.optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) {
