@@ -15,6 +15,7 @@ import type {
   ToolCategoryId,
   WebhookDelivery,
 } from '../src/types/toolnova.ts';
+import { buildSupportReplyEmailHtml } from './emailTemplates.ts';
 import { validateSafeExternalUrl } from './security.ts';
 import type {
   AuthedRequest,
@@ -1557,8 +1558,14 @@ export function createAdminRouter(ctx: AdminRouterContext) {
         const resEmail = await sendResendEmail({
           to: ticket.email,
           subject: `Re: [AAHORA Support] ${ticket.subject}`,
-          html: `<div style="font-family:sans-serif;line-height:1.6;"><p>Hi ${ticket.name},</p><p>${parsed.data.body.replace(/\n/g, '<br/>')}</p><hr/><p style="font-size:12px;color:#64748b;">AAHORA Support Team · ${cfg.appUrl}</p></div>`,
-          text: `Hi ${ticket.name},\n\n${parsed.data.body}\n\n— AAHORA Support`,
+          html: buildSupportReplyEmailHtml({
+            recipientName: ticket.name,
+            ticketSubject: ticket.subject,
+            ticketId: ticket.id,
+            replyBody: parsed.data.body,
+            appUrl: cfg.appUrl,
+          }),
+          text: `Hi ${ticket.name},\n\n${parsed.data.body}\n\n— AAHORA Support (${cfg.appUrl})`,
         });
         emailed = resEmail.ok;
       }

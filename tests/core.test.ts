@@ -504,3 +504,57 @@ test('AI Background Remover registry & matte refinement operations work accurate
   assert.equal(brushed[5 * w + 5], 0);
 });
 
+test('All AAHORA email templates render bordered brand logo, legal links, and escape untrusted input', async () => {
+  const {
+    buildOtpEmailHtml,
+    buildPaymentVerifiedEmailHtml,
+    buildSupportReplyEmailHtml,
+    buildSystemTestEmailHtml,
+  } = await import('../server/emailTemplates.ts');
+
+  const otpHtml = buildOtpEmailHtml('Ali <script>', '482910', 'https://aahora.ahsanali.bond');
+  const receiptHtml = buildPaymentVerifiedEmailHtml(
+    {
+      id: 'ord-1',
+      userId: 'u-1',
+      userEmail: 'ali@example.com',
+      userName: 'Ali',
+      plan: 'pro',
+      billingCycle: 'monthly',
+      referenceCode: 'AAH-991122',
+      tid: 'TMICFBPK281227',
+      amountPkr: 1387,
+      amountUsd: 4.99,
+      status: 'verified',
+      senderAccount: '03346920422',
+      paymentNote: 'AAH-991122',
+      expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      verifiedAt: new Date().toISOString(),
+    },
+    'https://aahora.ahsanali.bond'
+  );
+  const testHtml = buildSystemTestEmailHtml('Admin', 'AAHORA <aahora@ahsanali.bond>', 'http://localhost:3000');
+  const supportHtml = buildSupportReplyEmailHtml({
+    recipientName: 'Sara',
+    ticketSubject: 'Billing <help>',
+    ticketId: 'tick-12345678',
+    replyBody: 'Line one\nLine two',
+    appUrl: 'https://aahora.ahsanali.bond',
+  });
+
+  for (const html of [otpHtml, receiptHtml, testHtml, supportHtml]) {
+    assert.ok(html.includes('https://aahora.ahsanali.bond/icon-192.png'), 'Expected public AAHORA logo URL');
+    assert.ok(html.includes('border:2px solid #7654F6'), 'Expected framed border around header logo');
+    assert.ok(html.includes('AAHORA TECHNOLOGIES'), 'Expected footer brand lockup');
+    assert.ok(html.includes('Privacy Policy') && html.includes('Terms of Service'), 'Expected legal links');
+  }
+
+  assert.ok(!otpHtml.includes('<script>'), 'Must escape HTML in recipient name');
+  assert.ok(otpHtml.includes('482910'));
+  assert.ok(receiptHtml.includes('AAH-991122') && receiptHtml.includes('Rs. 1,387'));
+  assert.ok(!supportHtml.includes('<help>') && supportHtml.includes('Line one<br/>Line two'));
+});
+
+
