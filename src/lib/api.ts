@@ -52,7 +52,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (authToken) {
     headers.Authorization = `Bearer ${authToken}`;
   }
-  const res = await fetch(path, { ...init, headers });
+  const res = await fetch(path, { credentials: 'include', ...init, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || `Request failed with status ${res.status}`);
@@ -211,17 +211,28 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  getGoogleAuthStatus: () =>
+    request<{ configured: boolean; authenticated: boolean; user: UserProfile | null }>('/auth/google/status'),
+  startGoogleAuthPopupUrl: (params: { mode?: 'login' | 'register'; redirect?: string }) => {
+    const qs = new URLSearchParams({ format: 'json' });
+    if (params.mode) qs.set('mode', params.mode);
+    if (params.redirect) qs.set('redirect', params.redirect);
+    return request<{ url: string }>(`/auth/google?${qs.toString()}`);
+  },
+  logout: () => request<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
   me: () => request<{ user: UserProfile }>('/api/auth/me'),
   updateProfile: (name: string) =>
     request<{ user: UserProfile }>('/api/auth/profile', {
       method: 'PATCH',
       body: JSON.stringify({ name }),
     }),
-  changePassword: (currentPassword: string, newPassword: string) =>
-    request<{ ok: boolean }>('/api/auth/change-password', {
+  changePassword: (currentPassword: string | undefined, newPassword: string) =>
+    request<{ ok: boolean; user?: UserProfile }>('/api/auth/change-password', {
       method: 'POST',
-      body: JSON.stringify({ currentPassword, newPassword }),
+      body: JSON.stringify({
+        ...(currentPassword ? { currentPassword } : {}),
+        newPassword,
+      }),
     }),
 
   adminStatus: () => request<{ available: boolean }>('/api/admin/status'),
@@ -344,6 +355,13 @@ export const api = {
     request<{ ok: boolean; removed: number }>('/api/admin/payment-events/clear-pings', {
       method: 'POST',
     }),
+  adminRescanPaymentEvents: () =>
+    request<{ ok: boolean; rescanned: number; upgradedTids: number; autoMatched: number }>(
+      '/api/admin/payment-events/rescan',
+      {
+        method: 'POST',
+      }
+    ),
   adminUpdatePaymentSettings: (payload: {
     accountName?: string;
     accountNumber?: string;
@@ -586,7 +604,7 @@ export const api = {
     const headers: Record<string, string> = {};
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
     const path = backupId ? `/api/admin/backups/${encodeURIComponent(backupId)}/download` : '/api/admin/backup';
-    const res = await fetch(path, { headers });
+    const res = await fetch(path, { headers, credentials: 'include' });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || `Backup failed with status ${res.status}`);

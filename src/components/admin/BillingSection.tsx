@@ -8,6 +8,7 @@ import {
   MailCheck,
   Plus,
   QrCode,
+  RefreshCw,
   RotateCcw,
   Send,
   Sliders,
@@ -99,6 +100,7 @@ export function BillingSection({
   const [matchSearch, setMatchSearch] = useState('');
   const [deleteEventTarget, setDeleteEventTarget] = useState<GmailEventItem | null>(null);
   const [clearingPings, setClearingPings] = useState(false);
+  const [rescanningEvents, setRescanningEvents] = useState(false);
   const [orderActionBusy, setOrderActionBusy] = useState(false);
 
   // Script & copy
@@ -958,28 +960,55 @@ export function BillingSection({
               Live emails forwarded from Google Apps Script — manually match any email to an order or delete logs.
             </p>
           </div>
-          {overview.gmailEvents.some((g) => g.matchStatus === 'ping') && (
-            <button
-              type="button"
-              disabled={clearingPings}
-              onClick={async () => {
-                setClearingPings(true);
-                try {
-                  const res = await api.adminClearPingEvents();
-                  onChanged();
-                  onToast('info', `Cleared ${res.removed} ping log${res.removed === 1 ? '' : 's'}.`);
-                } catch (err) {
-                  onToast('error', err instanceof Error ? err.message : 'Failed to clear ping logs.');
-                } finally {
-                  setClearingPings(false);
-                }
-              }}
-              className="cc-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-60"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              {clearingPings ? 'Clearing...' : 'Clear Ping Logs'}
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {overview.gmailEvents.some((g) => g.matchStatus === 'unmatched') && (
+              <button
+                type="button"
+                disabled={rescanningEvents}
+                onClick={async () => {
+                  setRescanningEvents(true);
+                  try {
+                    const res = await api.adminRescanPaymentEvents();
+                    onChanged();
+                    onToast(
+                      res.upgradedTids > 0 || res.autoMatched > 0 ? 'success' : 'info',
+                      `Re-scanned ${res.rescanned} alert${res.rescanned === 1 ? '' : 's'}: ${res.upgradedTids} TID${res.upgradedTids === 1 ? '' : 's'} recovered, ${res.autoMatched} order${res.autoMatched === 1 ? '' : 's'} matched.`
+                    );
+                  } catch (err) {
+                    onToast('error', err instanceof Error ? err.message : 'Failed to re-scan payment alerts.');
+                  } finally {
+                    setRescanningEvents(false);
+                  }
+                }}
+                className="cc-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-[#A78BFA] ${rescanningEvents ? 'animate-spin' : ''}`} />
+                {rescanningEvents ? 'Re-scanning...' : 'Re-scan & Match'}
+              </button>
+            )}
+            {overview.gmailEvents.some((g) => g.matchStatus === 'ping') && (
+              <button
+                type="button"
+                disabled={clearingPings}
+                onClick={async () => {
+                  setClearingPings(true);
+                  try {
+                    const res = await api.adminClearPingEvents();
+                    onChanged();
+                    onToast('info', `Cleared ${res.removed} ping log${res.removed === 1 ? '' : 's'}.`);
+                  } catch (err) {
+                    onToast('error', err instanceof Error ? err.message : 'Failed to clear ping logs.');
+                  } finally {
+                    setClearingPings(false);
+                  }
+                }}
+                className="cc-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-60"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {clearingPings ? 'Clearing...' : 'Clear Ping Logs'}
+              </button>
+            )}
+          </div>
         </div>
         <div className="cc-divider" />
         <div className="overflow-x-auto">

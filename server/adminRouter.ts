@@ -62,6 +62,7 @@ export interface AdminRouterContext {
   hashApiKey: (rawKey: string) => string;
   dispatchOutboundWebhooks: (event: string, payload: Record<string, unknown>) => Promise<void>;
   deliverWebhookSingle: (webhook: StoredWebhook, event: string, payload: Record<string, unknown>) => Promise<WebhookDelivery>;
+  reprocessUnmatchedGmailEvents: () => { rescanned: number; upgradedTids: number; autoMatched: number };
 }
 
 const VALID_ROLES: AdminRoleId[] = [
@@ -151,6 +152,7 @@ export function createAdminRouter(ctx: AdminRouterContext) {
     hashApiKey,
     dispatchOutboundWebhooks,
     deliverWebhookSingle,
+    reprocessUnmatchedGmailEvents,
   } = ctx;
 
   function requirePermission(...perms: AdminPermission[]) {
@@ -1148,6 +1150,17 @@ export function createAdminRouter(ctx: AdminRouterContext) {
     addAudit(req.user!.email, 'payment.clear_pings', `${removed} ping logs removed`);
     saveStore(store);
     res.json({ ok: true, removed });
+  });
+
+  router.post('/payment-events/rescan', requirePermission('billing.manage'), (req: AuthedRequest, res) => {
+    const result = reprocessUnmatchedGmailEvents();
+    addAudit(
+      req.user!.email,
+      'payment.events_rescan',
+      `rescanned=${result.rescanned},upgraded=${result.upgradedTids},matched=${result.autoMatched}`
+    );
+    saveStore(store);
+    res.json({ ok: true, ...result });
   });
 
   router.delete('/payment-events/:id', requirePermission('billing.manage'), (req: AuthedRequest, res) => {

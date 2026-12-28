@@ -396,9 +396,17 @@ export function Layout({
           onClick={() =>
             onNavigate(user ? { page: 'dashboard', tab: 'settings' } : { page: 'auth', mode: 'login' })
           }
-          className="text-xs font-medium text-[var(--aa-text)] hover:text-[var(--aa-primary)] truncate cursor-pointer transition-colors"
+          className="inline-flex items-center gap-2 min-w-0 text-xs font-medium text-[var(--aa-text)] hover:text-[var(--aa-primary)] truncate cursor-pointer transition-colors"
         >
-          {user ? user.name : 'Sign in'}
+          {user?.avatarUrl && (
+            <img
+              src={user.avatarUrl}
+              alt={user.name}
+              referrerPolicy="no-referrer"
+              className="w-6 h-6 rounded-full object-cover border border-[var(--aa-border-strong)] shrink-0"
+            />
+          )}
+          <span className="truncate">{user ? user.name : 'Sign in'}</span>
         </button>
         {themeToggleBtn}
       </div>

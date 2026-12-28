@@ -386,19 +386,132 @@ test('Last-11-digit TID matching handles prefixes, spacing, and receiver number 
   assert.ok(!runs.includes('03346920422'), 'Receiver phone must be excluded');
 });
 
-test('Generated Apps Script parses real NayaPay Cha-Ching email accurately', async () => {
+test('Generated Apps Script enforces NayaPay DKIM verification, TID rules, subject parsing, lock, and done_ dedupe', async () => {
   const vm = await import('node:vm');
   const { generateAppsScriptCode } = await import('../src/lib/appsScriptTemplate.ts');
   const script = generateAppsScriptCode('https://aahora.ahsanali.bond', '03346920422');
-  assert.ok(script.includes('from:service@nayapay.com'));
-  assert.ok(script.includes('"Cha-Ching"'));
+  assert.ok(script.includes('from:service@nayapay.com subject:"You got Rs" newer_than:5d'));
+  assert.ok(script.includes('from:service@nayapay.com subject:"You got Rs" newer_than:2d'));
+  assert.ok(script.includes('Only NayaPay'));
+  assert.ok(script.includes('LockService.getScriptLock()'));
 
-  const ctx = vm.createContext({});
+  const propStore: Record<string, string> = {
+    AAHORA_WEBHOOK_SECRET: 'test-webhook-secret-value-123456',
+    done_oldmsg: String(Date.now() - 8 * 24 * 60 * 60 * 1000),
+    done_fresh: String(Date.now() - 1 * 24 * 60 * 60 * 1000),
+  };
+  const postedPayloads: Array<Record<string, unknown>> = [];
+  let lockBusy = false;
+  let lockReleasedCount = 0;
+
+  const makeMockMsg = (opts: {
+    id: string;
+    from?: string;
+    rawHeaders?: string;
+    subject?: string;
+    plain?: string;
+    html?: string;
+  }) => ({
+    getId: () => opts.id,
+    getFrom: () => opts.from ?? 'NayaPay <service@nayapay.com>',
+    getRawContent: () =>
+      (opts.rawHeaders ??
+        'Authentication-Results: mx.google.com;\r\n       dkim=pass header.i=@nayapay.com header.s=selector1') +
+      '\r\n\r\nBody',
+    getSubject: () => opts.subject ?? 'You got Rs. 1,387 from Ahsan Ali 🎉',
+    getPlainBody: () => opts.plain ?? '',
+    getBody: () => opts.html ?? '',
+    getDate: () => new Date('2026-12-28T10:10:00Z'),
+  });
+
+  const genuineMsg = makeMockMsg({
+    id: 'msg-genuine-1',
+    plain: 'Transaction ID\nTMICFBPK281227060811215038\nAmount Received Rs. 1,387',
+  });
+  const spoofAddrMsg = makeMockMsg({
+    id: 'msg-spoof-addr',
+    from: 'Attacker <attacker@evil.com>',
+    plain: 'Transaction ID\nTMICFBPK281227060811215099\nAmount Received Rs. 1,387',
+  });
+  const failedDkimMsg = makeMockMsg({
+    id: 'msg-fail-dkim',
+    rawHeaders: 'Authentication-Results: mx.google.com; dkim=fail header.i=@nayapay.com',
+    plain: 'Transaction ID\nTMICFBPK281227060811215088\nAmount Received Rs. 1,387',
+  });
+
+  const mockThread = {
+    getMessages: () => [genuineMsg, spoofAddrMsg, failedDkimMsg],
+    addLabel: () => {},
+  };
+
+  const ctx = vm.createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k: string) => (k in propStore ? propStore[k] : null),
+        setProperty: (k: string, v: string) => {
+          propStore[k] = v;
+        },
+        deleteProperty: (k: string) => {
+          delete propStore[k];
+        },
+        getProperties: () => ({ ...propStore }),
+      }),
+    },
+    LockService: {
+      getScriptLock: () => ({
+        tryLock: () => !lockBusy,
+        releaseLock: () => {
+          lockReleasedCount += 1;
+        },
+      }),
+    },
+    GmailApp: {
+      getUserLabelByName: () => ({}),
+      createLabel: () => ({}),
+      search: () => [mockThread],
+    },
+    Utilities: {
+      Charset: { UTF_8: 'UTF-8' },
+      computeHmacSha256Signature: () => [1, 2, 3, 4],
+    },
+    UrlFetchApp: {
+      fetch: (_url: string, init: { payload: string }) => {
+        postedPayloads.push(JSON.parse(init.payload) as Record<string, unknown>);
+        return {
+          getResponseCode: () => 200,
+          getContentText: () => JSON.stringify({ ok: true }),
+        };
+      },
+    },
+    Logger: { log: () => {} },
+  });
+
   vm.runInContext(
-    script.replace(/const ACCOUNT_WATCH_NUMBER =/, 'var ACCOUNT_WATCH_NUMBER ='),
+    script
+      .replace(/const AAHORA_WEBHOOK_URL =/, 'var AAHORA_WEBHOOK_URL =')
+      .replace(/const ACCOUNT_WATCH_NUMBER =/, 'var ACCOUNT_WATCH_NUMBER =')
+      .replace(/const GMAIL_LABEL_NAME =/, 'var GMAIL_LABEL_NAME ='),
     ctx
   );
 
+  // Security: isGenuineNayaPay_ allows only service@nayapay.com + mx.google.com dkim=pass header.i=@nayapay.com
+  assert.equal(vm.runInContext('isGenuineNayaPay_(arg)', Object.assign(ctx, { arg: genuineMsg })), true);
+  assert.equal(vm.runInContext('isGenuineNayaPay_(arg)', Object.assign(ctx, { arg: spoofAddrMsg })), false);
+  assert.equal(vm.runInContext('isGenuineNayaPay_(arg)', Object.assign(ctx, { arg: failedDkimMsg })), false);
+  assert.equal(
+    vm.runInContext(
+      'isGenuineNayaPay_(arg)',
+      Object.assign(ctx, {
+        arg: makeMockMsg({
+          id: 'subdom',
+          rawHeaders: 'Authentication-Results: mx.google.com; dkim=pass header.i=@mail.nayapay.com',
+        }),
+      })
+    ),
+    true
+  );
+
+  // Real NayaPay Cha-Ching multi-line body
   const realEmailBody = [
     'NayaPay',
     'Cha-Ching!',
@@ -431,7 +544,7 @@ test('Generated Apps Script parses real NayaPay Cha-Ching email accurately', asy
   ].join('\n');
 
   const extracted = vm.runInContext(
-    `extractPaymentFields_(${JSON.stringify('Cha-Ching! You received Rs. 1,387')}, ${JSON.stringify(realEmailBody)})`,
+    `extractPaymentFields_(${JSON.stringify('Cha-Ching! You received Rs. 1,387')}, ${JSON.stringify(realEmailBody)}, '')`,
     ctx
   ) as { amountPkr: number | null; tid: string; tidLast11: string; refCode: string; senderName: string };
 
@@ -439,6 +552,105 @@ test('Generated Apps Script parses real NayaPay Cha-Ching email accurately', asy
   assert.equal(extracted.tid, 'TMICFBPK281227060792680374');
   assert.equal(extracted.tidLast11, '60792680374');
   assert.equal(extracted.senderName, 'Ahsan Ali (easypaisa Bank - Raast)');
+
+  // "Instant" must NOT match STAN inside labelRe; lookahead must still let Transaction ID match
+  const instantBody = [
+    'Instant transfer completed 11223344556677',
+    'Transaction ID',
+    'TMICFBPK281227060811215038',
+    'Amount Received: Rs. 1,387',
+  ].join('\n');
+  const instantRes = vm.runInContext(
+    `extractPaymentFields_('Cha-Ching!', ${JSON.stringify(instantBody)}, '')`,
+    ctx
+  ) as { tid: string };
+  assert.equal(instantRes.tid, 'TMICFBPK281227060811215038');
+
+  // Tier 3 standalone numbers must NOT become a TID (empty string for manual review)
+  const standaloneOnly = vm.runInContext(
+    `extractPaymentFields_('Alert', 'Rs. 1,387\\n9988776655443322', '')`,
+    ctx
+  ) as { tid: string; amountPkr: number | null };
+  assert.equal(standaloneOnly.tid, '');
+  assert.equal(standaloneOnly.amountPkr, null, 'Line-by-line any-Rs fallback must be removed');
+
+  // Subject "You got Rs. 1,387 from Ahsan Ali 🎉" sets amountPkr and senderName
+  const subjRes = vm.runInContext(
+    `extractPaymentFields_(${JSON.stringify('You got Rs. 1,387 from Ahsan Ali 🎉')}, 'No body details', '')`,
+    ctx
+  ) as { amountPkr: number | null; senderName: string; tid: string };
+  assert.equal(subjRes.amountPkr, 1387);
+  assert.equal(subjRes.senderName, 'Ahsan Ali');
+  assert.equal(subjRes.tid, '');
+
+  // Test single-line TMICFBPK281227060811215038 with Gmail bold asterisks + HTML <wbr>/zero-width chars
+  const boldPlainBody = [
+    '*AMOUNT DETAILS*',
+    'Amount Received: Rs. 1,387',
+    '*TRANSACTION DETAILS*',
+    '*Transaction ID*',
+    'TMICFBPK281227060811215038',
+    'ADDITIONAL INFORMATION',
+    'Raast ID / IBAN',
+    '••••4854',
+  ].join('\n');
+
+  const htmlOnlyBody =
+    '<table><tr><td>Amount Received</td><td>Rs. 1,387</td></tr>' +
+    '<tr><td>Transaction ID</td><td><span>TMICFBPK281227</span><wbr/><span>060811&zwj;215038</span></td></tr>' +
+    '<tr><td>Raast ID / IBAN</td><td>••••4854</td></tr></table>';
+
+  const boldRes = vm.runInContext(
+    `extractPaymentFields_('Cha-Ching!', ${JSON.stringify(boldPlainBody)}, '')`,
+    ctx
+  ) as { amountPkr: number | null; tid: string; tidLast11: string };
+  assert.equal(boldRes.tid, 'TMICFBPK281227060811215038');
+  assert.equal(boldRes.tidLast11, '60811215038');
+
+  const htmlRes = vm.runInContext(
+    `extractPaymentFields_('Cha-Ching!', '', ${JSON.stringify(htmlOnlyBody)})`,
+    ctx
+  ) as { amountPkr: number | null; tid: string; tidLast11: string };
+  assert.equal(htmlRes.amountPkr, 1387);
+  assert.equal(htmlRes.tid, 'TMICFBPK281227060811215038');
+  assert.equal(htmlRes.tidLast11, '60811215038');
+
+  // LockService + done_ dedupe + 7-day prune + force rescan behavior
+  vm.runInContext('checkPaymentEmails()', ctx);
+  assert.equal(postedPayloads.length, 1, 'Only DKIM-verified NayaPay email should post');
+  assert.equal(postedPayloads[0].gmailMessageId, 'msg-genuine-1');
+  assert.ok(propStore['done_msg-genuine-1'], 'done_ property set after successful post');
+  assert.equal('done_oldmsg' in propStore, false, 'done_ older than 7 days must be deleted');
+  assert.ok('done_fresh' in propStore, 'Recent done_ property should remain');
+  assert.equal(lockReleasedCount, 1);
+
+  // Second checkPaymentEmails() skips already-done message
+  vm.runInContext('checkPaymentEmails()', ctx);
+  assert.equal(postedPayloads.length, 1, 'Already-done message must be skipped when force=false');
+  assert.equal(lockReleasedCount, 2);
+
+  // Concurrent run skipped when tryLock(0) returns false
+  lockBusy = true;
+  vm.runInContext('rescanRecentPaymentEmails()', ctx);
+  assert.equal(postedPayloads.length, 2, 'rescanRecentPaymentEmails sets force=true');
+  vm.runInContext('checkPaymentEmails()', ctx);
+  assert.equal(postedPayloads.length, 2, 'checkPaymentEmails skips when lock is held');
+  lockBusy = false;
+
+  const { extractTransactionIdFromText } = await import('../src/lib/paymentHelpers.ts');
+  assert.equal(
+    extractTransactionIdFromText(boldPlainBody, ['03346920422', 'PK09NAYA1234503346920422']),
+    'TMICFBPK281227060811215038'
+  );
+  assert.equal(
+    extractTransactionIdFromText(
+      'Amount Received Rs. 1,387 Transaction ID\u00A0\nTMICFBPK2812270608\u200B11215038 ADDITIONAL INFORMATION',
+      ['03346920422']
+    ),
+    'TMICFBPK281227060811215038'
+  );
+  assert.equal(extractTransactionIdFromText(instantBody, ['03346920422']), 'TMICFBPK281227060811215038');
+  assert.equal(extractTransactionIdFromText('Rs. 1,387\n9988776655443322', ['03346920422']), '');
 });
 
 test('AI Background Remover registry & matte refinement operations work accurately', async () => {
@@ -556,5 +768,623 @@ test('All AAHORA email templates render bordered brand logo, legal links, and es
   assert.ok(receiptHtml.includes('AAH-991122') && receiptHtml.includes('Rs. 1,387'));
   assert.ok(!supportHtml.includes('<help>') && supportHtml.includes('Line one<br/>Line two'));
 });
+
+test('Server payment webhook strictly verifies HMAC, rejects old timestamps, enforces unique TID/gmailMessageId, and requires amount match', async () => {
+  const {
+    createPaymentUniqueIndices,
+    doesPaymentAmountMatch,
+    findMatchingOrderForGmailEvent,
+    processAppsScriptWebhookPayload,
+    recordClaimedTid,
+    verifyWebhookHmacRequest,
+  } = await import('../server/paymentGateway.ts');
+  const typeMod = await import('../server/storeTypes.ts');
+  type DataStore = import('../server/storeTypes.ts').DataStore;
+  type StoredPaymentOrder = import('../server/storeTypes.ts').StoredPaymentOrder;
+  void typeMod;
+
+  const secret = 'test-webhook-secret-value-123456';
+  const body = JSON.stringify({ event: 'ping' });
+  const nowSec = Math.floor(Date.now() / 1000);
+  const validSig = computeHmacWebhookSignature(String(nowSec), body, secret);
+
+  assert.equal(
+    verifyWebhookHmacRequest({
+      timestampHeader: String(nowSec),
+      signatureHeader: validSig,
+      rawBody: body,
+      webhookSecret: secret,
+    }).ok,
+    true
+  );
+
+  // Old timestamp (> 300s) rejected
+  const oldTs = String(nowSec - 301);
+  const oldSig = computeHmacWebhookSignature(oldTs, body, secret);
+  assert.equal(
+    verifyWebhookHmacRequest({
+      timestampHeader: oldTs,
+      signatureHeader: oldSig,
+      rawBody: body,
+      webhookSecret: secret,
+    }).ok,
+    false
+  );
+
+  // Tampered or missing signature rejected
+  assert.equal(
+    verifyWebhookHmacRequest({
+      timestampHeader: String(nowSec),
+      signatureHeader: 'deadbeef'.repeat(8),
+      rawBody: body,
+      webhookSecret: secret,
+    }).ok,
+    false
+  );
+
+  // Mandatory amount match: never approve null, zero, or underpaid amounts
+  assert.equal(doesPaymentAmountMatch(null, 1387), false);
+  assert.equal(doesPaymentAmountMatch(0, 1387), false);
+  assert.equal(doesPaymentAmountMatch(1200, 1387), false);
+  assert.equal(doesPaymentAmountMatch(1387, 1387), true);
+
+  const mockStore = {
+    users: [],
+    sessions: [],
+    pendingRegistrations: [],
+    paymentOrders: [
+      {
+        id: 'order-1',
+        referenceCode: 'AAH-111111',
+        userId: 'u-1',
+        userEmail: 'u1@example.com',
+        userName: 'User One',
+        plan: 'pro',
+        billingCycle: 'monthly',
+        amountUsd: 4.99,
+        amountPkr: 1387,
+        tid: 'TMICFBPK281227060811215038',
+        tidLast11: '60811215038',
+        senderAccount: '',
+        paymentNote: '',
+        status: 'submitted',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      },
+      {
+        id: 'order-2',
+        referenceCode: 'AAH-222222',
+        userId: 'u-2',
+        userEmail: 'u2@example.com',
+        userName: 'User Two',
+        plan: 'pro',
+        billingCycle: 'monthly',
+        amountUsd: 4.99,
+        amountPkr: 1387,
+        tid: 'TMICFBPK281227060811215038',
+        tidLast11: '60811215038',
+        senderAccount: '',
+        paymentNote: '',
+        status: 'submitted',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      },
+      {
+        id: 'order-3',
+        referenceCode: 'AAH-333333',
+        userId: 'u-3',
+        userEmail: 'u3@example.com',
+        userName: 'User Three',
+        plan: 'business',
+        billingCycle: 'annual',
+        amountUsd: 99.99,
+        amountPkr: 27797,
+        tid: 'NP99887766554',
+        tidLast11: '99887766554',
+        senderAccount: '',
+        paymentNote: '',
+        status: 'submitted',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      },
+    ] as StoredPaymentOrder[],
+    gmailEvents: [],
+    seenGmailMessageIds: [],
+    usedPaymentTids: [],
+    paymentSettings: {
+      accountName: 'Ahsan Ali',
+      accountNumber: '03346920422',
+      nayapayId: 'ahsan.ali.wadani@nayapay',
+      pkrPerUsd: 278,
+      qrUrl: '/assets/nayapay-qr.png',
+    },
+  } as unknown as DataStore;
+
+  const indices = createPaymentUniqueIndices(mockStore);
+
+  // Null or underpaid amount must NOT match order-3
+  assert.equal(
+    findMatchingOrderForGmailEvent(mockStore, indices, {
+      extractedTid: 'NP99887766554',
+      extractedTidLast11: '99887766554',
+      extractedReference: 'AAH-333333',
+      extractedAmountPkr: null,
+      subject: 'Payment',
+      snippet: 'Transaction ID NP99887766554',
+    }),
+    undefined
+  );
+  assert.equal(
+    findMatchingOrderForGmailEvent(mockStore, indices, {
+      extractedTid: 'NP99887766554',
+      extractedTidLast11: '99887766554',
+      extractedReference: 'AAH-333333',
+      extractedAmountPkr: 1387,
+      subject: 'Payment Rs. 1,387',
+      snippet: 'Transaction ID NP99887766554 Amount Received Rs. 1,387',
+    }),
+    undefined
+  );
+
+  let activations = 0;
+  const hooks = {
+    activatePaidOrder: (order: StoredPaymentOrder, _via: 'gmail_apps_script' | 'admin', gmailEventId?: string) => {
+      activations += 1;
+      order.status = 'verified';
+      order.matchedGmailEventId = gmailEventId;
+      recordClaimedTid(mockStore, indices, order.tid, order.tidLast11 || '');
+    },
+    addAudit: () => {},
+    addNotification: () => {},
+    dispatchOutboundWebhooks: () => {},
+    saveStore: () => {},
+  };
+
+  // First webhook with valid TID & matching amount approves order-1 once
+  const first = processAppsScriptWebhookPayload(
+    mockStore,
+    indices,
+    {
+      event: 'gmail_payment',
+      gmailMessageId: 'gmail-msg-1',
+      subject: 'You got Rs. 1,387 from Ahsan Ali 🎉',
+      extractedAmountPkr: 1387,
+      extractedTid: 'TMICFBPK281227060811215038',
+      extractedTidLast11: '60811215038',
+      snippet: 'Amount Received Rs. 1,387 Transaction ID TMICFBPK281227060811215038',
+    },
+    hooks
+  );
+  assert.equal(first.status, 200);
+  assert.equal(first.body.matchStatus, 'matched');
+  assert.equal(first.body.matchedOrderId, 'order-1');
+  assert.equal(activations, 1);
+
+  // Replay of same gmailMessageId is rejected idempotently without approving order-2
+  const replaySameMsg = processAppsScriptWebhookPayload(
+    mockStore,
+    indices,
+    {
+      event: 'gmail_payment',
+      gmailMessageId: 'gmail-msg-1',
+      subject: 'You got Rs. 1,387 from Ahsan Ali 🎉',
+      extractedAmountPkr: 1387,
+      extractedTid: 'TMICFBPK281227060811215038',
+      extractedTidLast11: '60811215038',
+    },
+    hooks
+  );
+  assert.equal(replaySameMsg.body.duplicate, true);
+  assert.equal(activations, 1);
+
+  // Different gmailMessageId reusing same TID is rejected as duplicate_tid without approving order-2
+  const replaySameTid = processAppsScriptWebhookPayload(
+    mockStore,
+    indices,
+    {
+      event: 'gmail_payment',
+      gmailMessageId: 'gmail-msg-2',
+      subject: 'You got Rs. 1,387 from Ahsan Ali 🎉',
+      extractedAmountPkr: 1387,
+      extractedTid: 'TMICFBPK281227060811215038',
+      extractedTidLast11: '60811215038',
+    },
+    hooks
+  );
+  assert.equal(replaySameTid.body.status, 'duplicate_tid');
+  assert.equal(replaySameTid.body.duplicate, true);
+  assert.equal(mockStore.paymentOrders[1].status, 'submitted');
+  assert.equal(activations, 1);
+});
+
+test('Google OAuth state, OIDC nonce, ID token validation, account linking, CSRF, and security boundaries', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const crypto = await import('node:crypto');
+  const {
+    DEFAULT_GOOGLE_CLIENT_ID,
+    buildGoogleAuthorizationUrl,
+    consumeGoogleOAuthState,
+    createGoogleOAuthState,
+    exchangeAndVerifyGoogleCode,
+    getSessionCookieOptions,
+    isAllowedMutationOrigin,
+    renderGoogleCallbackHtml,
+    resolveGoogleOAuthConfig,
+    resolveOrCreateGoogleUser,
+    sanitizeSafeRedirectTarget,
+    verifyGoogleIdTokenPayload,
+  } = await import('../server/googleAuth.ts');
+  type DataStore = import('../server/storeTypes.ts').DataStore;
+
+  // 1. Callback URL & config resolution
+  const prevSecret = process.env.GOOGLE_CLIENT_SECRET;
+  const prevCb = process.env.GOOGLE_CALLBACK_URL;
+  const prevApp = process.env.APP_URL;
+  try {
+    process.env.GOOGLE_CLIENT_SECRET = 'test-client-secret';
+    process.env.GOOGLE_CALLBACK_URL = 'https://aahora.ahsanali.bond/auth/google/callback';
+    const prodCfg = resolveGoogleOAuthConfig();
+    assert.equal(prodCfg.clientId, DEFAULT_GOOGLE_CLIENT_ID);
+    assert.equal(prodCfg.callbackUrl, 'https://aahora.ahsanali.bond/auth/google/callback');
+    assert.equal(prodCfg.configured, true);
+
+    delete process.env.GOOGLE_CALLBACK_URL;
+    process.env.APP_URL = 'https://preview.example.run.app';
+    const previewCfg = resolveGoogleOAuthConfig();
+    assert.equal(previewCfg.callbackUrl, 'https://preview.example.run.app/auth/google/callback');
+
+    process.env.GOOGLE_CLIENT_SECRET = '';
+    assert.equal(resolveGoogleOAuthConfig().configured, false);
+  } finally {
+    if (prevSecret === undefined) delete process.env.GOOGLE_CLIENT_SECRET;
+    else process.env.GOOGLE_CLIENT_SECRET = prevSecret;
+    if (prevCb === undefined) delete process.env.GOOGLE_CALLBACK_URL;
+    else process.env.GOOGLE_CALLBACK_URL = prevCb;
+    if (prevApp === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = prevApp;
+  }
+
+  // 2. OAuth state & cookie nonce binding + single-use replay rejection
+  const issued = createGoogleOAuthState('login', '/#/pricing');
+  assert.ok(issued.state && issued.stateNonce && issued.oidcNonce);
+  const authUrl = buildGoogleAuthorizationUrl(
+    {
+      clientId: DEFAULT_GOOGLE_CLIENT_ID,
+      clientSecret: 'test-secret',
+      callbackUrl: 'https://aahora.ahsanali.bond/auth/google/callback',
+      configured: true,
+    },
+    { state: issued.state, oidcNonce: issued.oidcNonce }
+  );
+  assert.ok(authUrl.includes('accounts.google.com/o/oauth2/v2/auth'));
+  assert.ok(authUrl.includes(encodeURIComponent('https://aahora.ahsanali.bond/auth/google/callback')));
+  assert.ok(authUrl.includes(`nonce=${encodeURIComponent(issued.oidcNonce)}`));
+
+  // Missing or mismatched cookie nonce fails and consumes state
+  const badCookie = createGoogleOAuthState('login', '/#/pricing');
+  assert.equal(consumeGoogleOAuthState(badCookie.state, 'wrong-cookie-nonce').ok, false);
+  assert.equal(consumeGoogleOAuthState(badCookie.state, badCookie.stateNonce).ok, false, 'State must be single-use');
+
+  // Valid state succeeds once, then replay fails
+  const validConsume = consumeGoogleOAuthState(issued.state, issued.stateNonce);
+  assert.equal(validConsume.ok, true);
+  if (!validConsume.ok) throw new Error('Expected valid state');
+  assert.equal(validConsume.redirectTo, '/#/pricing');
+  assert.equal(consumeGoogleOAuthState(issued.state, issued.stateNonce).ok, false);
+
+  // 3. OIDC ID token & nonce verification (including invalid/expired/aud/iss/unverified/nonce mismatch)
+  const expectedNonceHash = crypto.createHash('sha256').update(issued.oidcNonce, 'utf8').digest('hex');
+  const futureExp = Math.floor(Date.now() / 1000) + 3600;
+
+  const okToken = await exchangeAndVerifyGoogleCode(
+    {
+      clientId: DEFAULT_GOOGLE_CLIENT_ID,
+      clientSecret: 'test-secret',
+      callbackUrl: 'https://aahora.ahsanali.bond/auth/google/callback',
+      configured: true,
+    },
+    'auth-code-123',
+    expectedNonceHash,
+    {
+      getToken: async () => ({ tokens: { id_token: 'signed.id.token', access_token: 'secret-access-token' } as { id_token: string } }),
+      verifyIdToken: async () => ({
+        getPayload: () => ({
+          aud: DEFAULT_GOOGLE_CLIENT_ID,
+          iss: 'https://accounts.google.com',
+          exp: futureExp,
+          sub: 'google-sub-1001',
+          email: 'Ahsan.User@example.com',
+          email_verified: true,
+          name: 'Ahsan User',
+          picture: 'https://lh3.googleusercontent.com/a/avatar-test',
+          nonce: issued.oidcNonce,
+        }),
+      }),
+    }
+  );
+  assert.equal(okToken.ok, true);
+  if (!okToken.ok) throw new Error('Expected verified Google profile');
+  assert.equal(okToken.profile.email, 'ahsan.user@example.com');
+  assert.equal(okToken.profile.sub, 'google-sub-1001');
+
+  // Unverified email rejected
+  assert.equal(
+    (
+      await verifyGoogleIdTokenPayload(
+        {
+          aud: DEFAULT_GOOGLE_CLIENT_ID,
+          iss: 'https://accounts.google.com',
+          exp: futureExp,
+          sub: 'sub-1',
+          email: 'u@example.com',
+          email_verified: false,
+          nonce: issued.oidcNonce,
+        },
+        DEFAULT_GOOGLE_CLIENT_ID,
+        expectedNonceHash
+      )
+    ).ok,
+    false
+  );
+
+  // Expired, wrong audience, wrong issuer, wrong nonce rejected
+  assert.equal(
+    (
+      await verifyGoogleIdTokenPayload(
+        {
+          aud: DEFAULT_GOOGLE_CLIENT_ID,
+          iss: 'https://accounts.google.com',
+          exp: Math.floor(Date.now() / 1000) - 60,
+          sub: 'sub-1',
+          email: 'u@example.com',
+          email_verified: true,
+          nonce: issued.oidcNonce,
+        },
+        DEFAULT_GOOGLE_CLIENT_ID,
+        expectedNonceHash
+      )
+    ).ok,
+    false
+  );
+  assert.equal(
+    (
+      await verifyGoogleIdTokenPayload(
+        {
+          aud: 'other-client.apps.googleusercontent.com',
+          iss: 'https://accounts.google.com',
+          exp: futureExp,
+          sub: 'sub-1',
+          email: 'u@example.com',
+          email_verified: true,
+          nonce: issued.oidcNonce,
+        },
+        DEFAULT_GOOGLE_CLIENT_ID,
+        expectedNonceHash
+      )
+    ).ok,
+    false
+  );
+  assert.equal(
+    (
+      await verifyGoogleIdTokenPayload(
+        {
+          aud: DEFAULT_GOOGLE_CLIENT_ID,
+          iss: 'https://accounts.google.com',
+          exp: futureExp,
+          sub: 'sub-1',
+          email: 'u@example.com',
+          email_verified: true,
+          nonce: 'wrong-oidc-nonce',
+        },
+        DEFAULT_GOOGLE_CLIENT_ID,
+        expectedNonceHash
+      )
+    ).ok,
+    false
+  );
+
+  // 4. Account resolution, duplicate prevention, linking, banned/deleted/registrationOpen checks
+  const existingPasswordHash = hashPassword('ExistingPass123!');
+  const testStore = {
+    users: [
+      {
+        id: 'u-existing-verified',
+        email: 'verified@example.com',
+        name: 'Verified User',
+        passwordHash: existingPasswordHash,
+        authProviders: ['password'],
+        role: 'user',
+        plan: 'pro',
+        billingCycle: 'annual',
+        emailVerified: true,
+        createdAt: new Date().toISOString(),
+        favorites: ['merge-pdf'],
+        storageUsedBytes: 120,
+      },
+      {
+        id: 'u-unverified',
+        email: 'unverified@example.com',
+        name: 'Unverified User',
+        passwordHash: existingPasswordHash,
+        role: 'user',
+        plan: 'free',
+        billingCycle: 'monthly',
+        emailVerified: false,
+        createdAt: new Date().toISOString(),
+        favorites: [],
+        storageUsedBytes: 0,
+      },
+      {
+        id: 'u-banned',
+        email: 'banned@example.com',
+        name: 'Banned User',
+        passwordHash: '',
+        googleId: 'sub-banned',
+        role: 'user',
+        plan: 'free',
+        billingCycle: 'monthly',
+        emailVerified: true,
+        banned: true,
+        banReason: 'Abuse',
+        createdAt: new Date().toISOString(),
+        favorites: [],
+        storageUsedBytes: 0,
+      },
+      {
+        id: 'u-deleted',
+        email: 'deleted@example.com',
+        name: 'Deleted User',
+        passwordHash: '',
+        googleId: 'sub-deleted',
+        deletedAt: new Date().toISOString(),
+        role: 'user',
+        plan: 'free',
+        billingCycle: 'monthly',
+        emailVerified: true,
+        createdAt: new Date().toISOString(),
+        favorites: [],
+        storageUsedBytes: 0,
+      },
+    ],
+    sessions: [],
+    siteSettings: { registrationOpen: true },
+  } as unknown as DataStore;
+
+  const hooks = {
+    addAudit: () => {},
+    addNotification: () => {},
+    dispatchOutboundWebhooks: () => {},
+  };
+
+  // New Google user registration
+  const regRes = resolveOrCreateGoogleUser(testStore, okToken.profile, hooks);
+  assert.equal(regRes.ok, true);
+  if (!regRes.ok) throw new Error('Expected new Google user creation');
+  assert.equal(regRes.action, 'registered_google');
+  assert.equal(regRes.user.passwordHash, '');
+  assert.equal(verifyPassword('anything', regRes.user.passwordHash), false, 'Google-only empty passwordHash must never verify');
+  assert.deepEqual(regRes.user.authProviders, ['google']);
+
+  // Existing Google user logs in without duplicate creation
+  const reloginRes = resolveOrCreateGoogleUser(testStore, okToken.profile, hooks);
+  assert.equal(reloginRes.ok, true);
+  if (!reloginRes.ok) throw new Error('Expected existing Google login');
+  assert.equal(reloginRes.action, 'login_google');
+  assert.equal(testStore.users.filter((u) => u.email === 'ahsan.user@example.com').length, 1);
+
+  // Verified email account links Google without overwriting passwordHash or plan
+  const linkRes = resolveOrCreateGoogleUser(
+    testStore,
+    {
+      sub: 'google-sub-verified-1',
+      email: 'verified@example.com',
+      emailVerified: true,
+      name: 'Google Name Should Not Clobber',
+      avatarUrl: 'https://lh3.googleusercontent.com/a/v1',
+    },
+    hooks
+  );
+  assert.equal(linkRes.ok, true);
+  if (!linkRes.ok) throw new Error('Expected verified account linking');
+  assert.equal(linkRes.action, 'linked_existing');
+  assert.equal(linkRes.user.passwordHash, existingPasswordHash);
+  assert.equal(verifyPassword('ExistingPass123!', linkRes.user.passwordHash), true);
+  assert.equal(linkRes.user.plan, 'pro');
+  assert.equal(linkRes.user.name, 'Verified User');
+  assert.deepEqual(linkRes.user.authProviders, ['password', 'google']);
+
+  // Different Google sub for same email is blocked (prevents hijacking)
+  const conflictRes = resolveOrCreateGoogleUser(
+    testStore,
+    { sub: 'different-google-sub', email: 'verified@example.com', emailVerified: true, name: 'Attacker' },
+    hooks
+  );
+  assert.equal(conflictRes.ok, false);
+  if (conflictRes.ok) throw new Error('Expected conflict error');
+  assert.equal(conflictRes.status, 409);
+
+  // Unverified local account refuses automatic Google linking
+  const unverifiedRes = resolveOrCreateGoogleUser(
+    testStore,
+    { sub: 'sub-for-unverified', email: 'unverified@example.com', emailVerified: true, name: 'User' },
+    hooks
+  );
+  assert.equal(unverifiedRes.ok, false);
+  if (unverifiedRes.ok) throw new Error('Expected unverified block');
+  assert.equal(unverifiedRes.status, 409);
+
+  // Banned & soft-deleted users blocked
+  const bannedRes = resolveOrCreateGoogleUser(
+    testStore,
+    { sub: 'sub-banned', email: 'banned@example.com', emailVerified: true, name: 'Banned' },
+    hooks
+  );
+  assert.equal(bannedRes.ok, false);
+  const deletedRes = resolveOrCreateGoogleUser(
+    testStore,
+    { sub: 'sub-deleted', email: 'deleted@example.com', emailVerified: true, name: 'Deleted' },
+    hooks
+  );
+  assert.equal(deletedRes.ok, false);
+
+  // Registration closed blocks brand-new Google users
+  testStore.siteSettings.registrationOpen = false;
+  const closedRes = resolveOrCreateGoogleUser(
+    testStore,
+    { sub: 'sub-brand-new', email: 'brandnew@example.com', emailVerified: true, name: 'New' },
+    hooks
+  );
+  assert.equal(closedRes.ok, false);
+
+  // 5. Redirect sanitization, callback HTML XSS safety, cookie flags & CSRF Origin check
+  assert.equal(sanitizeSafeRedirectTarget('/#/pricing'), '/#/pricing');
+  assert.equal(sanitizeSafeRedirectTarget('#/tool/merge-pdf'), '/#/tool/merge-pdf');
+  assert.equal(sanitizeSafeRedirectTarget('https://evil.com/phish'), '/#/dashboard/overview');
+  assert.equal(sanitizeSafeRedirectTarget('//evil.com/phish'), '/#/dashboard/overview');
+  assert.equal(sanitizeSafeRedirectTarget('javascript:alert(1)'), '/#/dashboard/overview');
+
+  const htmlOut = renderGoogleCallbackHtml({
+    ok: false,
+    redirectTo: 'https://evil.com',
+    errorMessage: '<script>alert(1)</script>',
+  });
+  assert.ok(!htmlOut.includes('<script>alert(1)</script>'));
+  assert.ok(htmlOut.includes('AAHORA_OAUTH_ERROR'));
+  assert.ok(!htmlOut.includes('secret-access-token'));
+
+  const httpsReqMock = {
+    secure: true,
+    headers: { 'x-forwarded-proto': 'https', origin: 'https://evil.com' },
+    get: (h: string) => (h.toLowerCase() === 'origin' ? 'https://evil.com' : 'aahora.ahsanali.bond'),
+  } as unknown as import('express').Request;
+  const cookieOpts = getSessionCookieOptions(httpsReqMock);
+  assert.equal(cookieOpts.httpOnly, true);
+  assert.equal(cookieOpts.secure, true);
+  assert.equal(cookieOpts.sameSite, 'none');
+  assert.equal('partitioned' in cookieOpts, false);
+  assert.equal(isAllowedMutationOrigin(httpsReqMock), false);
+
+  const validOriginReqMock = {
+    secure: true,
+    headers: { 'x-forwarded-proto': 'https', origin: 'https://aahora.ahsanali.bond' },
+    get: (h: string) => (h.toLowerCase() === 'origin' ? 'https://aahora.ahsanali.bond' : 'aahora.ahsanali.bond'),
+  } as unknown as import('express').Request;
+  assert.equal(isAllowedMutationOrigin(validOriginReqMock), true);
+
+  // 6. Nginx & env template consistency
+  const nginxConf = fs.readFileSync(path.resolve(process.cwd(), 'deploy/nginx.conf'), 'utf8');
+  assert.ok(nginxConf.includes('proxy_set_header X-Forwarded-Proto $scheme'));
+  assert.ok(nginxConf.includes('proxy_pass http://aahora:3000'));
+  const envExample = fs.readFileSync(path.resolve(process.cwd(), '.env.example'), 'utf8');
+  assert.ok(envExample.includes(`GOOGLE_CLIENT_ID=${DEFAULT_GOOGLE_CLIENT_ID}`));
+  assert.ok(envExample.includes('GOOGLE_CALLBACK_URL=https://aahora.ahsanali.bond/auth/google/callback'));
+  assert.ok(envExample.includes('GOOGLE_CLIENT_SECRET='));
+});
+
+
 
 

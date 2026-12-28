@@ -4,7 +4,8 @@ export function generateAppsScriptCode(appUrl: string, accountNumber = '03346920
 
   return `/**
  * ============================================================================
- * AAHORA TECHNOLOGIES — GMAIL PAYMENT VERIFICATION GATEWAY (Google Apps Script)
+ * AAHORA TECHNOLOGIES — NAYAPAY GMAIL PAYMENT VERIFICATION GATEWAY (Apps Script)
+ * Only NayaPay (service@nayapay.com) payment notifications are supported.
  * ============================================================================
  * Setup (2 Minutes):
  *  1. Open https://script.google.com -> New Project -> Paste this entire code.
@@ -76,7 +77,7 @@ function postSignedToAahora_(payloadObj) {
 }
 
 /**
- * Run once to connect & verify webhook handshake and install automatic 1-min Gmail polling.
+ * Run once to connect & verify webhook handshake and install automatic 1-min NayaPay Gmail polling.
  */
 function setupGateway() {
   const ping = testWebhookConnection();
@@ -94,7 +95,7 @@ function setupGateway() {
     .everyMinutes(1)
     .create();
 
-  Logger.log('1-minute Gmail payment inspection trigger installed.');
+  Logger.log('1-minute NayaPay Gmail payment inspection trigger installed.');
   checkPaymentEmails();
 }
 
@@ -107,17 +108,158 @@ function testWebhookConnection() {
   return res;
 }
 
-function extractPaymentFields_(subject, bodyText) {
-  const rawHaystack = (subject || '') + '\\n' + (bodyText || '');
-  const lines = rawHaystack.split(/\\r?\\n/).map(function (ln) {
-    return ln.replace(/\\s+/g, ' ').trim();
-  });
+/**
+ * Verify sender address and Gmail Authentication-Results DKIM signature for genuine NayaPay alerts.
+ */
+function isGenuineNayaPay_(msg) {
+  const from = msg.getFrom();
+  const addr = (from.match(/<([^>]+)>\\s*$/) || [null, from])[1].trim().toLowerCase();
+  if (addr !== 'service@nayapay.com') return false;
+  const headers = msg.getRawContent().split(/\\r?\\n\\r?\\n/)[0].replace(/\\r?\\n[ \\t]+/g, ' ');
+  const auth = headers.match(/^Authentication-Results:\\s*mx\\.google\\.com;.*$/im);
+  return !!auth && /dkim=pass[^;]*header\\.i=@([a-z0-9-]+\\.)*nayapay\\.com(?=[\\s;]|$)/i.test(auth[0]);
+}
 
-  // 1. Amount Received / Total Amount (strictly ignoring Service Fee / Tax lines)
+function normalizeAlertText_(text) {
+  return String(text || '')
+    .replace(/[\\u200B-\\u200D\\uFEFF\\u00AD]/g, '')
+    .replace(/\\u00A0/g, ' ')
+    .replace(/\\*([^*]{2,48})\\*/g, '$1');
+}
+
+function htmlToCleanText_(html) {
+  if (!html) return '';
+  return normalizeAlertText_(
+    String(html)
+      .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')
+      .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')
+      .replace(/<head[\\s\\S]*?<\\/head>/gi, ' ')
+      .replace(/<wbr\\s*\\/?>/gi, '')
+      .replace(/&(?:zwnj|zwj|shy|#8203|#x200b|#65279);/gi, '')
+      .replace(/<\\/?(?:p|div|tr|td|th|li|h[1-6]|table|section|article|header|footer)[^>]*>/gi, '\\n')
+      .replace(/<br\\s*\\/?>/gi, '\\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&(?:nbsp|#160);/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'")
+      .replace(/&(?:ndash|mdash);/gi, '-')
+  );
+}
+
+function isExcludedCandidate_(candidate) {
+  const norm = String(candidate || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!norm || norm.length < 6) return true;
+  if (/^AAH[A-Z0-9]{4,10}$/i.test(norm)) return true;
+  if (/^PK\\d{2}[A-Z]{4}\\d{16}$/i.test(norm)) return true;
+  const digits = norm.replace(/\\D/g, '');
+  if (!digits) return true;
+  const cleanAcct = ACCOUNT_WATCH_NUMBER.replace(/\\D/g, '');
+  if (cleanAcct.length >= 10) {
+    if (digits === cleanAcct || digits.slice(-10) === cleanAcct.slice(-10)) return true;
+    if (cleanAcct.length >= 11 && digits.slice(-11) === cleanAcct.slice(-11)) return true;
+  }
+  return false;
+}
+
+/**
+ * Extracts labelled or prefixed NayaPay Transaction IDs.
+ * Returns empty string if no labelled or prefixed TID is present (sent for manual review).
+ */
+function extractTidFromText_(haystack) {
+  const clean = normalizeAlertText_(haystack);
+
+  // Tier 1: Explicit Transaction ID label (word boundary + non-consuming lookahead)
+  const labelRe =
+    /\\b(?:Transaction\\s*(?:ID|No\\.?|Number|Ref(?:erence)?)|Trx\\s*(?:ID|No\\.?)|Txn\\s*(?:ID|No\\.?)|Transfer\\s*ID|Payment\\s*ID|TID|RRN|STAN|Ref(?:erence)?\\s*(?:ID|No\\.?|Number|#))(?![\\s\\/]*IBAN)[\\s:*#_|\\-\\]\\[]{0,16}(?=([\\s\\S]{1,200}))/gi;
+
+  var m;
+  while ((m = labelRe.exec(clean)) !== null) {
+    const windowText = (m[1] || '')
+      .split(/\\b(?:ADDITIONAL\\s+INFORMATION|AMOUNT\\s+DETAILS|TRANSACTION\\s+DETAILS|SOURCE\\s+ACC|SOURCE\\s+BANK|RAAST\\s+ID|DESTINATION|CHANNEL|VIEW\\s+YOUR|SERVICE\\s+FEE|TOTAL\\s+AMOUNT|AMOUNT\\s+RECEIVED|DATE|STATUS)\\b/i)[0]
+      .trim();
+    if (!windowText) continue;
+
+    const blockLines = windowText
+      .split(/\\r?\\n/)
+      .map(function (s) {
+        return s.replace(/^[\\s:*#_\\-\\[\\]()|]+|[\\s:*#_\\-\\[\\]()|]+$/g, '').trim();
+      })
+      .filter(Boolean);
+
+    var candidate = '';
+    for (var bi = 0; bi < blockLines.length; bi++) {
+      var line = blockLines[bi];
+      if (!candidate) {
+        var firstTok = line.match(/^([A-Z0-9][A-Z0-9\\-]{5,42})(?:\\s|$)/i);
+        if (firstTok && /\\d{4,}/.test(firstTok[1])) {
+          var tok = firstTok[1].toUpperCase();
+          if (!isExcludedCandidate_(tok)) {
+            candidate = tok;
+            if (line.length === tok.length) continue;
+            break;
+          }
+        }
+        if (/^[\\d\\-\\s]{11,38}$/.test(line)) {
+          var compact = line.replace(/[\\s\\-]+/g, '');
+          if (compact.length >= 11 && !isExcludedCandidate_(compact)) {
+            candidate = compact;
+            break;
+          }
+        }
+      } else {
+        var nextChunk = line.replace(/\\s+/g, '').toUpperCase();
+        if (
+          (/^\\d{2,18}$/.test(nextChunk) || (/^[A-Z0-9\\-]{2,18}$/.test(nextChunk) && /\\d/.test(nextChunk))) &&
+          candidate.length + nextChunk.length <= 44
+        ) {
+          candidate += nextChunk;
+        } else {
+          break;
+        }
+      }
+    }
+
+    if (candidate && !isExcludedCandidate_(candidate)) {
+      return candidate;
+    }
+  }
+
+  // Tier 2: Direct NayaPay / Raast prefixed alphanumeric ID anywhere (e.g. TMICFBPK281227060811215038)
+  const prefixedRe = /\\b([A-Z]{4,12}\\d{8,24})(?:[\\r\\n\\s]{1,4}(\\d{2,14}))?\\b/g;
+  const upperClean = clean.toUpperCase();
+  while ((m = prefixedRe.exec(upperClean)) !== null) {
+    var combined = m[1] + (m[2] || '');
+    if (!isExcludedCandidate_(combined) && combined.length <= 44) {
+      return combined;
+    }
+  }
+
+  return '';
+}
+
+function pickBestTid_(tidA, tidB) {
+  if (!tidA) return tidB || '';
+  if (!tidB) return tidA || '';
+  const aHasLetters = /[A-Z]/i.test(tidA);
+  const bHasLetters = /[A-Z]/i.test(tidB);
+  if (bHasLetters && !aHasLetters) return tidB;
+  if (aHasLetters && !bHasLetters) return tidA;
+  return tidB.length > tidA.length ? tidB : tidA;
+}
+
+function extractPaymentFields_(subject, plainBody, htmlBody) {
+  const cleanPlain = normalizeAlertText_(plainBody || '');
+  const cleanHtml = htmlToCleanText_(htmlBody || '');
+  const rawHaystack = (subject || '') + '\\n' + cleanPlain + (cleanHtml ? '\\n' + cleanHtml : '');
+
+  // 1. Amount Received / Total Amount from NayaPay email body
   var amountPkr = null;
   const highPriorityAmtPatterns = [
-    /Amount\\s+Received[\\s:\\-]{0,16}(?:PKR|Rs\\.?)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)/i,
-    /Total\\s+Amount[\\s:\\-]{0,16}(?:PKR|Rs\\.?)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)/i,
+    /Amount\\s+Received[\\s:*\\-]{0,18}(?:PKR|Rs\\.?)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)/i,
+    /Total\\s+Amount[\\s:*\\-]{0,18}(?:PKR|Rs\\.?)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)/i,
     /(?:amount|received|credited|sum)\\s*[:\\-]?\\s*(?:PKR|Rs\\.?)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)/i,
   ];
   for (var hp = 0; hp < highPriorityAmtPatterns.length; hp++) {
@@ -130,62 +272,15 @@ function extractPaymentFields_(subject, bodyText) {
       }
     }
   }
-  if (!amountPkr) {
-    for (var li = 0; li < lines.length; li++) {
-      const line = lines[li];
-      if (!line || /service\\s*fee|incl\\.?\\s*tax|\\btax\\b|\\bvat\\b|\\bfee\\b/i.test(line)) continue;
-      const lm =
-        line.match(/(?:PKR|Rs\\.?)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)/i) ||
-        line.match(/([0-9][0-9,]*(?:\\.[0-9]{1,2})?)\\s*(?:PKR|Rs\\.?|\\/-)/i);
-      if (lm && lm[1]) {
-        const lp = parseFloat(lm[1].replace(/,/g, ''));
-        if (!isNaN(lp) && lp > 0) {
-          amountPkr = Math.round(lp * 100) / 100;
-          break;
-        }
-      }
-    }
-  }
 
-  // 2. Transaction ID (supports NayaPay wrapped lines like "TMICFBPK2812270607926\\n80374")
-  var tid = '';
-  const tidBlockMatch = rawHaystack.match(
-    /(?:Transaction\\s*(?:ID|No\\.?|Number|Ref(?:erence)?)|Trx\\s*(?:ID|No\\.?)|TID|RRN|STAN|Payment\\s*ID|Ref(?:erence)?\\s*(?:ID|No\\.?|Number|#))\\s*[:#\\-]?\\s*([A-Z0-9][A-Z0-9\\-\\r\\n\\t ]{4,64})/i
-  );
-  if (tidBlockMatch && tidBlockMatch[1]) {
-    const rawBlock = tidBlockMatch[1]
-      .split(/\\b(?:ADDITIONAL\\s+INFORMATION|AMOUNT\\s+DETAILS|TRANSACTION\\s+DETAILS|SOURCE\\s+ACC|SOURCE\\s+BANK|RAAST\\s+ID|DESTINATION|CHANNEL|VIEW\\s+YOUR|FROM|TO|ON|AT|FOR|AMOUNT|PKR|RS|DATE|STATUS)\\b/i)[0]
-      .trim();
-    // Join wrapped token lines belonging to a single alphanumeric Transaction ID
-    const blockLines = rawBlock.split(/\\r?\\n/).map(function (s) { return s.trim(); }).filter(Boolean);
-    var joined = '';
-    for (var bi = 0; bi < blockLines.length; bi++) {
-      var chunk = blockLines[bi].replace(/\\s+/g, '');
-      if (/^[A-Z0-9\\-]+$/i.test(chunk)) {
-        joined += chunk;
-        if (joined.length >= 36) break;
-      } else {
-        break;
-      }
-    }
-    tid = (joined || rawBlock.replace(/\\s+/g, ' ')).toUpperCase();
-  }
+  // 2. Transaction ID: inspect plain body and cleaned HTML body separately, then pick strongest
+  const tidFromPlain = extractTidFromText_((subject || '') + '\\n' + cleanPlain);
+  const tidFromHtml = cleanHtml ? extractTidFromText_((subject || '') + '\\n' + cleanHtml) : '';
+  const tid = pickBestTid_(tidFromPlain, tidFromHtml);
 
-  // 3. Extract trailing 11 numeric digits from TID (or fallback excluding receiver account number)
-  var tidDigits = tid.replace(/\\D/g, '');
-  var tidLast11 = tidDigits.length >= 11 ? tidDigits.slice(-11) : '';
-  if (!tidLast11) {
-    const cleanAcct = ACCOUNT_WATCH_NUMBER.replace(/\\D/g, '');
-    const numericRuns = rawHaystack.match(/\\d[\\d\\s\\-\\r\\n]{9,36}\\d/g) || [];
-    for (var n = 0; n < numericRuns.length; n++) {
-      var candidate = numericRuns[n].replace(/\\D/g, '');
-      if (candidate.length >= 11 && candidate.slice(-10) !== cleanAcct.slice(-10)) {
-        tidLast11 = candidate.slice(-11);
-        if (!tid) tid = candidate;
-        break;
-      }
-    }
-  }
+  // 3. Extract trailing 11 numeric digits from TID
+  const tidDigits = tid.replace(/\\D/g, '');
+  const tidLast11 = tidDigits.length >= 11 ? tidDigits.slice(-11) : '';
 
   // 4. Match AAHORA order reference code (AAH-XXXXXX)
   var refCode = '';
@@ -194,15 +289,15 @@ function extractPaymentFields_(subject, bodyText) {
     refCode = refMatch[1].toUpperCase();
   }
 
-  // 5. Extract sender title, bank, and channel (exact NayaPay ADDITIONAL INFORMATION fields)
+  // 5. Extract sender title, bank, and channel (NayaPay ADDITIONAL INFORMATION fields)
   var srcTitle = '';
   var srcBank = '';
   var channel = '';
-  const titleMatch = rawHaystack.match(/Source\\s*Acc\\.?\\s*Title[\\s:\\-]{0,12}([^\\r\\n]{2,60})/i);
+  const titleMatch = rawHaystack.match(/Source\\s*Acc\\.?\\s*Title[\\s:*\\-]{0,12}([^\\r\\n]{2,60})/i);
   if (titleMatch && titleMatch[1]) srcTitle = titleMatch[1].trim();
-  const bankMatch = rawHaystack.match(/Source\\s*Bank[\\s:\\-]{0,12}([^\\r\\n]{2,60})/i);
+  const bankMatch = rawHaystack.match(/Source\\s*Bank[\\s:*\\-]{0,12}([^\\r\\n]{2,60})/i);
   if (bankMatch && bankMatch[1]) srcBank = bankMatch[1].trim();
-  const channelMatch = rawHaystack.match(/Channel[\\s:\\-]{0,12}([^\\r\\n]{2,40})/i);
+  const channelMatch = rawHaystack.match(/Channel[\\s:*\\-]{0,12}([^\\r\\n]{2,40})/i);
   if (channelMatch && channelMatch[1]) channel = channelMatch[1].trim();
 
   var senderName = '';
@@ -217,29 +312,40 @@ function extractPaymentFields_(subject, bodyText) {
     }
   }
 
+  const subj = String(subject || '').match(/You got Rs\\.?\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?) from (.+?)(?:\\s*🎉|$)/i);
+  if (subj) {
+    amountPkr = parseFloat(subj[1].replace(/,/g, ''));
+    if (!senderName) senderName = subj[2].trim();
+  }
+
+  const preferredText = (tidFromHtml && tidFromHtml === tid && cleanHtml) ? cleanHtml : (cleanPlain || cleanHtml);
+
   return {
     amountPkr: amountPkr,
     tid: tid,
     tidLast11: tidLast11,
     refCode: refCode,
     senderName: senderName.slice(0, 120),
+    cleanSnippet: preferredText.replace(/\\s+/g, ' ').trim(),
   };
 }
 
-/**
- * Inspects unread Gmail payment alerts (NayaPay Cha-Ching, Raast, Easypaisa, JazzCash, Bank)
- * and forwards parsed payment details securely to AAHORA.
- */
-function checkPaymentEmails() {
-  const query =
-    'is:unread newer_than:3d (from:service@nayapay.com OR from:nayapay.com OR "Cha-Ching" OR "Amount Received" OR "' +
-    ACCOUNT_WATCH_NUMBER +
-    '" OR "PK09NAYA" OR "Raast" OR "SadaPay" OR "Easypaisa" OR "JazzCash" OR "credited" OR "money received" OR "payment received" OR "received PKR" OR "received Rs" OR "AAH-")';
-
-  const threads = GmailApp.search(query, 0, 30);
-  if (!threads.length) {
-    return;
+function pruneOldDoneProperties_(props) {
+  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const all = props.getProperties();
+  for (var key in all) {
+    if (Object.prototype.hasOwnProperty.call(all, key) && key.indexOf('done_') === 0) {
+      var ts = Number(all[key]);
+      if (!ts || ts < cutoff) {
+        props.deleteProperty(key);
+      }
+    }
   }
+}
+
+function syncThreads_(threads, force) {
+  const props = PropertiesService.getScriptProperties();
+  pruneOldDoneProperties_(props);
 
   var label = GmailApp.getUserLabelByName(GMAIL_LABEL_NAME);
   if (!label) {
@@ -252,18 +358,22 @@ function checkPaymentEmails() {
 
     for (var m = 0; m < messages.length; m++) {
       const msg = messages[m];
-      if (!msg.isUnread()) continue;
+      if (!isGenuineNayaPay_(msg)) continue;
+
+      const msgId = msg.getId();
+      const doneKey = 'done_' + msgId;
+      if (!force && props.getProperty(doneKey)) continue;
 
       const subject = msg.getSubject() || '';
       const from = msg.getFrom() || '';
-      const rawBody = msg.getPlainBody() || '';
-      const extracted = extractPaymentFields_(subject, rawBody);
-      const compactSnippet = rawBody.replace(/\\s+/g, ' ').trim();
+      const rawPlain = msg.getPlainBody() || '';
+      const rawHtml = msg.getBody() || '';
+      const extracted = extractPaymentFields_(subject, rawPlain, rawHtml);
 
       try {
         const result = postSignedToAahora_({
           event: 'gmail_payment',
-          gmailMessageId: msg.getId(),
+          gmailMessageId: msgId,
           from: from.slice(0, 220),
           subject: subject.slice(0, 280),
           receivedAt: msg.getDate().toISOString(),
@@ -272,18 +382,55 @@ function checkPaymentEmails() {
           extractedTidLast11: extracted.tidLast11,
           extractedReference: extracted.refCode,
           extractedSender: extracted.senderName,
-          snippet: compactSnippet.slice(0, 2200),
+          snippet: extracted.cleanSnippet.slice(0, 3800),
         });
 
-        Logger.log('Processed Gmail Alert (' + subject + ') -> ' + JSON.stringify(result));
-        msg.markRead();
+        props.setProperty(doneKey, String(Date.now()));
+        Logger.log('Processed NayaPay Alert (' + subject + ') TID=' + extracted.tid + ' -> ' + JSON.stringify(result));
       } catch (err) {
-        Logger.log('Failed to sync email (' + subject + '): ' + err);
+        Logger.log('Failed to sync NayaPay email (' + subject + '): ' + err);
       }
     }
 
     thread.addLabel(label);
   }
 }
+
+/**
+ * Inspects NayaPay Gmail payment alerts (only NayaPay is supported)
+ * and forwards DKIM-verified payment details securely to AAHORA.
+ */
+function checkPaymentEmails() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(0)) {
+    return;
+  }
+  try {
+    const query = 'from:service@nayapay.com subject:"You got Rs" newer_than:5d';
+    const threads = GmailApp.search(query, 0, 40);
+    if (!threads.length) {
+      return;
+    }
+    syncThreads_(threads, false);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Optional one-click rescan of NayaPay payment emails from the past 2 days
+ * (only NayaPay is supported) to backfill or re-sync processed alerts on AAHORA.
+ */
+function rescanRecentPaymentEmails() {
+  const query = 'from:service@nayapay.com subject:"You got Rs" newer_than:2d';
+  const threads = GmailApp.search(query, 0, 25);
+  if (!threads.length) {
+    Logger.log('No recent NayaPay payment threads found in the last 2 days.');
+    return;
+  }
+  syncThreads_(threads, true);
+}
 `;
 }
+
+

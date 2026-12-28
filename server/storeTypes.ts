@@ -19,6 +19,11 @@ export interface StoredUser {
   email: string;
   name: string;
   passwordHash: string;
+  googleId?: string;
+  authProviders?: Array<'password' | 'google'>;
+  avatarUrl?: string;
+  googleLinkedAt?: string;
+  deletedAt?: string;
   role: 'user' | 'admin';
   adminRole?: AdminRoleId;
   permissions?: AdminPermission[];
@@ -46,6 +51,7 @@ export interface StoredSession {
   lastSeenAt?: string;
   expiresAt: string;
   isAdminSession?: boolean;
+  authMethod?: 'password' | 'google' | 'admin';
 }
 
 export interface StoredPlan {
@@ -254,6 +260,8 @@ export interface DataStore {
   pendingRegistrations: PendingRegistration[];
   paymentOrders: StoredPaymentOrder[];
   gmailEvents: StoredGmailEvent[];
+  seenGmailMessageIds?: string[];
+  usedPaymentTids?: string[];
   paymentSettings: StoredPaymentSettings;
   plans: StoredPlan[];
   disabledTools: string[];
@@ -281,4 +289,5 @@ export interface AuthedRequest extends Request {
   user?: StoredUser;
   sessionToken?: string;
   isAdminSession?: boolean;
+  authSource?: 'bearer' | 'cookie';
 }

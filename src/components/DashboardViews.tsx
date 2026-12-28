@@ -31,6 +31,7 @@ import type {
   UserProfile,
 } from '../types/toolnova';
 import { BrandEmblem } from './BrandLogo';
+import { GoogleSignInButton } from './GoogleSignInButton';
 import { PaymentCheckoutModal } from './PaymentCheckoutModal';
 import {
   Button,
@@ -268,16 +269,20 @@ export function PricingView({
   );
 }
 
-// === AUTH VIEW (With Strict Real-Time Email OTP Verification) ===
+// === AUTH VIEW (With Strict Real-Time Email OTP Verification & Google OAuth) ===
 export function AuthView({
   mode,
   registrationOpen = true,
+  redirectTo = '/#/dashboard/overview',
+  initialError = '',
   onAuthSuccess,
   onNavigate,
 }: {
   mode: 'login' | 'register' | 'forgot';
   registrationOpen?: boolean;
-  onAuthSuccess: (token: string, user: UserProfile) => void;
+  redirectTo?: string;
+  initialError?: string;
+  onAuthSuccess: (token: string, user: UserProfile, redirectTo?: string) => void;
   onNavigate: (r: AppRoute) => void;
 }) {
   const [name, setName] = useState('');
@@ -287,18 +292,18 @@ export function AuthView({
   const [otp, setOtp] = useState('');
   const [cooldownSec, setCooldownSec] = useState(0);
   const [expirySec, setExpirySec] = useState(0);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(initialError);
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     setChallengeId('');
     setOtp('');
-    setError('');
+    setError(initialError || '');
     setInfo('');
     setCooldownSec(0);
     setExpirySec(0);
-  }, [mode]);
+  }, [mode, initialError]);
 
   useEffect(() => {
     if (cooldownSec <= 0 && expirySec <= 0) return;
@@ -329,12 +334,10 @@ export function AuthView({
           return;
         }
         const res = await api.verifyOtp({ challengeId, otp });
-        onAuthSuccess(res.token, res.user);
-        onNavigate({ page: 'dashboard', tab: 'overview' });
+        onAuthSuccess(res.token, res.user, redirectTo);
       } else {
         const res = await api.login({ email, password });
-        onAuthSuccess(res.token, res.user);
-        onNavigate({ page: 'dashboard', tab: 'overview' });
+        onAuthSuccess(res.token, res.user, redirectTo);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed.');
@@ -396,112 +399,136 @@ export function AuthView({
             <p className="opacity-85">New account signups have been paused by the platform administrator.</p>
           </div>
         ) : (
-          <form onSubmit={submit} className="space-y-4">
-            {mode === 'register' && challengeId ? (
+          <div className="space-y-4">
+            {(mode === 'login' || (mode === 'register' && !challengeId)) && (
               <>
-                <div className="px-3.5 py-2.5 rounded-lg bg-[var(--aa-bg-secondary)] border border-[var(--aa-border)] flex items-center justify-between text-xs">
-                  <span className="inline-flex items-center gap-2 text-[var(--aa-text)] truncate">
-                    <MailCheck className="w-4 h-4 text-[var(--aa-primary)] shrink-0" />
-                    <span className="truncate">{email}</span>
-                  </span>
-                  <span className="font-mono text-[var(--aa-muted)] tabular-nums shrink-0 ml-2">
-                    {expirySec > 0 ? formatTimer(expirySec) : 'Expired'}
-                  </span>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-[var(--aa-muted)] block">
-                    6-digit verification code
-                  </label>
-                  <input
-                    required
-                    inputMode="numeric"
-                    pattern="\d{6}"
-                    maxLength={6}
-                    autoFocus
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="000000"
-                    className="aa-field w-full h-12 px-3 rounded-lg text-center font-mono text-xl tracking-[0.45em]"
-                  />
-                </div>
-                <div className="flex items-center justify-between text-xs">
-                  <button
-                    type="button"
-                    disabled={cooldownSec > 0 || busy}
-                    onClick={handleResend}
-                    className="text-[var(--aa-primary)] hover:underline disabled:opacity-50 cursor-pointer"
-                  >
-                    {cooldownSec > 0 ? `Resend in ${cooldownSec}s` : 'Resend code'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setChallengeId('');
-                      setOtp('');
-                      setError('');
-                      setInfo('');
-                    }}
-                    className="text-[var(--aa-muted)] hover:text-[var(--aa-text)] cursor-pointer"
-                  >
-                    Change email
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                {mode === 'register' && (
-                  <Input
-                    label="Full name"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Ahsan Ali"
-                    leftIcon={<User className="w-4 h-4" />}
-                  />
-                )}
-                <Input
-                  label="Email address"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  leftIcon={<Mail className="w-4 h-4" />}
+                <GoogleSignInButton
+                  mode={mode === 'register' ? 'register' : 'login'}
+                  redirectTo={redirectTo}
+                  disabled={busy}
+                  onSuccess={(googleUser, target) => onAuthSuccess('', googleUser, target || redirectTo)}
+                  onError={(msg) => {
+                    setInfo('');
+                    setError(msg);
+                  }}
                 />
-                {mode !== 'forgot' && (
-                  <PasswordInput
-                    label="Password"
-                    required
-                    minLength={mode === 'register' ? 8 : 1}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={mode === 'register' ? 'Minimum 8 characters' : 'Enter password'}
-                  />
-                )}
+                <div className="relative flex items-center py-0.5">
+                  <div className="flex-1 h-px bg-[var(--aa-border)]" />
+                  <span className="px-3 text-[11px] font-medium text-[var(--aa-subtle)]">
+                    or continue with email
+                  </span>
+                  <div className="flex-1 h-px bg-[var(--aa-border)]" />
+                </div>
               </>
             )}
 
-            {error && (
-              <div className="px-3.5 py-2.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs">
-                {error}
-              </div>
-            )}
-            {info && (
-              <div className="px-3.5 py-2.5 rounded-lg bg-[var(--aa-primary)]/10 border border-[var(--aa-primary)]/25 text-[var(--aa-text)] text-xs">
-                {info}
-              </div>
-            )}
+            <form onSubmit={submit} className="space-y-4">
+              {mode === 'register' && challengeId ? (
+                <>
+                  <div className="px-3.5 py-2.5 rounded-lg bg-[var(--aa-bg-secondary)] border border-[var(--aa-border)] flex items-center justify-between text-xs">
+                    <span className="inline-flex items-center gap-2 text-[var(--aa-text)] truncate">
+                      <MailCheck className="w-4 h-4 text-[var(--aa-primary)] shrink-0" />
+                      <span className="truncate">{email}</span>
+                    </span>
+                    <span className="font-mono text-[var(--aa-muted)] tabular-nums shrink-0 ml-2">
+                      {expirySec > 0 ? formatTimer(expirySec) : 'Expired'}
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-[var(--aa-muted)] block">
+                      6-digit verification code
+                    </label>
+                    <input
+                      required
+                      inputMode="numeric"
+                      pattern="\d{6}"
+                      maxLength={6}
+                      autoFocus
+                      value={otp}
+                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="000000"
+                      className="aa-field w-full h-12 px-3 rounded-lg text-center font-mono text-xl tracking-[0.45em]"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <button
+                      type="button"
+                      disabled={cooldownSec > 0 || busy}
+                      onClick={handleResend}
+                      className="text-[var(--aa-primary)] hover:underline disabled:opacity-50 cursor-pointer"
+                    >
+                      {cooldownSec > 0 ? `Resend in ${cooldownSec}s` : 'Resend code'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChallengeId('');
+                        setOtp('');
+                        setError('');
+                        setInfo('');
+                      }}
+                      className="text-[var(--aa-muted)] hover:text-[var(--aa-text)] cursor-pointer"
+                    >
+                      Change email
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {mode === 'register' && (
+                    <Input
+                      label="Full name"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Ahsan Ali"
+                      leftIcon={<User className="w-4 h-4" />}
+                    />
+                  )}
+                  <Input
+                    label="Email address"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    leftIcon={<Mail className="w-4 h-4" />}
+                  />
+                  {mode !== 'forgot' && (
+                    <PasswordInput
+                      label="Password"
+                      required
+                      minLength={mode === 'register' ? 8 : 1}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={mode === 'register' ? 'Minimum 8 characters' : 'Enter password'}
+                    />
+                  )}
+                </>
+              )}
 
-            <Button type="submit" variant="primary" size="lg" loading={busy} className="w-full">
-              {mode === 'login'
-                ? 'Sign in'
-                : mode === 'register'
-                  ? challengeId
-                    ? 'Verify & create account'
-                    : 'Send verification code'
-                  : 'Request guidance'}
-            </Button>
-          </form>
+              {error && (
+                <div className="px-3.5 py-2.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs">
+                  {error}
+                </div>
+              )}
+              {info && (
+                <div className="px-3.5 py-2.5 rounded-lg bg-[var(--aa-primary)]/10 border border-[var(--aa-primary)]/25 text-[var(--aa-text)] text-xs">
+                  {info}
+                </div>
+              )}
+
+              <Button type="submit" variant="primary" size="lg" loading={busy} className="w-full">
+                {mode === 'login'
+                  ? 'Sign in'
+                  : mode === 'register'
+                    ? challengeId
+                      ? 'Verify & create account'
+                      : 'Send verification code'
+                    : 'Request guidance'}
+              </Button>
+            </form>
+          </div>
         )}
 
         <div className="pt-4 border-t border-[var(--aa-border)] flex items-center justify-between text-xs text-[var(--aa-muted)]">
@@ -601,16 +628,32 @@ export function UserDashboard({
   }
 
   const activePlan = plans.find((p) => p.id === user.plan) || plans[0];
+  const hasPassword = user.hasPassword !== false;
 
   return (
     <div className="space-y-6 aa-animate-in">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[var(--aa-text)]">
-            Welcome, {user.name}
-          </h1>
-          <div className="text-xs text-[var(--aa-muted)] mt-1">
-            {user.email} · {user.plan.toUpperCase()} plan · {user.billingCycle}
+        <div className="flex items-center gap-3.5 min-w-0">
+          {user.avatarUrl ? (
+            <img
+              src={user.avatarUrl}
+              alt={user.name}
+              referrerPolicy="no-referrer"
+              className="w-11 h-11 rounded-full object-cover border border-[var(--aa-border-strong)] shrink-0"
+            />
+          ) : (
+            <div className="w-11 h-11 rounded-full bg-[var(--aa-primary)]/15 text-[var(--aa-primary)] flex items-center justify-center font-display font-semibold text-base shrink-0">
+              {user.name.slice(0, 1).toUpperCase()}
+            </div>
+          )}
+          <div className="min-w-0">
+            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[var(--aa-text)] truncate">
+              Welcome, {user.name}
+            </h1>
+            <div className="text-xs text-[var(--aa-muted)] mt-1 truncate">
+              {user.email} · {user.plan.toUpperCase()} plan · {user.billingCycle}
+              {user.googleLinked ? ' · Google linked' : ''}
+            </div>
           </div>
         </div>
         <Button
@@ -907,14 +950,21 @@ export function UserDashboard({
 
           <div className="aa-card p-6 rounded-2xl space-y-4">
             <h3 className="font-display font-semibold text-sm text-[var(--aa-text)]">
-              Change password
+              {hasPassword ? 'Change password' : 'Set account password'}
             </h3>
-            <PasswordInput
-              label="Current password"
-              value={curPass}
-              onChange={(e) => setCurPass(e.target.value)}
-              placeholder="Enter current password"
-            />
+            {!hasPassword && (
+              <p className="text-xs text-[var(--aa-muted)] leading-relaxed">
+                Your account uses Google Sign-In. Add a password if you also want to sign in with email and password.
+              </p>
+            )}
+            {hasPassword && (
+              <PasswordInput
+                label="Current password"
+                value={curPass}
+                onChange={(e) => setCurPass(e.target.value)}
+                placeholder="Enter current password"
+              />
+            )}
             <PasswordInput
               label="New password"
               value={newPass}
@@ -926,16 +976,21 @@ export function UserDashboard({
               size="sm"
               onClick={async () => {
                 try {
-                  await api.changePassword(curPass, newPass);
+                  const res = await api.changePassword(hasPassword ? curPass : undefined, newPass);
+                  if (res.user) onUserUpdate(res.user);
                   setCurPass('');
                   setNewPass('');
-                  setFeedback('Password updated and other sessions revoked.');
+                  setFeedback(
+                    hasPassword
+                      ? 'Password updated and other sessions revoked.'
+                      : 'Password set. You can now sign in with Google or email & password.'
+                  );
                 } catch (err) {
-                  setFeedback(err instanceof Error ? err.message : 'Password change failed.');
+                  setFeedback(err instanceof Error ? err.message : 'Password update failed.');
                 }
               }}
             >
-              Update password
+              {hasPassword ? 'Update password' : 'Set password'}
             </Button>
           </div>
         </div>

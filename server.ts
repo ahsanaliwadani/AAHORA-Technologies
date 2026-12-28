@@ -2,16 +2,47 @@ import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import path from 'node:path';
+import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { createServer as createViteServer } from 'vite';
 import { z } from 'zod';
 import { createAdminRouter } from './server/adminRouter.ts';
 import {
+  buildGoogleAuthorizationUrl,
+  buildAuthErrorRedirect,
+  consumeGoogleOAuthState,
+  createGoogleOAuthState,
+  exchangeAndVerifyGoogleCode,
+  getSessionCookieOptions,
+  getStateCookieOptions,
+  isAllowedMutationOrigin,
+  renderGoogleCallbackHtml,
+  resolveGoogleOAuthConfig,
+  resolveOrCreateGoogleUser,
+  SESSION_COOKIE_NAME,
+  SESSION_TTL_MS,
+  STATE_COOKIE_NAME,
+} from './server/googleAuth.ts';
+import {
   buildOtpEmailHtml,
   buildPaymentVerifiedEmailHtml,
   buildSystemTestEmailHtml,
 } from './server/emailTemplates.ts';
+import {
+  AppsScriptWebhookPayloadSchema,
+  createPaymentUniqueIndices,
+  doesPaymentAmountMatch,
+  findMatchingGmailEventForOrder,
+  findMatchingOrderForGmailEvent,
+  getOrderTidLast11,
+  getReceiverExcludeNumbersFromStore,
+  isTidAlreadyClaimed,
+  pickStrongerTid,
+  processAppsScriptWebhookPayload,
+  recordClaimedTid,
+  verifyWebhookHmacRequest,
+} from './server/paymentGateway.ts';
 import {
   computeHmacWebhookSignature,
   createRateLimiter,
@@ -22,7 +53,6 @@ import {
   isValidDomain,
   normalizePaymentId,
   validateSafeExternalUrl,
-  verifyHmacWebhookSignature,
   verifyOtpHash,
   verifyPassword,
 } from './server/security.ts';
@@ -33,7 +63,6 @@ import type {
   StoredAnnouncement,
   StoredApiKey,
   StoredAudit,
-  StoredGmailEvent,
   StoredJob,
   StoredPaymentOrder,
   StoredPlan,
@@ -45,7 +74,12 @@ import type {
 } from './server/storeTypes.ts';
 import { TOOL_REGISTRY } from './src/data/toolRegistry.ts';
 import { NAYAPAY_BENEFICIARY_IBAN } from './src/lib/emvQr.ts';
-import { extractAmountPkrFromText, extractDigitRunsLast11, extractDigitsLast11 } from './src/lib/paymentHelpers.ts';
+import {
+  extractAmountPkrFromText,
+  extractDigitRunsLast11,
+  extractDigitsLast11,
+  extractTransactionIdFromText,
+} from './src/lib/paymentHelpers.ts';
 import { generateRobotsTxt, generateSitemapXml, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE } from './src/lib/seo.ts';
 import type { AdminNotification, AdminTabId, WebhookDelivery } from './src/types/toolnova.ts';
 
@@ -122,6 +156,8 @@ function createInitialStore(): DataStore {
     pendingRegistrations: [],
     paymentOrders: [],
     gmailEvents: [],
+    seenGmailMessageIds: [],
+    usedPaymentTids: [],
     paymentSettings: {
       accountName: 'Ahsan Ali',
       accountNumber: '03346920422',
@@ -228,6 +264,8 @@ function loadStore(): DataStore {
       pendingRegistrations: Array.isArray(parsed.pendingRegistrations) ? parsed.pendingRegistrations : [],
       paymentOrders: Array.isArray(parsed.paymentOrders) ? parsed.paymentOrders : [],
       gmailEvents: Array.isArray(parsed.gmailEvents) ? parsed.gmailEvents : [],
+      seenGmailMessageIds: Array.isArray(parsed.seenGmailMessageIds) ? parsed.seenGmailMessageIds : [],
+      usedPaymentTids: Array.isArray(parsed.usedPaymentTids) ? parsed.usedPaymentTids : [],
       paymentSettings: mergedPaymentSettings,
       plans,
       toolOverrides: parsed.toolOverrides && typeof parsed.toolOverrides === 'object' ? parsed.toolOverrides : {},
@@ -259,6 +297,7 @@ function saveStore(data: DataStore): void {
 }
 
 const store: DataStore = loadStore();
+const paymentIndices = createPaymentUniqueIndices(store);
 
 function pruneExpiredSessions() {
   const now = Date.now();
@@ -313,8 +352,19 @@ function hashApiKey(rawKey: string): string {
 }
 
 function sanitizeUser(u: StoredUser) {
-  const { passwordHash: _omit, ...safe } = u;
-  return safe;
+  const { passwordHash, googleId, ...safe } = u;
+  const authProviders = Array.isArray(u.authProviders) && u.authProviders.length
+    ? u.authProviders
+    : ([
+        ...(passwordHash ? (['password'] as const) : []),
+        ...(googleId ? (['google'] as const) : []),
+      ]);
+  return {
+    ...safe,
+    authProviders,
+    googleLinked: Boolean(googleId),
+    hasPassword: Boolean(passwordHash),
+  };
 }
 
 async function deliverWebhookSingle(
@@ -422,16 +472,24 @@ function extractBearer(req: Request): string | null {
 
 function attachUser(req: AuthedRequest, _res: Response, next: NextFunction) {
   pruneExpiredSessions();
-  const token = extractBearer(req);
+  const bearerToken = extractBearer(req);
+  const cookieToken =
+    typeof req.cookies?.[SESSION_COOKIE_NAME] === 'string'
+      ? req.cookies[SESSION_COOKIE_NAME].trim()
+      : null;
+  const token = bearerToken || cookieToken || null;
+  const authSource = bearerToken ? 'bearer' : cookieToken ? 'cookie' : undefined;
+
   if (token) {
     const sess = store.sessions.find((s) => s.token === token);
     if (sess) {
       const user = store.users.find((u) => u.id === sess.userId);
-      if (user && !user.banned) {
+      if (user && !user.banned && !user.deletedAt) {
         sess.lastSeenAt = new Date().toISOString();
         req.user = user;
         req.sessionToken = token;
         req.isAdminSession = Boolean(sess.isAdminSession);
+        req.authSource = authSource;
       }
     }
   }
@@ -687,6 +745,7 @@ function activatePaidOrder(
   order.verifiedAt = now;
   order.updatedAt = now;
   if (gmailEventId) order.matchedGmailEventId = gmailEventId;
+  recordClaimedTid(store, paymentIndices, order.tid, getOrderTidLast11(order));
 
   const user = store.users.find((u) => u.id === order.userId);
   if (user) {
@@ -709,18 +768,6 @@ function activatePaidOrder(
   return user;
 }
 
-function getReceiverExcludeNumbers(): string[] {
-  return [
-    store.paymentSettings.accountNumber || '',
-    store.paymentSettings.iban || NAYAPAY_BENEFICIARY_IBAN,
-    NAYAPAY_BENEFICIARY_IBAN,
-  ].filter(Boolean);
-}
-
-function getOrderTidLast11(order: StoredPaymentOrder): string {
-  return order.tidLast11 || extractDigitsLast11(order.tid || '');
-}
-
 function sanitizeOrderForUser(order: StoredPaymentOrder) {
   const { matchedGmailEventId: _internalEvt, verifiedBy, ...rest } = order;
   return {
@@ -731,124 +778,85 @@ function sanitizeOrderForUser(order: StoredPaymentOrder) {
   };
 }
 
-function isTidAlreadyClaimed(orderId: string, tid: string, tidLast11: string): boolean {
-  const normalizedTid = normalizePaymentId(tid);
-  if (normalizedTid.length < 4 && !tidLast11) return false;
-  return store.paymentOrders.some((o) => {
-    if (o.id === orderId || o.status !== 'verified') return false;
-    if (normalizedTid.length >= 4 && normalizePaymentId(o.tid) === normalizedTid) return true;
-    const existingLast11 = getOrderTidLast11(o);
-    return Boolean(tidLast11 && existingLast11 && existingLast11 === tidLast11);
-  });
-}
+function reprocessUnmatchedGmailEvents(): {
+  rescanned: number;
+  upgradedTids: number;
+  autoMatched: number;
+} {
+  let rescanned = 0;
+  let upgradedTids = 0;
+  let autoMatched = 0;
+  const excludes = getReceiverExcludeNumbersFromStore(store);
 
-function findMatchingOrderForGmailEvent(evt: {
-  extractedTid: string;
-  extractedTidLast11?: string;
-  extractedReference: string;
-  extractedAmountPkr: number | null;
-  subject: string;
-  snippet: string;
-}): StoredPaymentOrder | undefined {
-  const now = Date.now();
-  const candidates = store.paymentOrders.filter(
-    (o) =>
-      (o.status === 'submitted' || o.status === 'awaiting_payment') &&
-      new Date(o.expiresAt).getTime() > now
-  );
+  for (const evt of store.gmailEvents) {
+    if (evt.matchStatus !== 'unmatched') continue;
+    rescanned += 1;
 
-  const normEventTid = normalizePaymentId(evt.extractedTid || '');
-  const eventLast11 = evt.extractedTidLast11 || extractDigitsLast11(evt.extractedTid || '');
-  const combinedHaystack = `${evt.subject}\n${evt.snippet}`.toUpperCase();
-  const combinedNormHaystack = normalizePaymentId(combinedHaystack);
-  const bodyLast11Runs = new Set(extractDigitRunsLast11(combinedHaystack, getReceiverExcludeNumbers()));
-  if (eventLast11) bodyLast11Runs.add(eventLast11);
-  const normEventRef = (evt.extractedReference || '').trim().toUpperCase();
+    const combinedText = `${evt.subject || ''}\n${evt.snippet || ''}`;
+    const recoveredTid = extractTransactionIdFromText(combinedText, excludes);
+    const bestTid = pickStrongerTid(evt.extractedTid || '', recoveredTid);
+    if (bestTid && bestTid !== (evt.extractedTid || '')) {
+      evt.extractedTid = bestTid;
+      upgradedTids += 1;
+    }
 
-  // 1. Primary: exact trailing 11 numeric digits match (prefers submitted orders first)
-  const sortedCandidates = [...candidates].sort((a, b) => {
-    const aScore = a.status === 'submitted' ? 0 : 1;
-    const bScore = b.status === 'submitted' ? 0 : 1;
-    return aScore - bScore || b.updatedAt.localeCompare(a.updatedAt);
-  });
+    const bestLast11 =
+      extractDigitsLast11(bestTid) ||
+      extractDigitsLast11(evt.extractedTidLast11 || '') ||
+      extractDigitRunsLast11(combinedText, excludes)[0] ||
+      '';
+    if (bestLast11) {
+      evt.extractedTidLast11 = bestLast11;
+    }
 
-  if (bodyLast11Runs.size > 0) {
-    const last11Match = sortedCandidates.find((o) => {
-      const oLast11 = getOrderTidLast11(o);
-      if (!oLast11) return false;
-      const amountOk = evt.extractedAmountPkr === null || evt.extractedAmountPkr >= o.amountPkr - 5;
-      return amountOk && bodyLast11Runs.has(oLast11);
+    if (!evt.extractedAmountPkr) {
+      const amt = extractAmountPkrFromText(combinedText);
+      if (amt) evt.extractedAmountPkr = amt;
+    }
+
+    const matchedOrder = findMatchingOrderForGmailEvent(store, paymentIndices, {
+      extractedTid: evt.extractedTid || '',
+      extractedTidLast11: evt.extractedTidLast11 || '',
+      extractedReference: evt.extractedReference || '',
+      extractedAmountPkr: evt.extractedAmountPkr,
+      subject: evt.subject || '',
+      snippet: evt.snippet || '',
     });
-    if (last11Match) return last11Match;
-  }
 
-  // 2. Fallback: exact / substring normalized TID match (for alphanumeric or < 11 digit IDs)
-  if (normEventTid.length >= 5) {
-    const tidMatch = sortedCandidates.find((o) => {
-      const orderTid = normalizePaymentId(o.tid || '');
-      return orderTid.length >= 5 && (orderTid === normEventTid || normEventTid.includes(orderTid) || orderTid.includes(normEventTid));
-    });
-    if (tidMatch) {
-      if (evt.extractedAmountPkr === null || evt.extractedAmountPkr >= tidMatch.amountPkr - 5) {
-        return tidMatch;
+    if (
+      matchedOrder &&
+      doesPaymentAmountMatch(evt.extractedAmountPkr, matchedOrder.amountPkr) &&
+      !isTidAlreadyClaimed(
+        store,
+        paymentIndices,
+        matchedOrder.id,
+        matchedOrder.tid || evt.extractedTid || '',
+        getOrderTidLast11(matchedOrder) || evt.extractedTidLast11 || ''
+      )
+    ) {
+      evt.matchStatus = 'matched';
+      evt.matchedOrderId = matchedOrder.id;
+      evt.matchedUserEmail = matchedOrder.userEmail;
+      if (!matchedOrder.tid && evt.extractedTid) {
+        matchedOrder.tid = evt.extractedTid;
+        matchedOrder.tidLast11 = evt.extractedTidLast11 || extractDigitsLast11(evt.extractedTid);
       }
+      activatePaidOrder(matchedOrder, 'gmail_apps_script', evt.id);
+      autoMatched += 1;
+      addAudit('admin-rescan', 'payment.verified_gmail_rescan', `${matchedOrder.referenceCode}:${matchedOrder.userEmail}`);
+      addNotification(
+        'payment',
+        'Payment Matched on Rescan',
+        `${matchedOrder.referenceCode} verified automatically for ${matchedOrder.userEmail}`,
+        'payments'
+      );
     }
   }
 
-  const bodyTidMatch = sortedCandidates.find((o) => {
-    const orderTid = normalizePaymentId(o.tid || '');
-    if (orderTid.length < 5) return false;
-    const hasTid = combinedNormHaystack.includes(orderTid);
-    const amountOk = evt.extractedAmountPkr === null || evt.extractedAmountPkr >= o.amountPkr - 5;
-    return hasTid && amountOk;
-  });
-  if (bodyTidMatch) return bodyTidMatch;
-
-  // 3. Exact unique Reference Code (AAH-XXXXXX) match + sufficient PKR amount
-  if (normEventRef) {
-    const refMatch = sortedCandidates.find((o) => o.referenceCode.toUpperCase() === normEventRef);
-    if (refMatch && (evt.extractedAmountPkr === null || evt.extractedAmountPkr >= refMatch.amountPkr - 5)) {
-      return refMatch;
-    }
+  if (upgradedTids > 0 || autoMatched > 0) {
+    saveStore(store);
   }
-
-  return sortedCandidates.find((o) => {
-    const hasRef = combinedHaystack.includes(o.referenceCode.toUpperCase());
-    const amountOk = evt.extractedAmountPkr === null || evt.extractedAmountPkr >= o.amountPkr - 5;
-    return hasRef && amountOk;
-  });
-}
-
-function findMatchingGmailEventForOrder(order: StoredPaymentOrder): StoredGmailEvent | undefined {
-  const orderTid = normalizePaymentId(order.tid || '');
-  const orderLast11 = getOrderTidLast11(order);
-  const orderRef = order.referenceCode.toUpperCase();
-  const excludedNumbers = getReceiverExcludeNumbers();
-  const candidates = store.gmailEvents.filter((g) => g.matchStatus === 'unmatched');
-
-  return candidates.find((g) => {
-    const amtOk = g.extractedAmountPkr === null || g.extractedAmountPkr >= order.amountPkr - 5;
-    if (!amtOk) return false;
-
-    const fullText = `${g.subject}\n${g.snippet}`;
-    if (orderLast11) {
-      const gLast11 = g.extractedTidLast11 || extractDigitsLast11(g.extractedTid || '');
-      if (gLast11 && gLast11 === orderLast11) return true;
-      const runs = extractDigitRunsLast11(fullText, excludedNumbers);
-      if (runs.includes(orderLast11)) return true;
-    }
-
-    const gTid = normalizePaymentId(g.extractedTid || '');
-    const gHaystack = normalizePaymentId(fullText);
-    const tidHit =
-      orderTid.length >= 5 &&
-      ((gTid.length >= 5 && (gTid === orderTid || gTid.includes(orderTid) || orderTid.includes(gTid))) ||
-        gHaystack.includes(orderTid));
-    const refHit =
-      (g.extractedReference && g.extractedReference.toUpperCase() === orderRef) ||
-      fullText.toUpperCase().includes(orderRef);
-    return tidHit || refHit;
-  });
+  return { rescanned, upgradedTids, autoMatched };
 }
 
 async function startServer() {
@@ -863,6 +871,8 @@ async function startServer() {
       },
     })
   );
+
+  app.use(cookieParser());
 
   // Security headers & lightweight HTTP telemetry + IP block enforcement
   app.use((req, res, next) => {
@@ -890,6 +900,19 @@ async function startServer() {
   });
 
   app.use(attachUser);
+
+  // CSRF origin verification for cookie-authenticated state-changing requests
+  app.use((req: AuthedRequest, res, next) => {
+    if (
+      req.authSource === 'cookie' &&
+      ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) &&
+      !isAllowedMutationOrigin(req)
+    ) {
+      res.status(403).json({ error: 'Cross-site request blocked.' });
+      return;
+    }
+    next();
+  });
 
   // Health endpoint
   app.get('/api/health', (_req, res) => {
@@ -1168,6 +1191,7 @@ async function startServer() {
       email: challenge.email,
       name: challenge.name,
       passwordHash: challenge.passwordHash,
+      authProviders: ['password'],
       role: 'user',
       plan: 'free',
       billingCycle: 'monthly',
@@ -1186,7 +1210,8 @@ async function startServer() {
       userId: user.id,
       createdAt: nowIso,
       lastSeenAt: nowIso,
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      expiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
+      authMethod: 'password',
     });
     addAudit(user.email, 'user.register_verified', user.id);
     addNotification('registration', 'New User Registered', `${user.name} (${user.email}) verified & joined AAHORA.`, 'users');
@@ -1211,6 +1236,7 @@ async function startServer() {
       res.status(result.status).json({ error: result.error });
       return;
     }
+    res.cookie(SESSION_COOKIE_NAME, result.token, getSessionCookieOptions(req));
     res.status(201).json({ token: result.token, user: sanitizeUser(result.user) });
   });
 
@@ -1232,6 +1258,7 @@ async function startServer() {
       res.status(result.status).json({ error: result.error });
       return;
     }
+    res.cookie(SESSION_COOKIE_NAME, result.token, getSessionCookieOptions(req));
     res.status(201).json({ token: result.token, user: sanitizeUser(result.user) });
   });
 
@@ -1250,7 +1277,7 @@ async function startServer() {
     }
     const email = parsed.data.email.toLowerCase();
     const user = store.users.find((u) => u.email === email);
-    if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
+    if (!user || user.deletedAt || !user.passwordHash || !verifyPassword(parsed.data.password, user.passwordHash)) {
       recordLoginHistory(email, 'user', false, ip, 'Invalid credentials');
       saveStore(store);
       res.status(401).json({ error: 'Invalid email or password.' });
@@ -1269,6 +1296,13 @@ async function startServer() {
     const nowIso = new Date().toISOString();
     user.lastLoginAt = nowIso;
     const token = generateToken();
+    const oldCookieToken =
+      typeof req.cookies?.[SESSION_COOKIE_NAME] === 'string'
+        ? req.cookies[SESSION_COOKIE_NAME].trim()
+        : '';
+    if (oldCookieToken) {
+      store.sessions = store.sessions.filter((s) => s.token !== oldCookieToken);
+    }
     store.sessions.push({
       id: crypto.randomUUID(),
       token,
@@ -1277,20 +1311,199 @@ async function startServer() {
       userAgent: ua,
       createdAt: nowIso,
       lastSeenAt: nowIso,
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      expiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
+      authMethod: 'password',
     });
     recordLoginHistory(email, 'user', true, ip);
     saveStore(store);
+    res.cookie(SESSION_COOKIE_NAME, token, getSessionCookieOptions(req));
     res.json({ token, user: sanitizeUser(user) });
   });
 
-  app.post('/api/auth/logout', (req: AuthedRequest, res) => {
-    if (req.sessionToken) {
-      store.sessions = store.sessions.filter((s) => s.token !== req.sessionToken);
+  const handleLogoutRequest = (req: AuthedRequest, res: Response) => {
+    const cookieToken =
+      typeof req.cookies?.[SESSION_COOKIE_NAME] === 'string'
+        ? req.cookies[SESSION_COOKIE_NAME].trim()
+        : '';
+    if ((req.authSource === 'cookie' || cookieToken) && !isAllowedMutationOrigin(req)) {
+      res.status(403).json({ error: 'Cross-site request blocked.' });
+      return;
+    }
+    const tokensToDelete = new Set<string>();
+    if (req.sessionToken) tokensToDelete.add(req.sessionToken);
+    if (cookieToken) tokensToDelete.add(cookieToken);
+    if (tokensToDelete.size > 0) {
+      store.sessions = store.sessions.filter((s) => !tokensToDelete.has(s.token));
       saveStore(store);
     }
+    const sessionClearOpts = getSessionCookieOptions(req, 0);
+    delete sessionClearOpts.maxAge;
+    const stateClearOpts = getStateCookieOptions(req, 0);
+    delete stateClearOpts.maxAge;
+    res.clearCookie(SESSION_COOKIE_NAME, sessionClearOpts);
+    res.clearCookie(STATE_COOKIE_NAME, stateClearOpts);
+    res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true });
+  };
+
+  app.post('/api/auth/logout', handleLogoutRequest);
+  app.post('/auth/logout', handleLogoutRequest);
+
+  // Google OAuth 2.0 / OpenID Connect routes
+  app.get('/auth/google/status', (req: AuthedRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const config = resolveGoogleOAuthConfig(req);
+    res.json({
+      configured: config.configured,
+      authenticated: Boolean(req.user),
+      user: req.user ? sanitizeUser(req.user) : null,
+    });
   });
+
+  app.get('/auth/google', limitMiddleware(authLimiter), (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const config = resolveGoogleOAuthConfig(req);
+    const wantsJson = req.query.format === 'json';
+
+    if (!config.configured) {
+      const msg = 'Google Sign-In is not configured on the server yet.';
+      if (wantsJson) {
+        res.status(503).json({ error: msg });
+        return;
+      }
+      res.redirect(302, buildAuthErrorRedirect(msg));
+      return;
+    }
+
+    const mode = req.query.mode === 'register' ? 'register' : 'login';
+    const redirectTo = typeof req.query.redirect === 'string' ? req.query.redirect : '/#/dashboard/overview';
+    const { state, stateNonce, oidcNonce } = createGoogleOAuthState(mode, redirectTo);
+    res.cookie(STATE_COOKIE_NAME, stateNonce, getStateCookieOptions(req));
+
+    const authUrl = buildGoogleAuthorizationUrl(config, { state, oidcNonce });
+    if (wantsJson) {
+      res.json({ url: authUrl });
+      return;
+    }
+    res.redirect(302, authUrl);
+  });
+
+  const handleGoogleCallback = async (req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const ip = (req.ip || req.socket.remoteAddress || 'unknown').replace(/^::ffff:/, '');
+    const ua = String(req.headers['user-agent'] || 'Browser').slice(0, 180);
+
+    const clearStateCookie = () => {
+      const clearOpts = getStateCookieOptions(req, 0);
+      delete clearOpts.maxAge;
+      res.clearCookie(STATE_COOKIE_NAME, clearOpts);
+    };
+
+    const sendCallbackError = (errorMessage: string) => {
+      clearStateCookie();
+      res.status(200).type('html').send(
+        renderGoogleCallbackHtml({
+          ok: false,
+          redirectTo: '/#/login',
+          errorMessage,
+        })
+      );
+    };
+
+    const providerError = typeof req.query.error === 'string' ? req.query.error : '';
+    if (providerError) {
+      const msg =
+        providerError === 'access_denied'
+          ? 'Google sign-in was cancelled.'
+          : 'Google could not complete sign-in. Please try again.';
+      sendCallbackError(msg);
+      return;
+    }
+
+    const stateCheck = consumeGoogleOAuthState(req.query.state, req.cookies?.[STATE_COOKIE_NAME]);
+    clearStateCookie();
+    if (!stateCheck.ok) {
+      sendCallbackError(stateCheck.error);
+      return;
+    }
+
+    const code = typeof req.query.code === 'string' ? req.query.code.trim() : '';
+    if (!code) {
+      sendCallbackError('Missing Google authorization code. Please try again.');
+      return;
+    }
+
+    const config = resolveGoogleOAuthConfig(req);
+    if (!config.configured) {
+      sendCallbackError('Google Sign-In is not configured on the server.');
+      return;
+    }
+
+    try {
+      const verified = await exchangeAndVerifyGoogleCode(config, code, stateCheck.oidcNonceHash);
+      if (!verified.ok) {
+        recordLoginHistory('google-oauth', 'user', false, ip, verified.error);
+        saveStore(store);
+        sendCallbackError(verified.error);
+        return;
+      }
+
+      const resolved = resolveOrCreateGoogleUser(store, verified.profile, {
+        addAudit,
+        addNotification,
+        dispatchOutboundWebhooks: (event, payload) => {
+          void dispatchOutboundWebhooks(event, payload);
+        },
+      });
+
+      if (!resolved.ok) {
+        recordLoginHistory(verified.profile.email, 'user', false, ip, resolved.error);
+        saveStore(store);
+        sendCallbackError(resolved.error);
+        return;
+      }
+
+      // Regenerate session token and remove any previous cookie session
+      const priorCookieToken =
+        typeof req.cookies?.[SESSION_COOKIE_NAME] === 'string'
+          ? req.cookies[SESSION_COOKIE_NAME].trim()
+          : '';
+      if (priorCookieToken) {
+        store.sessions = store.sessions.filter((s) => s.token !== priorCookieToken);
+      }
+
+      const nowIso = new Date().toISOString();
+      const sessionToken = generateToken();
+      store.sessions.push({
+        id: crypto.randomUUID(),
+        token: sessionToken,
+        userId: resolved.user.id,
+        ip,
+        userAgent: ua,
+        createdAt: nowIso,
+        lastSeenAt: nowIso,
+        expiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
+        authMethod: 'google',
+      });
+      recordLoginHistory(resolved.user.email, 'user', true, ip, `google:${resolved.action}`);
+      saveStore(store);
+
+      res.cookie(SESSION_COOKIE_NAME, sessionToken, getSessionCookieOptions(req));
+      res.status(200).type('html').send(
+        renderGoogleCallbackHtml({
+          ok: true,
+          redirectTo: stateCheck.redirectTo,
+        })
+      );
+    } catch (err) {
+      console.error('Google OAuth callback verification failed:', err instanceof Error ? err.message : err);
+      recordLoginHistory('google-oauth', 'user', false, ip, 'Google token exchange failed');
+      saveStore(store);
+      sendCallbackError('Unable to verify your Google sign-in. Please try again.');
+    }
+  };
+
+  app.get(['/auth/google/callback', '/auth/google/callback/'], limitMiddleware(authLimiter), handleGoogleCallback);
 
   app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
     res.json({ user: sanitizeUser(req.user!) });
@@ -1310,7 +1523,7 @@ async function startServer() {
   app.post('/api/auth/change-password', requireAuth, limitMiddleware(authLimiter), (req: AuthedRequest, res) => {
     const parsed = z
       .object({
-        currentPassword: z.string().min(1),
+        currentPassword: z.string().optional(),
         newPassword: z.string().min(8).max(128),
       })
       .safeParse(req.body);
@@ -1318,18 +1531,25 @@ async function startServer() {
       res.status(400).json({ error: 'New password must be at least 8 characters.' });
       return;
     }
-    if (!verifyPassword(parsed.data.currentPassword, req.user!.passwordHash)) {
-      res.status(400).json({ error: 'Current password is incorrect.' });
-      return;
+    if (req.user!.passwordHash) {
+      if (!parsed.data.currentPassword || !verifyPassword(parsed.data.currentPassword, req.user!.passwordHash)) {
+        res.status(400).json({ error: 'Current password is incorrect.' });
+        return;
+      }
     }
     req.user!.passwordHash = hashPassword(parsed.data.newPassword);
+    const providers = new Set<'password' | 'google'>(
+      Array.isArray(req.user!.authProviders) ? req.user!.authProviders : []
+    );
+    providers.add('password');
+    req.user!.authProviders = Array.from(providers);
     // Revoke other sessions
     store.sessions = store.sessions.filter(
       (s) => s.userId !== req.user!.id || s.token === req.sessionToken
     );
     addAudit(req.user!.email, 'user.password_change', req.user!.id);
     saveStore(store);
-    res.json({ ok: true });
+    res.json({ ok: true, user: sanitizeUser(req.user!) });
   });
 
   // Hardened secret-only admin access (fail-closed if ADMIN_PASSCODE env secret is unset; no open first-run claim!)
@@ -1467,6 +1687,7 @@ async function startServer() {
       hashApiKey,
       dispatchOutboundWebhooks,
       deliverWebhookSingle,
+      reprocessUnmatchedGmailEvents,
     })
   );
 
@@ -1759,13 +1980,7 @@ async function startServer() {
     const tidLast11 = extractDigitsLast11(parsed.data.tid);
 
     // Prevent reusing an already-verified TID (full normalized OR last 11 digits collision)
-    const duplicateVerified = store.paymentOrders.some((o) => {
-      if (o.id === order.id || o.status !== 'verified') return false;
-      if (normalizePaymentId(o.tid) === normalizedTid) return true;
-      const existingLast11 = getOrderTidLast11(o);
-      return Boolean(tidLast11 && existingLast11 && existingLast11 === tidLast11);
-    });
-    if (duplicateVerified) {
+    if (isTidAlreadyClaimed(store, paymentIndices, order.id, parsed.data.tid, tidLast11)) {
       res.status(409).json({ error: 'This Transaction ID has already been claimed on another verified order.' });
       return;
     }
@@ -1782,9 +1997,9 @@ async function startServer() {
     order.updatedAt = new Date().toISOString();
 
     // Retroactive real-time check against already-arrived Gmail payment notifications
-    const matchedEvt = findMatchingGmailEventForOrder(order);
+    const matchedEvt = findMatchingGmailEventForOrder(store, paymentIndices, order);
     let autoVerified = false;
-    if (matchedEvt) {
+    if (matchedEvt && doesPaymentAmountMatch(matchedEvt.extractedAmountPkr, order.amountPkr)) {
       matchedEvt.matchStatus = 'matched';
       matchedEvt.matchedOrderId = order.id;
       matchedEvt.matchedUserEmail = order.userEmail;
@@ -1818,10 +2033,11 @@ async function startServer() {
     }
 
     if (order.status === 'submitted') {
-      const matchedEvt = findMatchingGmailEventForOrder(order);
+      const matchedEvt = findMatchingGmailEventForOrder(store, paymentIndices, order);
       if (
         matchedEvt &&
-        !isTidAlreadyClaimed(order.id, order.tid, getOrderTidLast11(order))
+        doesPaymentAmountMatch(matchedEvt.extractedAmountPkr, order.amountPkr) &&
+        !isTidAlreadyClaimed(store, paymentIndices, order.id, order.tid, getOrderTidLast11(order))
       ) {
         matchedEvt.matchStatus = 'matched';
         matchedEvt.matchedOrderId = order.id;
@@ -1843,168 +2059,43 @@ async function startServer() {
     res.json({ order: sanitizeOrderForUser(order), user: sanitizeUser(req.user!) });
   });
 
-  // HMAC-authenticated Google Apps Script Gmail Payment Gateway Webhook
+  // Strict HMAC-SHA256 + timestamp-verified Google Apps Script Gmail Payment Gateway Webhook
   app.post('/api/payments/apps-script-webhook', limitMiddleware(networkLimiter), (req: Request & { rawBody?: string }, res) => {
     const webhookSecret = (process.env.PAYMENT_WEBHOOK_SECRET || '').trim();
-    if (!webhookSecret || webhookSecret.length < 12) {
-      res.status(503).json({ error: 'Payment webhook gateway secret is not configured on the server.' });
-      return;
-    }
-
     const sigHeader = String(req.headers['x-aahora-signature'] || '');
     const tsHeader = String(req.headers['x-aahora-timestamp'] || '');
-    const directSecretHeader = String(req.headers['x-webhook-secret'] || '');
     const rawBody = req.rawBody ?? JSON.stringify(req.body || {});
 
-    const hmacValid =
-      Boolean(sigHeader && tsHeader) &&
-      verifyHmacWebhookSignature(tsHeader, rawBody, sigHeader, webhookSecret, 600);
-    const directValid =
-      Boolean(directSecretHeader) && safeSecretEqual(directSecretHeader, webhookSecret);
+    const authCheck = verifyWebhookHmacRequest({
+      timestampHeader: tsHeader,
+      signatureHeader: sigHeader,
+      rawBody,
+      webhookSecret,
+    });
 
-    if (!hmacValid && !directValid) {
-      addAudit('apps-script-webhook', 'payment.webhook_unauthorized', req.ip || 'unknown');
-      saveStore(store);
-      res.status(401).json({ error: 'Unauthorized webhook signature.' });
+    if (!authCheck.ok) {
+      if (authCheck.status === 401) {
+        addAudit('apps-script-webhook', 'payment.webhook_unauthorized', req.ip || 'unknown');
+        saveStore(store);
+      }
+      res.status(authCheck.status).json({ error: authCheck.error });
       return;
     }
 
-    const parsed = z
-      .object({
-        event: z.enum(['ping', 'gmail_payment']).default('gmail_payment'),
-        gmailMessageId: z.string().trim().max(180).optional(),
-        from: z.string().trim().max(240).optional(),
-        subject: z.string().trim().max(300).optional(),
-        receivedAt: z.string().trim().max(80).optional(),
-        extractedAmountPkr: z.number().nonnegative().nullable().optional(),
-        extractedTid: z.string().trim().max(80).optional(),
-        extractedTidLast11: z.string().trim().max(20).optional(),
-        extractedReference: z.string().trim().max(40).optional(),
-        extractedSender: z.string().trim().max(160).optional(),
-        snippet: z.string().trim().max(2500).optional(),
-      })
-      .safeParse(req.body);
-
+    const parsed = AppsScriptWebhookPayloadSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid webhook payload.' });
       return;
     }
 
-    const nowIso = new Date().toISOString();
-    store.paymentSettings.lastWebhookPingAt = nowIso;
-
-    if (parsed.data.event === 'ping') {
-      store.paymentSettings.lastWebhookStatus = 'Connected via Google Apps Script';
-      store.gmailEvents.unshift({
-        id: crypto.randomUUID(),
-        gmailMessageId: `ping-${Date.now()}`,
-        from: 'Google Apps Script',
-        subject: 'Gateway Connection Check',
-        receivedAt: nowIso,
-        extractedAmountPkr: null,
-        extractedTid: '',
-        extractedTidLast11: '',
-        extractedReference: '',
-        extractedSender: 'System',
-        snippet: 'Handshake verified with HMAC-SHA256 signature.',
-        matchStatus: 'ping',
-        createdAt: nowIso,
-      });
-      if (store.gmailEvents.length > 200) store.gmailEvents.length = 200;
-      addAudit('apps-script', 'payment.webhook_ping', 'connected');
-      saveStore(store);
-      res.json({ ok: true, status: 'connected', message: 'Connected to AAHORA Payment Verification Gateway!' });
-      return;
-    }
-
-    const msgId = parsed.data.gmailMessageId || `gmail-${crypto.randomUUID()}`;
-    const existingEvt = store.gmailEvents.find((g) => g.gmailMessageId === msgId);
-    if (existingEvt) {
-      res.json({
-        ok: true,
-        status: 'duplicate',
-        matchStatus: existingEvt.matchStatus,
-        matchedOrderId: existingEvt.matchedOrderId || null,
-      });
-      return;
-    }
-
-    const cleanExtractedTid = (parsed.data.extractedTid || '').trim().toUpperCase();
-    const derivedLast11 =
-      extractDigitsLast11(parsed.data.extractedTidLast11 || '') ||
-      extractDigitsLast11(cleanExtractedTid) ||
-      extractDigitRunsLast11(
-        `${parsed.data.subject || ''}\n${parsed.data.snippet || ''}`,
-        getReceiverExcludeNumbers()
-      )[0] ||
-      '';
-
-    const combinedText = `${parsed.data.subject || ''}\n${parsed.data.snippet || ''}`;
-    const derivedAmountPkr =
-      typeof parsed.data.extractedAmountPkr === 'number' && parsed.data.extractedAmountPkr > 0
-        ? parsed.data.extractedAmountPkr
-        : extractAmountPkrFromText(combinedText);
-
-    const evtData = {
-      extractedTid: cleanExtractedTid,
-      extractedTidLast11: derivedLast11,
-      extractedReference: (parsed.data.extractedReference || '').trim().toUpperCase(),
-      extractedAmountPkr: derivedAmountPkr,
-      subject: parsed.data.subject || '',
-      snippet: parsed.data.snippet || '',
-    };
-
-    const matchedOrder = findMatchingOrderForGmailEvent(evtData);
-    const gmailEvt: StoredGmailEvent = {
-      id: crypto.randomUUID(),
-      gmailMessageId: msgId,
-      from: parsed.data.from || 'Unknown Sender',
-      subject: evtData.subject || 'Payment Notification',
-      receivedAt: parsed.data.receivedAt || nowIso,
-      extractedAmountPkr: evtData.extractedAmountPkr,
-      extractedTid: evtData.extractedTid,
-      extractedTidLast11: evtData.extractedTidLast11 || undefined,
-      extractedReference: evtData.extractedReference,
-      extractedSender: parsed.data.extractedSender || '',
-      snippet: evtData.snippet,
-      matchStatus: matchedOrder ? 'matched' : 'unmatched',
-      matchedOrderId: matchedOrder?.id,
-      matchedUserEmail: matchedOrder?.userEmail,
-      createdAt: nowIso,
-    };
-
-    if (matchedOrder) {
-      if (!matchedOrder.tid && evtData.extractedTid) {
-        matchedOrder.tid = evtData.extractedTid;
-      }
-      activatePaidOrder(matchedOrder, 'gmail_apps_script', gmailEvt.id);
-      store.paymentSettings.lastWebhookStatus = `Auto-verified ${matchedOrder.referenceCode}`;
-      addAudit('apps-script', 'payment.verified_gmail', `${matchedOrder.referenceCode}:${matchedOrder.userEmail}`);
-      addNotification('payment', 'Payment Verified via Gmail', `${matchedOrder.referenceCode} verified automatically for ${matchedOrder.userEmail}`, 'payments');
-      void dispatchOutboundWebhooks('payment.verified', {
-        orderId: matchedOrder.id,
-        referenceCode: matchedOrder.referenceCode,
-        userEmail: matchedOrder.userEmail,
-        plan: matchedOrder.plan,
-        amountPkr: matchedOrder.amountPkr,
-        via: 'gmail_apps_script',
-      });
-    } else {
-      store.paymentSettings.lastWebhookStatus = 'Received notification (awaiting manual/TID match)';
-      addAudit('apps-script', 'payment.gmail_unmatched', evtData.extractedTid || gmailEvt.subject.slice(0, 40));
-      addNotification('payment', 'Unmatched Gmail Payment Alert', `${gmailEvt.subject.slice(0, 80)}`, 'payments');
-    }
-
-    store.gmailEvents.unshift(gmailEvt);
-    if (store.gmailEvents.length > 200) store.gmailEvents.length = 200;
-    saveStore(store);
-
-    res.json({
-      ok: true,
-      matchStatus: gmailEvt.matchStatus,
-      matchedOrderId: matchedOrder?.id || null,
-      referenceCode: matchedOrder?.referenceCode || null,
+    const outcome = processAppsScriptWebhookPayload(store, paymentIndices, parsed.data, {
+      activatePaidOrder,
+      addAudit,
+      addNotification,
+      dispatchOutboundWebhooks,
+      saveStore,
     });
+    res.status(outcome.status).json(outcome.body);
   });
 
   // Subscription plan change (Free downgrade is direct; paid tiers require verified payment)

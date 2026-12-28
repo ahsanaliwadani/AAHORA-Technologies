@@ -89,6 +89,10 @@ export interface UserProfile {
   id: string;
   email: string;
   name: string;
+  avatarUrl?: string;
+  authProviders?: Array<'password' | 'google'>;
+  googleLinked?: boolean;
+  hasPassword?: boolean;
   role: 'user' | 'admin';
   adminRole?: AdminRoleId;
   permissions?: AdminPermission[];

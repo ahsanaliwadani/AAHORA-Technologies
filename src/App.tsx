@@ -94,10 +94,8 @@ const FALLBACK_PLANS: PlanDefinition[] = [
   },
 ];
 
-function parseRouteFromLocation(): AppRoute {
-  const rawHash = window.location.hash.replace(/^#\/?/, '');
-  const rawPath = window.location.pathname.replace(/^\/+/, '');
-  const raw = rawHash || rawPath;
+function parseRouteFromRaw(rawInput: string): AppRoute {
+  const raw = rawInput.replace(/^#\/?/, '').replace(/^\/+/, '');
   if (!raw || raw === '/') return { page: 'home' };
 
   const [pathOnly, queryString] = raw.split('?');
@@ -161,6 +159,23 @@ function parseRouteFromLocation(): AppRoute {
   if (seg === 'cookies') return { page: 'cookies' };
   if (seg === 'deploy') return { page: 'deploy' };
   return { page: 'not-found', path: `/${pathOnly}` };
+}
+
+function parseRouteFromLocation(): AppRoute {
+  const rawHash = window.location.hash.replace(/^#\/?/, '');
+  const rawPath = window.location.pathname.replace(/^\/+/, '');
+  return parseRouteFromRaw(rawHash || rawPath);
+}
+
+function extractAuthQueryParams(): { authError: string; redirectParam: string } {
+  if (typeof window === 'undefined') return { authError: '', redirectParam: '' };
+  const hashQ = window.location.hash.includes('?') ? window.location.hash.split('?')[1] : '';
+  const searchQ = window.location.search.replace(/^\?/, '');
+  const params = new URLSearchParams(hashQ || searchQ);
+  return {
+    authError: params.get('auth_error') || '',
+    redirectParam: params.get('redirect') || '',
+  };
 }
 
 function routeToHash(r: AppRoute): string {
@@ -243,6 +258,11 @@ export default function App() {
   const [siteSettings, setSiteSettings] = useState<PublicConfig['siteSettings']>();
   const [analyticsConfig, setAnalyticsConfig] = useState<PublicConfig['analytics']>();
   const [seoSettings, setSeoSettings] = useState<Partial<SeoSettings> | undefined>(undefined);
+  const [authRedirectTo, setAuthRedirectTo] = useState<string>(() => {
+    const { redirectParam } = extractAuthQueryParams();
+    return redirectParam || '/#/dashboard/overview';
+  });
+  const [authInitialError, setAuthInitialError] = useState<string>(() => extractAuthQueryParams().authError);
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof window === 'undefined') return 'dark';
@@ -263,7 +283,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const onNav = () => setRoute(parseRouteFromLocation());
+    const onNav = () => {
+      setRoute(parseRouteFromLocation());
+      const { authError, redirectParam } = extractAuthQueryParams();
+      if (authError) setAuthInitialError(authError);
+      if (redirectParam) setAuthRedirectTo(redirectParam);
+    };
     window.addEventListener('hashchange', onNav);
     window.addEventListener('popstate', onNav);
     return () => {
@@ -453,6 +478,18 @@ export default function App() {
     loadPublicConfig();
   }, [loadPublicConfig]);
 
+  // Restore active cookie session (Google OAuth or email/password) on mount
+  useEffect(() => {
+    api
+      .getGoogleAuthStatus()
+      .then((res) => {
+        if (res.authenticated && res.user) {
+          setUser((prev) => prev || res.user);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     const onConsentChanged = () => {
       if (analyticsConfig) applyOptionalAnalytics(analyticsConfig);
@@ -461,15 +498,36 @@ export default function App() {
     return () => window.removeEventListener(COOKIE_CONSENT_CHANGED_EVENT, onConsentChanged);
   }, [analyticsConfig]);
 
-  const navigate = useCallback((next: AppRoute) => {
-    setRoute(next);
-    window.location.hash = routeToHash(next);
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-  }, []);
+  const navigate = useCallback(
+    (next: AppRoute) => {
+      if (next.page === 'auth') {
+        setAuthInitialError('');
+        if (route.page !== 'auth' && route.page !== 'home' && route.page !== 'not-found') {
+          setAuthRedirectTo(`/${routeToHash(route)}`);
+        } else if (route.page === 'home') {
+          setAuthRedirectTo('/#/dashboard/overview');
+        }
+      }
+      setRoute(next);
+      window.location.hash = routeToHash(next);
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    },
+    [route]
+  );
 
-  const handleAuthSuccess = (token: string, u: UserProfile) => {
-    setAuthToken(token);
+  const handleAuthSuccess = (token: string, u: UserProfile, targetRedirect?: string) => {
+    if (token) setAuthToken(token);
     setUser(u);
+    setAuthInitialError('');
+    if (targetRedirect !== undefined) {
+      const targetRoute = parseRouteFromRaw(targetRedirect);
+      setAuthRedirectTo('/#/dashboard/overview');
+      if (targetRoute.page === 'auth' || targetRoute.page === 'not-found') {
+        navigate({ page: 'dashboard', tab: 'overview' });
+      } else {
+        navigate(targetRoute);
+      }
+    }
   };
 
   const handleLogout = async () => {
@@ -576,6 +634,8 @@ export default function App() {
         <AuthView
           mode={route.mode}
           registrationOpen={registrationOpen}
+          redirectTo={authRedirectTo}
+          initialError={authInitialError}
           onAuthSuccess={handleAuthSuccess}
           onNavigate={navigate}
         />
