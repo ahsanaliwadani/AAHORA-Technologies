@@ -50,7 +50,11 @@ function QrGenView() {
           : `mailto:${emTo}?subject=${encodeURIComponent(emSubj)}`;
 
   useEffect(() => {
-    if (!payload.trim()) return;
+    if (!payload.trim()) {
+      setQrPng('');
+      setQrSvg('');
+      return;
+    }
     QRCode.toDataURL(payload, { width: 420, margin: 2, color: { dark: fg, light: bg } })
       .then(setQrPng)
       .catch(() => {});
@@ -93,32 +97,40 @@ function QrGenView() {
           </div>
         )}
 
-        <div className="pt-2 flex flex-wrap items-center gap-6 text-xs text-slate-300">
+        <div className="pt-2 flex flex-wrap items-center gap-6 text-xs text-[var(--aa-muted)]">
           <label className="flex items-center gap-2.5 cursor-pointer">
             Foreground
-            <input type="color" value={fg} onChange={(e) => setFg(e.target.value)} className="h-9 w-12 rounded-lg cursor-pointer bg-transparent border border-white/[0.15]" />
+            <input type="color" value={fg} onChange={(e) => setFg(e.target.value)} className="h-9 w-12 rounded-lg cursor-pointer bg-transparent border border-[var(--aa-border)]" />
           </label>
           <label className="flex items-center gap-2.5 cursor-pointer">
             Background
-            <input type="color" value={bg} onChange={(e) => setBg(e.target.value)} className="h-9 w-12 rounded-lg cursor-pointer bg-transparent border border-white/[0.15]" />
+            <input type="color" value={bg} onChange={(e) => setBg(e.target.value)} className="h-9 w-12 rounded-lg cursor-pointer bg-transparent border border-[var(--aa-border)]" />
           </label>
         </div>
       </div>
 
       <div className="lg:col-span-5 aa-output-card rounded-2xl p-6 flex flex-col items-center justify-center gap-5">
-        {qrPng && <img src={qrPng} alt="Generated QR code" className="w-56 h-56 rounded-2xl border border-white/[0.14] bg-white p-2 shadow-xl" />}
+        {qrPng ? (
+          <img src={qrPng} alt="Generated QR code" className="w-56 h-56 rounded-2xl border border-[var(--aa-border)] bg-white p-2 shadow-xl" />
+        ) : (
+          <div className="w-56 h-56 rounded-2xl border border-dashed border-[var(--aa-border)] flex items-center justify-center text-xs text-[var(--aa-subtle)] text-center px-4">
+            Enter content to generate your QR code
+          </div>
+        )}
         <div className="flex gap-2.5">
           <button
             type="button"
-            onClick={() => { const a = document.createElement('a'); a.href = qrPng; a.download = 'aahora-qr.png'; a.click(); }}
-            className={`${wbBtnPrimaryCls} h-9 px-4`}
+            disabled={!qrPng}
+            onClick={() => { if (!qrPng) return; const a = document.createElement('a'); a.href = qrPng; a.download = 'aahora-qr.png'; a.click(); }}
+            className={`${wbBtnPrimaryCls} h-9 px-4 disabled:opacity-50 disabled:cursor-not-allowed`}
           >
             <Download className="w-3.5 h-3.5" /> PNG
           </button>
           <button
             type="button"
-            onClick={() => downloadText(qrSvg, 'aahora-qr.svg', 'image/svg+xml')}
-            className={wbBtnSecondaryCls}
+            disabled={!qrSvg}
+            onClick={() => qrSvg && downloadText(qrSvg, 'aahora-qr.svg', 'image/svg+xml')}
+            className={`${wbBtnSecondaryCls} disabled:opacity-50 disabled:cursor-not-allowed`}
           >
             <Download className="w-3.5 h-3.5" /> SVG
           </button>
@@ -150,18 +162,21 @@ function QrScanView() {
       if (code) setResult(code.data);
       else setError('No QR code detected in the uploaded image.');
     };
-    img.onerror = () => setError('Could not decode image.');
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      setError('Could not decode image.');
+    };
     img.src = url;
   };
 
   return (
     <div className="space-y-4">
-      <label className="aa-output-card flex flex-col items-center p-12 rounded-2xl border-dashed border-2 border-white/[0.15] hover:border-[#7654F6]/65 cursor-pointer transition-colors text-center">
+      <label className="aa-output-card flex flex-col items-center p-12 rounded-2xl border-dashed border-2 border-[var(--aa-border)] hover:border-[#7654F6]/65 cursor-pointer transition-colors text-center">
         <div className="w-12 h-12 rounded-2xl bg-[#7654F6]/15 border border-[#7654F6]/30 flex items-center justify-center mb-3">
-          <Upload className="w-5 h-5 text-[#C4B5FD]" />
+          <Upload className="w-5 h-5 text-[var(--aa-primary)]" />
         </div>
-        <span className="text-sm font-semibold text-white">Upload an image containing a QR code</span>
-        <span className="text-xs text-slate-400 mt-1">Decoded privately inside your browser</span>
+        <span className="text-sm font-semibold text-[var(--aa-text)]">Upload an image containing a QR code</span>
+        <span className="text-xs text-[var(--aa-muted)] mt-1">Decoded privately inside your browser</span>
         <input type="file" accept="image/*" onChange={(e) => scanFile(e.target.files?.[0])} className="hidden" />
       </label>
       {error && <WorkbenchAlert tone="error">{error}</WorkbenchAlert>}
@@ -203,7 +218,7 @@ function BarcodeView() {
           <Download className="w-3.5 h-3.5" /> Download SVG
         </button>
       </div>
-      <div className="p-6 rounded-2xl border border-white/[0.12] bg-white inline-block overflow-x-auto max-w-full shadow-lg">
+      <div className="p-6 rounded-2xl border border-[var(--aa-border)] bg-white inline-block overflow-x-auto max-w-full shadow-lg">
         <img src={`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`} alt="Generated barcode" />
       </div>
     </div>
@@ -230,10 +245,10 @@ function UuidView() {
     <div className="space-y-4">
       <div className="aa-output-card rounded-2xl p-3 flex flex-wrap items-center gap-4">
         <input type="number" min={1} max={100} value={count} onChange={(e) => setCount(Number(e.target.value))} className={`${wbInputCls} w-20 tabular-nums font-mono`} />
-        <label className="text-xs text-slate-300 flex items-center gap-1.5 cursor-pointer">
+        <label className="text-xs text-[var(--aa-muted)] flex items-center gap-1.5 cursor-pointer">
           <input type="checkbox" checked={upper} onChange={(e) => setUpper(e.target.checked)} className="accent-[#7654F6]" /> Uppercase
         </label>
-        <label className="text-xs text-slate-300 flex items-center gap-1.5 cursor-pointer">
+        <label className="text-xs text-[var(--aa-muted)] flex items-center gap-1.5 cursor-pointer">
           <input type="checkbox" checked={noHyphen} onChange={(e) => setNoHyphen(e.target.checked)} className="accent-[#7654F6]" /> Strip hyphens
         </label>
         <button type="button" onClick={regen} className={`${wbBtnPrimaryCls} h-9 px-4`}>
@@ -280,21 +295,21 @@ function PasswordView() {
 
   return (
     <div className="aa-output-card rounded-2xl p-6 space-y-5 max-w-xl">
-      <div className="p-4 rounded-xl bg-[#090C16] border border-white/[0.1] flex items-center justify-between gap-3">
-        <span className="font-mono text-base text-[#C4B5FD] break-all select-all">{pwd}</span>
+      <div className="p-4 rounded-xl bg-[var(--aa-bg-secondary)] border border-[var(--aa-border)] flex items-center justify-between gap-3">
+        <span className="font-mono text-base text-[var(--aa-primary)] break-all select-all">{pwd}</span>
         <CopyButton text={pwd} />
       </div>
-      <div className="text-xs text-slate-400 tabular-nums">
-        Estimated entropy: <strong className="text-white">{entropy} bits</strong> (Web Crypto CSPRNG)
+      <div className="text-xs text-[var(--aa-muted)] tabular-nums">
+        Estimated entropy: <strong className="text-[var(--aa-text)]">{entropy} bits</strong> (Web Crypto CSPRNG)
       </div>
       <div className="space-y-2">
-        <div className="flex justify-between text-xs text-slate-300">
+        <div className="flex justify-between text-xs text-[var(--aa-muted)]">
           <span>Length</span>
-          <span className="font-mono tabular-nums text-white font-semibold">{length}</span>
+          <span className="font-mono tabular-nums text-[var(--aa-text)] font-semibold">{length}</span>
         </div>
         <input type="range" min={8} max={64} value={length} onChange={(e) => setLength(Number(e.target.value))} className="w-full accent-[#7654F6]" />
       </div>
-      <div className="flex flex-wrap gap-4 text-xs text-slate-300">
+      <div className="flex flex-wrap gap-4 text-xs text-[var(--aa-muted)]">
         <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={incUpper} onChange={(e) => setIncUpper(e.target.checked)} className="accent-[#7654F6]" /> Uppercase</label>
         <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={incLower} onChange={(e) => setIncLower(e.target.checked)} className="accent-[#7654F6]" /> Lowercase</label>
         <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={incNums} onChange={(e) => setIncNums(e.target.checked)} className="accent-[#7654F6]" /> Numbers</label>
@@ -330,8 +345,8 @@ function HashView() {
         {Object.entries(hashes).map(([algo, digest]) => (
           <div key={algo} className="aa-output-card p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#A78BFA]">{algo}</div>
-              <div className="font-mono text-xs break-all mt-1 text-slate-200 select-all">{digest}</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--aa-primary)]">{algo}</div>
+              <div className="font-mono text-xs break-all mt-1 text-[var(--aa-text)] select-all">{digest}</div>
             </div>
             <WorkbenchCopyButton text={digest} compact />
           </div>
@@ -368,19 +383,19 @@ function RandomGenView() {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
       <div className="aa-output-card p-5 rounded-2xl space-y-4">
-        <h3 className="font-display font-semibold text-sm text-white">Random Integer</h3>
+        <h3 className="font-display font-semibold text-sm text-[var(--aa-text)]">Random Integer</h3>
         <div className="grid grid-cols-2 gap-2.5">
           <input type="number" value={min} onChange={(e) => setMin(Number(e.target.value))} className={`${wbInputCls} font-mono tabular-nums`} />
           <input type="number" value={max} onChange={(e) => setMax(Number(e.target.value))} className={`${wbInputCls} font-mono tabular-nums`} />
         </div>
-        <div className="font-display text-4xl font-bold tabular-nums text-[#C4B5FD]">{numOut}</div>
+        <div className="font-display text-4xl font-bold tabular-nums text-[var(--aa-primary)]">{numOut}</div>
         <button type="button" onClick={rollNum} className={wbBtnPrimaryCls}>Generate Number</button>
       </div>
 
       <div className="aa-output-card p-5 rounded-2xl space-y-4">
-        <h3 className="font-display font-semibold text-sm text-white">Random Alphanumeric String</h3>
+        <h3 className="font-display font-semibold text-sm text-[var(--aa-text)]">Random Alphanumeric String</h3>
         <input type="number" min={1} max={128} value={strLen} onChange={(e) => setStrLen(Number(e.target.value))} className={`${wbInputCls} w-28 font-mono tabular-nums`} />
-        <div className="p-3.5 rounded-xl bg-[#090C16] border border-white/[0.1] font-mono text-sm text-white break-all select-all">{strOut}</div>
+        <div className="p-3.5 rounded-xl bg-[var(--aa-bg-secondary)] border border-[var(--aa-border)] font-mono text-sm text-[var(--aa-text)] break-all select-all">{strOut}</div>
         <div className="flex gap-2.5">
           <button type="button" onClick={rollStr} className={wbBtnPrimaryCls}>Generate String</button>
           <CopyButton text={strOut} />

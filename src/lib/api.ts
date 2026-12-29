@@ -29,6 +29,7 @@ import type {
   ToolOverrideConfig,
   UsageLogEntry,
   UserProfile,
+  WaitlistSubscriber,
   WebhookDelivery,
   WebhookEndpoint,
 } from '../types/toolnova';
@@ -87,6 +88,7 @@ export interface AdminOverviewResponse {
     pendingPayments: number;
     verifiedPayments: number;
     verifiedRevenuePkr: number;
+    waitlistCount?: number;
     deltas: {
       signupsPct: number | null;
       operationsPct: number | null;
@@ -585,6 +587,12 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+  adminListWaitlist: () =>
+    request<{ subscribers: WaitlistSubscriber[]; total: number }>('/api/admin/waitlist'),
+  adminDeleteWaitlist: (id: string) =>
+    request<{ ok: boolean; deletedEmail: string }>(`/api/admin/waitlist/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
   adminPruneMaintenance: (trimUsageOlderThanDays?: number) =>
     request<{ prunedSessions: number; prunedOtps: number; prunedUsage: number }>('/api/admin/maintenance/prune', {
       method: 'POST',
@@ -702,6 +710,12 @@ export const api = {
     request<{ ticketId: string; status: string }>('/api/support', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+
+  subscribeWaitlist: (email: string, source = 'coming_soon') =>
+    request<{ ok: boolean; alreadySubscribed: boolean; message: string }>('/api/waitlist', {
+      method: 'POST',
+      body: JSON.stringify({ email, source }),
     }),
 
   dnsLookup: (domain: string, type: 'A' | 'AAAA' | 'MX' | 'TXT' | 'CNAME' | 'NS') =>

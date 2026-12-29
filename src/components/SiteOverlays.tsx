@@ -148,7 +148,7 @@ export function MaintenanceScreen({
           <BrandLogo size="md" />
         </div>
 
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[11px] font-semibold uppercase tracking-wider">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-400 text-[11px] font-semibold uppercase tracking-wider">
           <Wrench className="w-3.5 h-3.5" />
           Scheduled Maintenance
         </div>
@@ -229,7 +229,7 @@ export function MaintenanceScreen({
 
 export function AdminMaintenanceStrip({ onOpenSettings }: { onOpenSettings: () => void }) {
   return (
-    <div className="bg-amber-500/15 border-b border-amber-500/30 text-amber-300 text-xs px-4 py-2 flex flex-wrap items-center justify-center gap-3">
+    <div className="bg-amber-500/15 border-b border-amber-500/30 text-amber-900 dark:text-amber-300 text-xs px-4 py-2 flex flex-wrap items-center justify-center gap-3">
       <span className="inline-flex items-center gap-1.5 font-medium">
         <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
         Maintenance Mode is ON — Public visitors see the maintenance screen. Only admins can browse the site.
@@ -237,7 +237,7 @@ export function AdminMaintenanceStrip({ onOpenSettings }: { onOpenSettings: () =
       <button
         type="button"
         onClick={onOpenSettings}
-        className="px-2.5 py-0.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-semibold cursor-pointer"
+        className="px-2.5 py-0.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-950 dark:text-amber-200 font-semibold cursor-pointer"
       >
         Open Website Settings
       </button>
@@ -250,7 +250,7 @@ function toneStyles(tone: AnnouncementSeverity = 'info') {
     case 'promo':
       return 'bg-gradient-to-r from-[#7654F6] via-[#8B5CF6] to-[#EC4899] text-white';
     case 'maintenance':
-      return 'bg-amber-500/18 border-b border-amber-500/35 text-amber-200';
+      return 'bg-amber-500/18 border-b border-amber-500/35 text-amber-950 dark:text-amber-200';
     case 'update':
       return 'bg-[#7654F6]/16 border-b border-[#7654F6]/35 text-[var(--aa-text)]';
     default:
@@ -429,6 +429,15 @@ export function OpeningPopupModal({
     return () => window.clearTimeout(timer);
   }, [activePopup?.storageKey, activePopup?.delaySeconds, activePopup?.frequency]);
 
+  useEffect(() => {
+    if (!visible || !activePopup?.dismissible) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setVisible(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [visible, activePopup?.dismissible]);
+
   if (!activePopup || !visible) return null;
 
   const close = () => {
@@ -437,6 +446,9 @@ export function OpeningPopupModal({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={activePopup.title}
       className="fixed inset-0 z-[100] bg-black/72 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={close}
     >
@@ -600,6 +612,15 @@ export function CookieNoticeBar({
     setPrefsOpen(false);
   };
 
+  useEffect(() => {
+    if (!prefsOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPrefsOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [prefsOpen]);
+
   const showBanner = Boolean(settings?.cookieNoticeEnabled) && !hasSaved && !prefsOpen;
   if (!showBanner && !prefsOpen) return null;
 
@@ -612,14 +633,14 @@ export function CookieNoticeBar({
           role="dialog"
           aria-live="polite"
           aria-label="Cookie consent notice"
-          className="fixed bottom-4 inset-x-4 sm:bottom-6 sm:inset-x-6 z-[90] flex justify-center pointer-events-none"
+          className="fixed bottom-3 inset-x-3 sm:bottom-6 sm:inset-x-6 z-[90] flex justify-center pointer-events-none"
         >
-          <div className="pointer-events-auto w-full max-w-4xl rounded-2xl border border-[var(--aa-border-strong)] bg-[var(--aa-surface)]/95 backdrop-blur-xl shadow-[0_24px_64px_-16px_rgba(0,0,0,0.68)] overflow-hidden aa-animate-in">
+          <div className="pointer-events-auto w-full max-w-4xl max-h-[75vh] overflow-y-auto rounded-2xl border border-[var(--aa-border-strong)] bg-[var(--aa-surface)]/95 backdrop-blur-xl shadow-[0_24px_64px_-16px_rgba(0,0,0,0.68)] aa-animate-in">
             <div className="h-[2px] w-full bg-gradient-to-r from-[#7654F6] via-[#A78BFA] to-[#F09BCB]" />
-            <div className="p-5 sm:p-6 space-y-4">
+            <div className="p-4 sm:p-6 space-y-3.5 sm:space-y-4">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
                 <div className="flex items-start gap-3.5 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-[#7654F6]/15 border border-[#7654F6]/30 text-[#A78BFA] flex items-center justify-center shrink-0 mt-0.5">
+                  <div className="w-10 h-10 rounded-xl bg-[#7654F6]/15 border border-[#7654F6]/30 text-[var(--aa-primary)] flex items-center justify-center shrink-0 mt-0.5">
                     <Cookie className="w-5 h-5" />
                   </div>
                   <div className="space-y-1.5 min-w-0">

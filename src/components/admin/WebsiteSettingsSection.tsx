@@ -9,6 +9,7 @@ import {
   Globe,
   Lock,
   Megaphone,
+  Rocket,
   Save,
   Send,
   ShieldCheck,
@@ -23,6 +24,7 @@ import type {
 } from '../../types/toolnova';
 import { safePublicImage } from '../SiteOverlays';
 import { SelectMenu } from '../ui';
+import { ComingSoonManagerTab } from './ComingSoonManagerTab';
 import { ImageField } from './ImageField';
 import { StatusPill } from './UiPrimitives';
 
@@ -33,7 +35,7 @@ interface WebsiteSettingsSectionProps {
   onConfigChanged: () => void;
 }
 
-type SettingsTab = 'maintenance' | 'overlays' | 'branding' | 'policies';
+type SettingsTab = 'coming_soon' | 'maintenance' | 'overlays' | 'branding' | 'policies';
 
 function toLocalDatetimeInput(iso?: string | null): string {
   if (!iso) return '';
@@ -143,6 +145,7 @@ export function WebsiteSettingsSection({
   };
 
   const tabs: Array<{ id: SettingsTab; label: string; icon: typeof Wrench }> = [
+    { id: 'coming_soon', label: 'Coming Soon', icon: Rocket },
     { id: 'maintenance', label: 'Maintenance Mode', icon: Wrench },
     { id: 'overlays', label: 'Popup & Top Bar', icon: Megaphone },
     { id: 'branding', label: 'Branding & Access', icon: Globe },
@@ -160,12 +163,24 @@ export function WebsiteSettingsSection({
           <div className="flex items-center gap-2.5 flex-wrap">
             <h1 className="font-display text-xl sm:text-2xl font-bold">Website Settings</h1>
             <StatusPill
-              label={draft.maintenanceMode ? 'Maintenance ON' : 'Site Live'}
-              tone={draft.maintenanceMode ? 'warning' : 'success'}
+              label={
+                draft.maintenanceMode
+                  ? 'Maintenance ON'
+                  : draft.comingSoonMode
+                    ? 'Coming Soon ON'
+                    : 'Site Live'
+              }
+              tone={
+                draft.maintenanceMode
+                  ? 'warning'
+                  : draft.comingSoonMode
+                    ? 'accent'
+                    : 'success'
+              }
             />
           </div>
           <p className="text-xs mt-1" style={{ color: 'var(--cc-muted)' }}>
-            Control live maintenance mode, opening welcome popups, top notification bar, branding, access controls, policies, and email delivery.
+            Control your Coming Soon launch poster, live maintenance mode, opening welcome popups, top bar, branding, policies, and email delivery.
           </p>
         </div>
 
@@ -202,6 +217,17 @@ export function WebsiteSettingsSection({
           );
         })}
       </div>
+
+      {/* COMING SOON */}
+      {activeTab === 'coming_soon' && (
+        <ComingSoonManagerTab
+          draft={draft}
+          setDraft={setDraft}
+          saving={saving}
+          onSave={saveAll}
+          onToast={onToast}
+        />
+      )}
 
       {/* MAINTENANCE MODE */}
       {activeTab === 'maintenance' && (

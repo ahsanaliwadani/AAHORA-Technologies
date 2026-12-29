@@ -94,6 +94,8 @@ export function HomeView({ onNavigate, plans, disabledTools, announcements }: Ho
                 <img
                   src={safePublicImage(highlightCard.imageUrl)}
                   alt={highlightCard.title}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover"
                 />
               </div>
@@ -280,6 +282,9 @@ export function HomeView({ onNavigate, plans, disabledTools, announcements }: Ho
                 <img
                   src={heroSuiteImg}
                   alt="AAHORA unified document, image converter, and developer workspace"
+                  loading="eager"
+                  fetchPriority="high"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover object-top"
                 />
@@ -620,6 +625,8 @@ export function HomeView({ onNavigate, plans, disabledTools, announcements }: Ho
                 <img
                   src={devSuiteImg}
                   alt="AAHORA modular developer, document conversion, QR, and color tools"
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />

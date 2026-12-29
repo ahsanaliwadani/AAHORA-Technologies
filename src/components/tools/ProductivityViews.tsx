@@ -80,12 +80,12 @@ function ChecklistView() {
           <Plus className="w-4 h-4" /> Add
         </button>
       </div>
-      <div className="aa-output-card rounded-2xl divide-y divide-white/[0.06] overflow-hidden">
+      <div className="aa-output-card rounded-2xl divide-y divide-[var(--aa-border)] overflow-hidden">
         {items.length === 0 ? (
-          <div className="p-8 text-center text-xs text-slate-500">No items yet. Add your first task above.</div>
+          <div className="p-8 text-center text-xs text-[var(--aa-subtle)]">No items yet. Add your first task above.</div>
         ) : (
           items.map((item) => (
-            <div key={item.id} className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.025]">
+            <div key={item.id} className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[var(--aa-hover)]">
               <label className="flex items-center gap-3 flex-1 cursor-pointer">
                 <input
                   type="checkbox"
@@ -93,12 +93,12 @@ function ChecklistView() {
                   onChange={() => setItems((p) => p.map((x) => x.id === item.id ? { ...x, done: !x.done } : x))}
                   className="accent-[#7654F6] w-4 h-4"
                 />
-                <span className={`text-sm ${item.done ? 'line-through text-slate-500' : 'text-slate-100'}`}>{item.text}</span>
+                <span className={`text-sm ${item.done ? 'line-through text-[var(--aa-subtle)]' : 'text-[var(--aa-text)]'}`}>{item.text}</span>
               </label>
               <button
                 type="button"
                 onClick={() => setItems((p) => p.filter((x) => x.id !== item.id))}
-                className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/15 cursor-pointer transition-colors"
+                className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/15 cursor-pointer transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -125,8 +125,8 @@ function TimezoneView() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {zones.map((tz) => (
           <div key={tz} className="aa-output-card p-4 rounded-2xl">
-            <div className="text-[11px] font-medium text-slate-400">{tz}</div>
-            <div className="font-mono text-sm font-semibold text-white tabular-nums mt-1">
+            <div className="text-[11px] font-medium text-[var(--aa-muted)]">{tz}</div>
+            <div className="font-mono text-sm font-semibold text-[var(--aa-text)] tabular-nums mt-1">
               {valid
                 ? new Intl.DateTimeFormat('en-GB', {
                     timeZone: tz,
@@ -148,6 +148,7 @@ function DateCalcView() {
   const diffDays = useMemo(() => {
     const a = new Date(start);
     const b = new Date(end);
+    if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return null;
     return Math.round((b.getTime() - a.getTime()) / (1000 * 60 * 60 * 24));
   }, [start, end]);
 
@@ -155,23 +156,23 @@ function DateCalcView() {
     <div className="space-y-4 max-w-lg">
       <div className="aa-output-card rounded-2xl p-4 grid grid-cols-2 gap-3">
         <div>
-          <label className="text-xs font-medium text-slate-400 block mb-1.5">Start Date</label>
+          <label className="text-xs font-medium text-[var(--aa-muted)] block mb-1.5">Start Date</label>
           <input type="date" value={start} onChange={(e) => setStart(e.target.value)} className={`${wbInputCls} w-full`} />
         </div>
         <div>
-          <label className="text-xs font-medium text-slate-400 block mb-1.5">End Date</label>
+          <label className="text-xs font-medium text-[var(--aa-muted)] block mb-1.5">End Date</label>
           <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} className={`${wbInputCls} w-full`} />
         </div>
       </div>
       <div className="grid grid-cols-3 gap-3">
         {[
-          ['Days', Math.abs(diffDays)],
-          ['Weeks', (Math.abs(diffDays) / 7).toFixed(1)],
-          ['Months', (Math.abs(diffDays) / 30.4375).toFixed(1)],
+          ['Days', diffDays === null ? '-' : Math.abs(diffDays)],
+          ['Weeks', diffDays === null ? '-' : (Math.abs(diffDays) / 7).toFixed(1)],
+          ['Months', diffDays === null ? '-' : (Math.abs(diffDays) / 30.4375).toFixed(1)],
         ].map(([k, v]) => (
           <div key={String(k)} className="aa-output-card p-4 rounded-2xl">
-            <div className="text-[11px] font-medium text-slate-400">{k}</div>
-            <div className="font-display text-2xl font-bold text-white tabular-nums mt-1">{v}</div>
+            <div className="text-[11px] font-medium text-[var(--aa-muted)]">{k}</div>
+            <div className="font-display text-2xl font-bold text-[var(--aa-text)] tabular-nums mt-1">{v}</div>
           </div>
         ))}
       </div>
@@ -187,23 +188,23 @@ function PercentView() {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
       <div className="aa-output-card p-5 rounded-2xl space-y-4">
-        <h3 className="font-display text-sm font-semibold text-white">What is X% of Y?</h3>
+        <h3 className="font-display text-sm font-semibold text-[var(--aa-text)]">What is X% of Y?</h3>
         <div className="flex flex-wrap gap-2.5 items-center">
           <input type="number" value={a} onChange={(e) => setA(Number(e.target.value))} className={`${wbInputCls} w-24 tabular-nums font-mono`} />
-          <span className="text-xs text-slate-400">% of</span>
+          <span className="text-xs text-[var(--aa-muted)]">% of</span>
           <input type="number" value={b} onChange={(e) => setB(Number(e.target.value))} className={`${wbInputCls} w-28 tabular-nums font-mono`} />
         </div>
-        <div className="font-display text-4xl font-bold tabular-nums text-[#C4B5FD]">{((a / 100) * b).toFixed(2)}</div>
+        <div className="font-display text-4xl font-bold tabular-nums text-[var(--aa-primary)]">{((a / 100) * b).toFixed(2)}</div>
       </div>
 
       <div className="aa-output-card p-5 rounded-2xl space-y-4">
-        <h3 className="font-display text-sm font-semibold text-white">Percentage Change</h3>
+        <h3 className="font-display text-sm font-semibold text-[var(--aa-text)]">Percentage Change</h3>
         <div className="flex flex-wrap gap-2.5 items-center">
           <input type="number" value={from} onChange={(e) => setFrom(Number(e.target.value))} className={`${wbInputCls} w-24 tabular-nums font-mono`} />
-          <span className="text-xs text-slate-400">→</span>
+          <span className="text-xs text-[var(--aa-muted)]">→</span>
           <input type="number" value={to} onChange={(e) => setTo(Number(e.target.value))} className={`${wbInputCls} w-24 tabular-nums font-mono`} />
         </div>
-        <div className="font-display text-4xl font-bold tabular-nums text-[#38BDF8]">{from ? `${(((to - from) / Math.abs(from)) * 100).toFixed(2)}%` : '-'}</div>
+        <div className="font-display text-4xl font-bold tabular-nums text-sky-700 dark:text-[#38BDF8]">{from ? `${(((to - from) / Math.abs(from)) * 100).toFixed(2)}%` : '-'}</div>
       </div>
     </div>
   );
@@ -251,15 +252,15 @@ function UnitView() {
                 ['Kelvin', `${(c + 273.15).toFixed(2)} K`],
               ].map(([k, v]) => (
                 <div key={k} className="aa-output-card p-4 rounded-2xl">
-                  <div className="text-[11px] text-slate-400">{k}</div>
-                  <div className="font-mono font-semibold text-white tabular-nums mt-1">{v}</div>
+                  <div className="text-[11px] text-[var(--aa-muted)]">{k}</div>
+                  <div className="font-mono font-semibold text-[var(--aa-text)] tabular-nums mt-1">{v}</div>
                 </div>
               ));
             })()
           : Object.entries(activeMap).map(([k, mult]) => (
               <div key={k} className="aa-output-card p-4 rounded-2xl">
-                <div className="text-[11px] text-slate-400">{k}</div>
-                <div className="font-mono font-semibold text-white tabular-nums mt-1">{(base / mult).toLocaleString(undefined, { maximumFractionDigits: 4 })}</div>
+                <div className="text-[11px] text-[var(--aa-muted)]">{k}</div>
+                <div className="font-mono font-semibold text-[var(--aa-text)] tabular-nums mt-1">{(base / mult).toLocaleString(undefined, { maximumFractionDigits: 4 })}</div>
               </div>
             ))}
       </div>
@@ -282,7 +283,7 @@ function PaletteView() {
   return (
     <div className="space-y-4">
       <div className="aa-output-card rounded-2xl p-3 inline-flex items-center gap-3">
-        <input type="color" value={seed} onChange={(e) => setSeed(e.target.value)} className="h-10 w-14 rounded-xl cursor-pointer bg-transparent border border-white/[0.15]" />
+        <input type="color" value={seed} onChange={(e) => setSeed(e.target.value)} className="h-10 w-14 rounded-xl cursor-pointer bg-transparent border border-[var(--aa-border)]" />
         <input value={seed} onChange={(e) => setSeed(e.target.value)} className={`${wbInputCls} w-36 font-mono`} />
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -290,8 +291,8 @@ function PaletteView() {
           <div key={sw.label} className="aa-output-card rounded-2xl overflow-hidden">
             <div className="h-24" style={{ backgroundColor: sw.hex }} />
             <div className="p-3 space-y-2">
-              <div className="text-[11px] text-slate-400">{sw.label}</div>
-              <div className="font-mono text-xs text-white font-semibold">{sw.hex}</div>
+              <div className="text-[11px] text-[var(--aa-muted)]">{sw.label}</div>
+              <div className="font-mono text-xs text-[var(--aa-text)] font-semibold">{sw.hex}</div>
               <WorkbenchCopyButton text={sw.hex} label="Copy" compact />
             </div>
           </div>

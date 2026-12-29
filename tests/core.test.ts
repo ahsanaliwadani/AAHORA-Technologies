@@ -3,12 +3,16 @@ import { test } from 'node:test';
 import { PDFDocument } from 'pdf-lib';
 import {
   computeHmacWebhookSignature,
+  createRateLimiter,
   generateOtpCode,
   hashOtpCode,
   hashPassword,
   isPrivateOrReservedIp,
+  isSafeRedirectTarget,
   isValidDomain,
+  isValidIpOrCidr,
   normalizePaymentId,
+  stripDangerousKeys,
   validateSafeExternalUrl,
   verifyHmacWebhookSignature,
   verifyOtpHash,
@@ -49,9 +53,12 @@ import {
   rotatePdf,
 } from '../src/lib/pdfOperations.ts';
 import {
+  BRAND_TAGLINE,
   buildToolSeoContent,
   generateRobotsTxt,
   generateSitemapXml,
+  getCanonicalOrigin,
+  isKnownSpaRoute,
 } from '../src/lib/seo.ts';
 import { searchTools } from '../src/lib/toolSearch.ts';
 
@@ -1385,6 +1392,57 @@ test('Google OAuth state, OIDC nonce, ID token validation, account linking, CSRF
   assert.ok(envExample.includes('GOOGLE_CLIENT_SECRET='));
 });
 
+test('Production hardening helpers: SPA 404 detection, sitemap cookies/origin, IP/CIDR, safe redirects, prototype stripping, and bounded limiter', () => {
+  // Brand & origin consistency
+  assert.equal(BRAND_TAGLINE, 'One Platform. Endless Possibilities.');
+  assert.equal(getCanonicalOrigin(), 'https://aahora.ahsanali.bond');
 
+  const sitemap = generateSitemapXml('https://aahora.ahsanali.bond');
+  assert.ok(sitemap.includes('<loc>https://aahora.ahsanali.bond/cookies</loc>'));
 
+  // Known SPA route matcher (used by production wildcard to return real HTTP 404)
+  assert.equal(isKnownSpaRoute('/'), true);
+  assert.equal(isKnownSpaRoute('/tools'), true);
+  assert.equal(isKnownSpaRoute('/tools/pdf'), true);
+  assert.equal(isKnownSpaRoute('/tools/not-a-category'), false);
+  assert.equal(isKnownSpaRoute('/tool/merge-pdf'), true);
+  assert.equal(isKnownSpaRoute('/tool/nonexistent-tool'), false);
+  assert.equal(isKnownSpaRoute('/cookies'), true);
+  assert.equal(isKnownSpaRoute('/custom-guide', [{ path: '/custom-guide' }]), true);
+  assert.equal(isKnownSpaRoute('/totally-missing-page'), false);
+  assert.equal(isKnownSpaRoute('/missing.js'), false);
 
+  // IP / CIDR validation
+  assert.equal(isValidIpOrCidr('203.0.113.5'), true);
+  assert.equal(isValidIpOrCidr('198.51.100.0/24'), true);
+  assert.equal(isValidIpOrCidr('2001:db8::/32'), true);
+  assert.equal(isValidIpOrCidr('::1'), true);
+  assert.equal(isValidIpOrCidr('203.0.113.5/99'), false);
+  assert.equal(isValidIpOrCidr('not-an-ip'), false);
+  assert.equal(isValidIpOrCidr('1.2.3.4; rm -rf /'), false);
+
+  // Safe redirect target validation
+  assert.equal(isSafeRedirectTarget('/tools/pdf'), true);
+  assert.equal(isSafeRedirectTarget('https://aahora.ahsanali.bond/pricing'), true);
+  assert.equal(isSafeRedirectTarget('//evil.example/phish'), false);
+  assert.equal(isSafeRedirectTarget('javascript:alert(1)'), false);
+  assert.equal(isSafeRedirectTarget('/ok\r\nSet-Cookie: bad=1'), false);
+  assert.equal(isSafeRedirectTarget('/\\evil.example'), false);
+
+  // Prototype-pollution key stripping
+  const rawJson = JSON.parse('{"siteTitle":"AAHORA","__proto__":{"polluted":true},"constructor":{"bad":1},"prototype":{"bad":2}}') as Record<string, unknown>;
+  const cleaned = stripDangerousKeys(rawJson);
+  assert.equal(cleaned.siteTitle, 'AAHORA');
+  assert.equal(Object.prototype.hasOwnProperty.call(cleaned, '__proto__'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(cleaned, 'constructor'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(cleaned, 'prototype'), false);
+
+  // Bounded rate limiter enforces limit and never throws under bucket saturation
+  const limiter = createRateLimiter(60_000, 2, 5);
+  assert.equal(limiter('k1').allowed, true);
+  assert.equal(limiter('k1').allowed, true);
+  assert.equal(limiter('k1').allowed, false);
+  for (let i = 0; i < 20; i++) {
+    assert.equal(limiter(`ip-${i}`).allowed, true);
+  }
+});

@@ -11,6 +11,7 @@ import type {
   SiteSettingsConfig,
   TicketReply,
   ToolOverrideConfig,
+  WaitlistSubscriber,
   WebhookDelivery,
 } from '../src/types/toolnova.ts';
 
@@ -279,6 +280,7 @@ export interface DataStore {
   usage: StoredUsage[];
   announcements: StoredAnnouncement[];
   tickets: StoredTicket[];
+  waitlist?: WaitlistSubscriber[];
   auditLogs: StoredAudit[];
   jobs: StoredJob[];
   adminClaimedHash: string | null;

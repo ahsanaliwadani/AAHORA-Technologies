@@ -30,7 +30,7 @@ interface LayoutProps {
   children: ReactNode;
 }
 
-const MARKETING_PAGES = new Set(['home', 'pricing', 'help', 'contact', 'privacy', 'terms', 'auth', 'deploy']);
+const MARKETING_PAGES = new Set(['home', 'pricing', 'help', 'contact', 'privacy', 'terms', 'cookies', 'auth', 'deploy', 'not-found']);
 
 export function Layout({
   route,
@@ -116,6 +116,12 @@ export function Layout({
 
     return (
       <div className="min-h-screen flex flex-col bg-[var(--aa-bg)] text-[var(--aa-text)] transition-colors duration-200">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[120] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[#7654F6] focus:text-white focus:text-sm focus:font-medium focus:shadow-lg"
+        >
+          Skip to main content
+        </a>
         <header className="sticky top-0 z-40 border-b border-[var(--aa-border)] bg-[var(--aa-bg)]/88 backdrop-blur-xl">
           <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-6">
             <button
@@ -127,7 +133,7 @@ export function Layout({
               <BrandLogo size="sm" />
             </button>
 
-            <nav className="hidden lg:flex items-center gap-7 shrink-0">
+            <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-7 shrink-0">
               {navItem('Tools', route.page === 'tools' && route.category !== 'developer', () =>
                 onNavigate({ page: 'tools', category: 'all' }),
               )}
@@ -154,6 +160,7 @@ export function Layout({
                 type="button"
                 onClick={() => setMobileMenuOpen((v) => !v)}
                 aria-label="Toggle navigation menu"
+                aria-expanded={mobileMenuOpen}
                 className="lg:hidden w-9 h-9 rounded-lg inline-flex items-center justify-center text-[var(--aa-muted)] hover:text-[var(--aa-text)] hover:bg-[var(--aa-hover)] cursor-pointer"
               >
                 {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -200,7 +207,7 @@ export function Layout({
           )}
         </header>
 
-        <main className="flex-1">
+        <main id="main-content" className="flex-1">
           {children}
         </main>
 
@@ -286,6 +293,7 @@ export function Layout({
         <button
           type="button"
           onClick={() => setSidebarOpen(false)}
+          aria-label="Close sidebar"
           className="lg:hidden p-1.5 rounded-lg text-[var(--aa-muted)] hover:text-[var(--aa-text)] hover:bg-[var(--aa-hover)] cursor-pointer"
         >
           <X className="w-4 h-4" />
@@ -491,7 +499,7 @@ export function Layout({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+        <main id="main-content" className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
           {children}
         </main>
       </div>

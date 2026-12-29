@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
-import { AdminConsole } from './components/AdminConsole';
-import { AuthView, PricingView, UserDashboard } from './components/DashboardViews';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { BrandEmblem } from './components/BrandLogo';
 import { HomeView } from './components/HomeView';
 import { ContactView, DeployKitView, HelpView, LegalView } from './components/InfoPages';
 import { Layout } from './components/Layout';
+import { AdminComingSoonStrip, ComingSoonScreen } from './components/ComingSoonScreen';
 import {
   AdminMaintenanceStrip,
   CookieNoticeBar,
@@ -11,10 +11,29 @@ import {
   OpeningPopupModal,
   TopAnnouncementBar,
 } from './components/SiteOverlays';
-import { PdfStudio } from './components/pdf-studio/PdfStudio';
-import { ToolDirectory } from './components/ToolDirectory';
-import { ToolRunner } from './components/ToolRunner';
 import { Button } from './components/ui';
+
+const AdminConsole = lazy(() =>
+  import('./components/AdminConsole').then((m) => ({ default: m.AdminConsole }))
+);
+const PricingView = lazy(() =>
+  import('./components/DashboardViews').then((m) => ({ default: m.PricingView }))
+);
+const AuthView = lazy(() =>
+  import('./components/DashboardViews').then((m) => ({ default: m.AuthView }))
+);
+const UserDashboard = lazy(() =>
+  import('./components/DashboardViews').then((m) => ({ default: m.UserDashboard }))
+);
+const PdfStudio = lazy(() =>
+  import('./components/pdf-studio/PdfStudio').then((m) => ({ default: m.PdfStudio }))
+);
+const ToolDirectory = lazy(() =>
+  import('./components/ToolDirectory').then((m) => ({ default: m.ToolDirectory }))
+);
+const ToolRunner = lazy(() =>
+  import('./components/ToolRunner').then((m) => ({ default: m.ToolRunner }))
+);
 import { getCategoryMeta, TOOL_BY_ID } from './data/toolRegistry';
 import { api, setAuthToken } from './lib/api';
 import { COOKIE_CONSENT_CHANGED_EVENT, hasAnalyticsConsent } from './lib/cookieConsent';
@@ -254,6 +273,7 @@ export default function App() {
   const [toolOverrides, setToolOverrides] = useState<Record<string, ToolOverrideConfig>>({});
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [comingSoonMode, setComingSoonMode] = useState(false);
   const [registrationOpen, setRegistrationOpen] = useState(true);
   const [siteSettings, setSiteSettings] = useState<PublicConfig['siteSettings']>();
   const [analyticsConfig, setAnalyticsConfig] = useState<PublicConfig['analytics']>();
@@ -465,6 +485,7 @@ export default function App() {
         setToolOverrides(cfg.toolOverrides || {});
         setAnnouncements(cfg.announcements || []);
         setMaintenanceMode(Boolean(cfg.maintenanceMode));
+        setComingSoonMode(Boolean(cfg.comingSoonMode));
         setSiteSettings(cfg.siteSettings);
         setRegistrationOpen(cfg.siteSettings?.registrationOpen !== false);
         setSeoSettings(cfg.seoSettings);
@@ -558,20 +579,41 @@ export default function App() {
 
   const isAdminUser = user?.role === 'admin';
   const allowAdminsDuringMaint = siteSettings?.maintenanceAllowAdmins !== false;
+  const allowAdminsDuringComingSoon = siteSettings?.comingSoonAllowAdmins !== false;
   const isMaintenanceBlocked =
     maintenanceMode &&
     route.page !== 'admin' &&
     route.page !== 'auth' &&
     !(isAdminUser && allowAdminsDuringMaint);
+  const isComingSoonBlocked =
+    !isMaintenanceBlocked &&
+    comingSoonMode &&
+    route.page !== 'admin' &&
+    route.page !== 'auth' &&
+    !(isAdminUser && allowAdminsDuringComingSoon);
 
   if (isMaintenanceBlocked) {
     return <MaintenanceScreen settings={siteSettings} onNavigate={navigate} />;
+  }
+
+  if (isComingSoonBlocked) {
+    return (
+      <ComingSoonScreen
+        settings={siteSettings}
+        onNavigate={navigate}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+    );
   }
 
   return (
     <>
       {maintenanceMode && isAdminUser && route.page !== 'admin' && (
         <AdminMaintenanceStrip onOpenSettings={() => navigate({ page: 'admin', tab: 'settings' })} />
+      )}
+      {!maintenanceMode && comingSoonMode && isAdminUser && route.page !== 'admin' && (
+        <AdminComingSoonStrip onOpenSettings={() => navigate({ page: 'admin', tab: 'settings' })} />
       )}
       {route.page !== 'admin' && route.page !== 'pdf-studio' && (
         <TopAnnouncementBar
@@ -588,6 +630,16 @@ export default function App() {
         siteSettings={siteSettings}
         theme={theme}
         onToggleTheme={toggleTheme}
+      >
+      <Suspense
+        fallback={
+          <div className="min-h-[50vh] flex items-center justify-center px-6 py-24 text-sm text-[var(--aa-muted)]">
+            <div className="flex items-center gap-3">
+              <span className="w-4 h-4 rounded-full border-2 border-[var(--aa-primary)] border-t-transparent animate-spin" />
+              <span>Loading workspace...</span>
+            </div>
+          </div>
+        }
       >
       {route.page === 'home' && (
         <HomeView
@@ -673,24 +725,33 @@ export default function App() {
       )}
       {route.page === 'deploy' && <DeployKitView />}
       {route.page === 'not-found' && (
-        <div className="max-w-xl mx-auto px-6 py-28 text-center space-y-5 aa-animate-in">
-          <div className="font-mono text-sm font-medium text-[var(--aa-primary)] tabular-nums">404</div>
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[var(--aa-text)]">
-            Page not found
-          </h1>
-          <p className="text-sm text-[var(--aa-muted)] leading-relaxed">
-            We couldn&apos;t find <span className="font-mono text-xs text-[var(--aa-text)]">{route.path || 'this page'}</span> on {BRAND_NAME}.
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+        <div className="max-w-xl mx-auto px-6 py-24 sm:py-28 text-center space-y-6 aa-animate-in">
+          <BrandEmblem className="w-20 h-20 mx-auto" alt="AAHORA Technologies" />
+          <div className="space-y-2.5">
+            <div className="font-mono text-xs font-semibold tracking-widest uppercase text-[var(--aa-primary)] tabular-nums">
+              Error 404
+            </div>
+            <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[var(--aa-text)]">
+              Page not found
+            </h1>
+            <p className="text-sm text-[var(--aa-muted)] leading-relaxed max-w-md mx-auto">
+              We couldn&apos;t locate <span className="font-mono text-xs text-[var(--aa-text)] bg-[var(--aa-bg-secondary)] px-1.5 py-0.5 rounded">{route.path || 'this page'}</span> on {BRAND_NAME}. It may have moved or the link may be mistyped.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <Button variant="primary" size="md" onClick={() => navigate({ page: 'home' })}>
               Return home
             </Button>
             <Button variant="secondary" size="md" onClick={() => navigate({ page: 'tools', category: 'all' })}>
               Browse tools
             </Button>
+            <Button variant="secondary" size="md" onClick={() => navigate({ page: 'pdf-studio' })}>
+              Open PDF Studio
+            </Button>
           </div>
         </div>
       )}
+      </Suspense>
       </Layout>
       {route.page !== 'admin' && route.page !== 'pdf-studio' && route.page !== 'auth' && (
         <>

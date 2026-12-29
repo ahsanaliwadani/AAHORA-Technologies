@@ -568,29 +568,52 @@ export function AdminConsole({
               <Search className="w-4 h-4" />
             </button>
 
-            {/* Environment / Maintenance Quick Toggle */}
+            {/* Environment / Maintenance / Coming Soon Quick Toggle */}
             {overview && hasAdminPermission(user, 'settings.manage') && (
               <button
                 type="button"
                 onClick={async () => {
-                  const next = !overview.siteSettings.maintenanceMode;
-                  await api.adminUpdateSettings({ maintenanceMode: next });
-                  await refreshOverview();
-                  onConfigChanged();
-                  pushToast('info', next ? 'Maintenance mode enabled across public site.' : 'Site is back live.');
+                  if (overview.siteSettings.maintenanceMode) {
+                    await api.adminUpdateSettings({ maintenanceMode: false });
+                    await refreshOverview();
+                    onConfigChanged();
+                    pushToast('info', 'Maintenance mode disabled — site updated.');
+                  } else if (overview.siteSettings.comingSoonMode) {
+                    await api.adminUpdateSettings({ comingSoonMode: false });
+                    await refreshOverview();
+                    onConfigChanged();
+                    pushToast('info', 'Coming Soon mode disabled — site is now live.');
+                  } else {
+                    await api.adminUpdateSettings({ maintenanceMode: true });
+                    await refreshOverview();
+                    onConfigChanged();
+                    pushToast('info', 'Maintenance mode enabled across public site.');
+                  }
                 }}
                 className={`hidden sm:inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border text-xs font-medium cursor-pointer ${
                   overview.siteSettings.maintenanceMode
                     ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                    : 'cc-elevated'
+                    : overview.siteSettings.comingSoonMode
+                      ? 'border-[#7654F6]/45 bg-[#7654F6]/15 text-[#C4B5FD]'
+                      : 'cc-elevated'
                 }`}
               >
                 <span
                   className={`w-2 h-2 rounded-full ${
-                    overview.siteSettings.maintenanceMode ? 'bg-amber-400' : 'bg-emerald-400'
+                    overview.siteSettings.maintenanceMode
+                      ? 'bg-amber-400'
+                      : overview.siteSettings.comingSoonMode
+                        ? 'bg-[#A78BFA]'
+                        : 'bg-emerald-400'
                   }`}
                 />
-                {overview.siteSettings.maintenanceMode ? 'Maintenance' : overview.system.environment === 'production' ? 'Prod Live' : 'Dev Live'}
+                {overview.siteSettings.maintenanceMode
+                  ? 'Maintenance'
+                  : overview.siteSettings.comingSoonMode
+                    ? 'Coming Soon'
+                    : overview.system.environment === 'production'
+                      ? 'Prod Live'
+                      : 'Dev Live'}
               </button>
             )}
 

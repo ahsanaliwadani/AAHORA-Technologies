@@ -137,15 +137,29 @@ export async function validateSafeExternalUrl(rawUrl: string, skipDns = false): 
 }
 
 /**
- * Simple in-memory sliding-window rate limiter.
+ * Simple in-memory sliding-window rate limiter with bounded bucket eviction.
  */
-export function createRateLimiter(windowMs: number, maxRequests: number) {
+export function createRateLimiter(windowMs: number, maxRequests: number, maxBuckets = 10_000) {
   const buckets = new Map<string, { count: number; resetAt: number }>();
+
+  const prune = (now: number) => {
+    for (const [k, v] of buckets) {
+      if (v.resetAt <= now) buckets.delete(k);
+    }
+    while (buckets.size >= maxBuckets) {
+      const oldestKey = buckets.keys().next().value;
+      if (oldestKey === undefined) break;
+      buckets.delete(oldestKey);
+    }
+  };
 
   return (key: string): { allowed: boolean; retryAfterSec: number } => {
     const now = Date.now();
     const existing = buckets.get(key);
     if (!existing || existing.resetAt <= now) {
+      if (!existing && buckets.size >= Math.floor(maxBuckets * 0.8)) {
+        prune(now);
+      }
       buckets.set(key, { count: 1, resetAt: now + windowMs });
       return { allowed: true, retryAfterSec: 0 };
     }
@@ -238,4 +252,54 @@ export function verifyHmacWebhookSignature(
 export function normalizePaymentId(value: string): string {
   return value.toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
+
+/**
+ * Validate a plain IPv4/IPv6 address or CIDR notation (e.g. 203.0.113.5 or 198.51.100.0/24).
+ */
+export function isValidIpOrCidr(value: string): boolean {
+  const trimmed = value.trim().replace(/^::ffff:/i, '');
+  if (!trimmed) return false;
+  const slashIdx = trimmed.indexOf('/');
+  if (slashIdx === -1) {
+    return net.isIP(trimmed) !== 0;
+  }
+  const ipPart = trimmed.slice(0, slashIdx);
+  const maskPart = trimmed.slice(slashIdx + 1);
+  if (!/^\d{1,3}$/.test(maskPart)) return false;
+  const mask = Number(maskPart);
+  const family = net.isIP(ipPart);
+  if (family === 4) return mask >= 0 && mask <= 32;
+  if (family === 6) return mask >= 0 && mask <= 128;
+  return false;
+}
+
+/**
+ * Validate SEO redirect destination targets to prevent open redirects or scriptable URIs.
+ */
+export function isSafeRedirectTarget(target: string): boolean {
+  const trimmed = target.trim();
+  if (!trimmed || /[\r\n\0\\]/.test(trimmed)) return false;
+  if (trimmed.startsWith('/')) {
+    return !trimmed.startsWith('//');
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Shallowly strip prototype-pollution keys from parsed JSON objects before Object.assign.
+ */
+export function stripDangerousKeys<T extends Record<string, unknown>>(obj: T): Partial<T> {
+  const safe: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    safe[k] = v;
+  }
+  return safe as Partial<T>;
+}
+
 

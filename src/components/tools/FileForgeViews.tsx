@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import JSZip from 'jszip';
 import { ArrowDown, ArrowUp, Download, Trash2 } from 'lucide-react';
 import { FileDropzone } from '../ui';
 import { computeHashes, downloadBlob, downloadText, formatBytes, hexToRgb, rgbToHsl } from '../../lib/devUtils';
-import { BackgroundRemoverStudio } from './BackgroundRemoverStudio';
 import { readFileAsDataUrl, transformImage, type ProcessedImageResult } from '../../lib/imageUtils';
+
+const BackgroundRemoverStudio = lazy(() =>
+  import('./BackgroundRemoverStudio').then((m) => ({ default: m.BackgroundRemoverStudio }))
+);
 import {
   addPageNumbersPdf,
   compressRebuildPdf,
@@ -60,7 +63,17 @@ export function FileForgeToolView({ toolId }: { toolId: string }) {
   }
 
   if (toolId === 'ai-background-remover') {
-    return <BackgroundRemoverStudio />;
+    return (
+      <Suspense
+        fallback={
+          <div className="aa-output-card rounded-2xl p-10 text-center text-sm text-[var(--aa-muted)]">
+            Loading AI Background Remover Studio...
+          </div>
+        }
+      >
+        <BackgroundRemoverStudio />
+      </Suspense>
+    );
   }
 
   if (
@@ -295,14 +308,14 @@ function PdfUtilityView({ toolId }: { toolId: string }) {
       {/* Tool-specific controls */}
       {(toolId === 'extract-pdf-pages' || toolId === 'delete-pdf-pages') && (
         <div className="aa-output-card rounded-2xl p-3 flex flex-wrap items-center gap-3">
-          <label className="text-xs font-medium text-slate-300">Pages (e.g. 1,3-5)</label>
+          <label className="text-xs font-medium text-[var(--aa-muted)]">Pages (e.g. 1,3-5)</label>
           <input value={rangeSpec} onChange={(e) => setRangeSpec(e.target.value)} className={`${wbInputSmCls} w-48 font-mono`} />
         </div>
       )}
 
       {toolId === 'rotate-pdf' && (
         <div className="aa-output-card rounded-2xl p-3 inline-flex items-center gap-3">
-          <label className="text-xs font-medium text-slate-300">Rotation angle</label>
+          <label className="text-xs font-medium text-[var(--aa-muted)]">Rotation angle</label>
           <select value={rotateAngle} onChange={(e) => setRotateAngle(Number(e.target.value))} className={wbSelectSmCls}>
             <option value={90}>90° Clockwise</option>
             <option value={180}>180° Flip</option>
@@ -314,10 +327,10 @@ function PdfUtilityView({ toolId }: { toolId: string }) {
       {toolId === 'reorder-pdf' && pageOrder.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {pageOrder.map((origIdx, idx) => (
-            <div key={`${origIdx}-${idx}`} className="aa-output-card flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono text-white">
+            <div key={`${origIdx}-${idx}`} className="aa-output-card flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono text-[var(--aa-text)]">
               <span>Page {origIdx + 1}</span>
-              <button onClick={() => moveOrder(idx, -1)} className="hover:text-[#A78BFA] cursor-pointer">←</button>
-              <button onClick={() => moveOrder(idx, 1)} className="hover:text-[#A78BFA] cursor-pointer">→</button>
+              <button onClick={() => moveOrder(idx, -1)} className="hover:text-[var(--aa-primary)] cursor-pointer">←</button>
+              <button onClick={() => moveOrder(idx, 1)} className="hover:text-[var(--aa-primary)] cursor-pointer">→</button>
             </div>
           ))}
         </div>
@@ -328,7 +341,7 @@ function PdfUtilityView({ toolId }: { toolId: string }) {
           <input value={wmText} onChange={(e) => setWmText(e.target.value)} placeholder="Watermark text" className={wbInputSmCls} />
           <input type="number" min={12} max={120} value={wmSize} onChange={(e) => setWmSize(Number(e.target.value))} className={`${wbInputSmCls} tabular-nums font-mono`} />
           <input type="range" min={0.05} max={0.9} step={0.05} value={wmOpacity} onChange={(e) => setWmOpacity(Number(e.target.value))} className="accent-[#7654F6]" />
-          <input type="color" value={wmColor} onChange={(e) => setWmColor(e.target.value)} className="h-9 w-full rounded-lg cursor-pointer bg-transparent border border-white/[0.15]" />
+          <input type="color" value={wmColor} onChange={(e) => setWmColor(e.target.value)} className="h-9 w-full rounded-lg cursor-pointer bg-transparent border border-[var(--aa-border)]" />
         </div>
       )}
 
@@ -354,7 +367,7 @@ function PdfUtilityView({ toolId }: { toolId: string }) {
 
       {toolId === 'pdf-crop' && (
         <div className="aa-output-card rounded-2xl p-3 inline-flex items-center gap-3">
-          <label className="text-xs font-medium text-slate-300">Uniform Margin (pt)</label>
+          <label className="text-xs font-medium text-[var(--aa-muted)]">Uniform Margin (pt)</label>
           <input type="number" min={0} max={200} value={cropMargin} onChange={(e) => setCropMargin(Number(e.target.value))} className={`${wbInputSmCls} w-24 tabular-nums font-mono`} />
         </div>
       )}
@@ -372,7 +385,7 @@ function PdfUtilityView({ toolId }: { toolId: string }) {
 
       {(toolId === 'pdf-to-jpg' || toolId === 'pdf-to-png') && (
         <div className="aa-output-card rounded-2xl p-3 inline-flex items-center gap-3">
-          <label className="text-xs font-medium text-slate-300">Render Scale</label>
+          <label className="text-xs font-medium text-[var(--aa-muted)]">Render Scale</label>
           <select value={dpiScale} onChange={(e) => setDpiScale(Number(e.target.value))} className={wbSelectSmCls}>
             <option value={1}>1x (Fast / 72 DPI)</option>
             <option value={1.6}>1.6x (Balanced)</option>
@@ -527,12 +540,12 @@ function ImageUtilityView({ toolId }: { toolId: string }) {
               src={result?.dataUrl || previewSrc}
               alt="Preview"
               onClick={handleCanvasPick}
-              className={`w-full max-h-[420px] object-contain rounded-xl bg-[#090C16] border border-white/[0.06] ${toolId === 'image-color-picker' ? 'cursor-crosshair' : ''}`}
+              className={`w-full max-h-[420px] object-contain rounded-xl bg-[var(--aa-bg-secondary)] border border-[var(--aa-border)] ${toolId === 'image-color-picker' ? 'cursor-crosshair' : ''}`}
             />
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 tabular-nums">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--aa-muted)] tabular-nums">
               <span>{file.name} · {natural.w}×{natural.h} px · {formatBytes(file.size)}</span>
               {result && (
-                <span className="text-emerald-400 font-medium">
+                <span className="text-emerald-600 dark:text-emerald-400 font-medium">
                   Output: {result.width}×{result.height} · {formatBytes(result.sizeBytes)}
                 </span>
               )}
@@ -542,9 +555,9 @@ function ImageUtilityView({ toolId }: { toolId: string }) {
           <div className="lg:col-span-5 aa-output-card p-5 rounded-2xl space-y-4">
             {toolId === 'image-color-picker' && rgb && hsl ? (
               <div className="space-y-3">
-                <div className="text-sm font-semibold text-white">Click any pixel on the image to sample</div>
-                <div className="h-20 rounded-xl border border-white/[0.12] shadow-inner" style={{ backgroundColor: pickedColor }} />
-                <div className="space-y-2 text-xs font-mono text-slate-200">
+                <div className="text-sm font-semibold text-[var(--aa-text)]">Click any pixel on the image to sample</div>
+                <div className="h-20 rounded-xl border border-[var(--aa-border)] shadow-inner" style={{ backgroundColor: pickedColor }} />
+                <div className="space-y-2 text-xs font-mono text-[var(--aa-text)]">
                   <div className="flex justify-between items-center"><span>{pickedColor}</span><CopyButton text={pickedColor} /></div>
                   <div className="flex justify-between items-center"><span>rgb({rgb.r}, {rgb.g}, {rgb.b})</span><CopyButton text={`rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`} /></div>
                   <div className="flex justify-between items-center"><span>hsl({hsl.h}, {hsl.s}%, {hsl.l}%)</span><CopyButton text={`hsl(${hsl.h}, ${hsl.s}%, ${hsl.l}%)`} /></div>
@@ -552,17 +565,17 @@ function ImageUtilityView({ toolId }: { toolId: string }) {
               </div>
             ) : toolId === 'image-metadata' ? (
               <div className="space-y-2 text-sm">
-                <div className="flex justify-between py-2 border-b border-white/[0.06]"><span className="text-slate-400">MIME Type</span><span className="font-mono text-white">{file.type || 'unknown'}</span></div>
-                <div className="flex justify-between py-2 border-b border-white/[0.06]"><span className="text-slate-400">Dimensions</span><span className="font-mono text-white tabular-nums">{natural.w} × {natural.h} px</span></div>
-                <div className="flex justify-between py-2 border-b border-white/[0.06]"><span className="text-slate-400">Aspect Ratio</span><span className="font-mono text-white tabular-nums">{natural.h ? (natural.w / natural.h).toFixed(2) : '-'}</span></div>
-                <div className="flex justify-between py-2 border-b border-white/[0.06]"><span className="text-slate-400">File Size</span><span className="font-mono text-white tabular-nums">{formatBytes(file.size)}</span></div>
-                <div className="flex justify-between py-2"><span className="text-slate-400">Last Modified</span><span className="text-xs text-slate-200">{new Date(file.lastModified).toLocaleString()}</span></div>
+                <div className="flex justify-between py-2 border-b border-[var(--aa-border)]"><span className="text-[var(--aa-muted)]">MIME Type</span><span className="font-mono text-[var(--aa-text)]">{file.type || 'unknown'}</span></div>
+                <div className="flex justify-between py-2 border-b border-[var(--aa-border)]"><span className="text-[var(--aa-muted)]">Dimensions</span><span className="font-mono text-[var(--aa-text)] tabular-nums">{natural.w} × {natural.h} px</span></div>
+                <div className="flex justify-between py-2 border-b border-[var(--aa-border)]"><span className="text-[var(--aa-muted)]">Aspect Ratio</span><span className="font-mono text-[var(--aa-text)] tabular-nums">{natural.h ? (natural.w / natural.h).toFixed(2) : '-'}</span></div>
+                <div className="flex justify-between py-2 border-b border-[var(--aa-border)]"><span className="text-[var(--aa-muted)]">File Size</span><span className="font-mono text-[var(--aa-text)] tabular-nums">{formatBytes(file.size)}</span></div>
+                <div className="flex justify-between py-2"><span className="text-[var(--aa-muted)]">Last Modified</span><span className="text-xs text-[var(--aa-text)]">{new Date(file.lastModified).toLocaleString()}</span></div>
               </div>
             ) : (
               <>
                 {toolId !== 'svg-to-png' && (
                   <div>
-                    <label className="text-xs font-medium text-slate-400 block mb-1.5">Output Format</label>
+                    <label className="text-xs font-medium text-[var(--aa-muted)] block mb-1.5">Output Format</label>
                     <select value={format} onChange={(e) => setFormat(e.target.value as typeof format)} className={`${wbSelectSmCls} w-full`}>
                       <option value="image/webp">WebP (Smallest)</option>
                       <option value="image/jpeg">JPEG</option>
@@ -573,9 +586,9 @@ function ImageUtilityView({ toolId }: { toolId: string }) {
 
                 {format !== 'image/png' && (
                   <div>
-                    <div className="flex justify-between text-xs text-slate-400 mb-1.5">
+                    <div className="flex justify-between text-xs text-[var(--aa-muted)] mb-1.5">
                       <span>Quality</span>
-                      <span className="tabular-nums font-mono text-white">{Math.round(quality * 100)}%</span>
+                      <span className="tabular-nums font-mono text-[var(--aa-text)]">{Math.round(quality * 100)}%</span>
                     </div>
                     <input type="range" min={0.1} max={1} step={0.05} value={quality} onChange={(e) => setQuality(Number(e.target.value))} className="w-full accent-[#7654F6]" />
                   </div>
@@ -595,7 +608,7 @@ function ImageUtilityView({ toolId }: { toolId: string }) {
                         if (lockRatio && natural.h) setWidth(Math.round((h / natural.h) * natural.w));
                       }} className={`${wbInputSmCls} font-mono tabular-nums`} placeholder="Height" />
                     </div>
-                    <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                    <label className="inline-flex items-center gap-2 text-xs text-[var(--aa-muted)] cursor-pointer">
                       <input type="checkbox" checked={lockRatio} onChange={(e) => setLockRatio(e.target.checked)} className="accent-[#7654F6]" />
                       Lock aspect ratio
                     </label>

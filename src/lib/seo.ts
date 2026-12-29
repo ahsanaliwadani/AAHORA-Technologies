@@ -4,7 +4,7 @@ import type { SeoSettings, ToolDefinition } from '../types/toolnova.ts';
 export const BRAND_NAME = 'AAHORA';
 export const COMPANY_NAME = 'AAHORA Technologies';
 export const FOUNDER_NAME = 'Ahsan Ali';
-export const BRAND_TAGLINE = 'One Name. Endless Possibilities.';
+export const BRAND_TAGLINE = 'One Platform. Endless Possibilities.';
 export const HOME_SEO_TITLE = 'AAHORA – Free Online PDF Editor, File Converter & Developer Tools';
 export const HOME_SEO_DESCRIPTION =
   "Explore AAHORA's online PDF editor, file converters, image utilities and developer tools. Fast, easy-to-use digital tools in one platform.";
@@ -21,7 +21,7 @@ export function getCanonicalOrigin(): string {
   if (typeof window !== 'undefined' && window.location?.origin) {
     return window.location.origin;
   }
-  return 'https://aahora.app';
+  return 'https://aahora.ahsanali.bond';
 }
 
 export function buildOrganizationJsonLd(origin: string): Record<string, unknown> {
@@ -179,8 +179,10 @@ export function applyPageSeo(meta: PageSeoMeta) {
   setMeta('meta[property="og:description"]', 'property', 'og:description', meta.description);
   setMeta('meta[property="og:site_name"]', 'property', 'og:site_name', BRAND_NAME);
   setMeta('meta[property="og:url"]', 'property', 'og:url', canonicalUrl);
+  setMeta('meta[property="og:image"]', 'property', 'og:image', `${origin}/og-preview.png`);
   setMeta('meta[name="twitter:title"]', 'name', 'twitter:title', meta.title);
   setMeta('meta[name="twitter:description"]', 'name', 'twitter:description', meta.description);
+  setMeta('meta[name="twitter:image"]', 'name', 'twitter:image', `${origin}/og-preview.png`);
 
   let canonicalEl = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
   if (!canonicalEl) {
@@ -215,6 +217,7 @@ export function generateSitemapXml(baseUrl: string, seoSettings?: Partial<SeoSet
     { path: '/contact', priority: '0.6', changefreq: 'monthly' },
     { path: '/privacy', priority: '0.4', changefreq: 'yearly' },
     { path: '/terms', priority: '0.4', changefreq: 'yearly' },
+    { path: '/cookies', priority: '0.4', changefreq: 'yearly' },
   ];
 
   const categoryEntries = TOOL_CATEGORIES.map((c) => ({
@@ -260,3 +263,48 @@ export function generateRobotsTxt(baseUrl: string, seoSettings?: Partial<SeoSett
     '',
   ].join('\n');
 }
+
+const KNOWN_STATIC_SPA_PATHS = new Set([
+  '/',
+  '/tools',
+  '/pdf-studio',
+  '/pricing',
+  '/help',
+  '/contact',
+  '/privacy',
+  '/terms',
+  '/cookies',
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/dashboard',
+  '/admin',
+  '/deploy',
+]);
+
+const KNOWN_CATEGORY_IDS = new Set<string>(TOOL_CATEGORIES.map((c) => c.id));
+const KNOWN_TOOL_IDS = new Set<string>(TOOL_REGISTRY.map((t) => t.id));
+
+export function isKnownSpaRoute(
+  rawPathname: string,
+  customPages: Array<{ path: string }> = []
+): boolean {
+  const normalized = (rawPathname || '/').split('?')[0].split('#')[0].replace(/\/+$/, '') || '/';
+  if (KNOWN_STATIC_SPA_PATHS.has(normalized)) return true;
+  if (normalized.startsWith('/dashboard/') || normalized.startsWith('/admin/')) return true;
+
+  if (normalized.startsWith('/tools/')) {
+    const cat = normalized.slice('/tools/'.length);
+    return KNOWN_CATEGORY_IDS.has(cat);
+  }
+  if (normalized.startsWith('/tool/')) {
+    const id = normalized.slice('/tool/'.length);
+    return KNOWN_TOOL_IDS.has(id);
+  }
+
+  return customPages.some((p) => {
+    const cp = (p.path || '').trim().replace(/\/+$/, '') || '/';
+    return cp === normalized;
+  });
+}
+

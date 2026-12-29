@@ -82,7 +82,8 @@ const PRIVACY_SECTIONS: LegalSection[] = [
       'You can use most AAHORA utilities without creating an account. If you choose to register, save projects, or contact support, we collect only the information needed to deliver those features:',
     ],
     bullets: [
-      'Account details: Your display name, email address, and a salted cryptographic hash of your password (never plaintext).',
+      'Account details: Your display name, email address, optional Google profile identifier/avatar when signing in with Google, and a salted cryptographic hash of your password (never plaintext).',
+      'Payment verification records: If you upgrade to a paid plan via NayaPay/Raast, we record the order reference, expected PKR amount, submitted transaction ID, and verification status (never bank passwords or card numbers).',
       'Saved projects & preferences: Code snippets, text drafts, and favorite tools you explicitly save while signed in.',
       'Tool usage metadata: When tools are opened, lightweight operational entries (tool ID, tool name, processing mode, status, and timestamp) may be recorded for quota tracking and dashboard history. File contents are never included in these logs.',
       'Support requests: Name, email address, subject, and message submitted through the Contact Support form.',
@@ -111,9 +112,9 @@ const PRIVACY_SECTIONS: LegalSection[] = [
       'AAHORA keeps browser storage minimal and functional:',
     ],
     bullets: [
-      'Essential client storage: Favorite tools, recent searches, scratchpad notes, checklists, and optional PDF Studio drafts are stored directly on your device.',
-      'Authentication sessions: Signed-in session tokens are held in application memory and revoked on sign-out or password change.',
-      'Optional analytics: Analytics and search-verification tags (such as Google Analytics 4 or Search Console verification) are inactive by default and load only if explicitly configured by the site operator.',
+      'Essential cookies & client storage: When signed in, an HttpOnly session cookie (aahora_session) keeps your account authenticated securely and is cleared on sign-out or password change. Favorite tools, theme, consent choices, scratchpad notes, and optional PDF Studio drafts are stored in your browser.',
+      'Optional analytics: Analytics tags (such as Google Analytics 4) are inactive by default and load only if configured by the site operator and after you grant Analytics consent in Cookie Preferences.',
+      'Search verification tags: Public meta verification tags do not track visitors or set cookies.',
     ],
   },
   {
@@ -228,7 +229,7 @@ const TERMS_SECTIONS: LegalSection[] = [
     ],
     bullets: [
       'Plan features, pricing, and resource quotas may be updated with notice on the Pricing page.',
-      'Where live payment-provider billing webhooks are not yet connected, plan changes operate in evaluation mode until live billing verification is activated.',
+      'Paid plan upgrades submitted via NayaPay/Raast are matched against verified incoming payment confirmations or reviewed by an administrator before activation.',
       'No separate cloud file-storage quota is bundled into subscription tiers; browser-mode processing happens directly on your device.',
     ],
   },
@@ -274,7 +275,7 @@ const COOKIES_SECTIONS: LegalSection[] = [
       'These technologies are strictly necessary for core platform functionality, security, fraud prevention, and account authentication. They cannot be turned off.',
     ],
     bullets: [
-      'Session authentication tokens and CSRF/security protections.',
+      'HttpOnly session authentication cookie (aahora_session) and origin/CSRF security protections.',
       'Remembering your saved Cookie Preferences choice.',
       'Maintaining temporary state during active tool execution and checkout verification.',
     ],
@@ -336,7 +337,7 @@ export function HelpView({ onNavigate }: { onNavigate?: (r: AppRoute) => void })
     },
     {
       q: 'Do I need to install any software or browser extension?',
-      a: 'No installation required. AAHORA runs in modern desktop, tablet, and mobile browsers with a focused dark-mode workspace.',
+      a: 'No installation required. AAHORA runs in modern desktop, tablet, and mobile browsers with both dark and light workspace themes.',
     },
     {
       q: 'Where can I review Privacy Policy and Terms of Service?',
@@ -610,31 +611,31 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
             </div>
 
             <div className="aa-card rounded-3xl p-6 sm:p-7 space-y-5">
-              <h2 className="font-display text-base font-semibold text-white">Before you write</h2>
-              <div className="space-y-4 text-xs text-slate-300 leading-relaxed">
+              <h2 className="font-display text-base font-semibold text-[var(--aa-text)]">Before you write</h2>
+              <div className="space-y-4 text-xs text-[var(--aa-muted)] leading-relaxed">
                 <div className="flex items-start gap-3">
-                  <Lock className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
+                  <Lock className="w-4 h-4 text-sky-600 dark:text-[#38BDF8] shrink-0 mt-0.5" />
                   <div>
-                    <div className="font-semibold text-white">Keep sensitive files private</div>
-                    <p className="text-slate-400 mt-0.5">
+                    <div className="font-semibold text-[var(--aa-text)]">Keep sensitive files private</div>
+                    <p className="text-[var(--aa-muted)] mt-0.5">
                       Please never paste passwords, API keys, or confidential PDF contents into a support message.
                     </p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <FileText className="w-4 h-4 text-[#A78BFA] shrink-0 mt-0.5" />
+                  <FileText className="w-4 h-4 text-[var(--aa-primary)] shrink-0 mt-0.5" />
                   <div>
-                    <div className="font-semibold text-white">Instant ticket reference</div>
-                    <p className="text-slate-400 mt-0.5">
+                    <div className="font-semibold text-[var(--aa-text)]">Instant ticket reference</div>
+                    <p className="text-[var(--aa-muted)] mt-0.5">
                       After sending, you receive a unique reference code so your request is easy to follow up on.
                     </p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <ShieldCheck className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-300 shrink-0 mt-0.5" />
                   <div>
-                    <div className="font-semibold text-white">Direct human review</div>
-                    <p className="text-slate-400 mt-0.5">
+                    <div className="font-semibold text-[var(--aa-text)]">Direct human review</div>
+                    <p className="text-[var(--aa-muted)] mt-0.5">
                       Messages are submitted directly to AAHORA Technologies and never sold or shared with marketers.
                     </p>
                   </div>
@@ -642,25 +643,25 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
               </div>
 
               {onNavigate && (
-                <div className="pt-4 border-t border-white/[0.07] flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium">
+                <div className="pt-4 border-t border-[var(--aa-border)] flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium">
                   <button
                     type="button"
                     onClick={() => onNavigate({ page: 'privacy' })}
-                    className="text-slate-400 hover:text-[#C4B5FD] transition-colors cursor-pointer"
+                    className="text-[var(--aa-muted)] hover:text-[var(--aa-primary)] transition-colors cursor-pointer"
                   >
                     Privacy Policy
                   </button>
                   <button
                     type="button"
                     onClick={() => onNavigate({ page: 'terms' })}
-                    className="text-slate-400 hover:text-[#C4B5FD] transition-colors cursor-pointer"
+                    className="text-[var(--aa-muted)] hover:text-[var(--aa-primary)] transition-colors cursor-pointer"
                   >
                     Terms of Service
                   </button>
                   <button
                     type="button"
                     onClick={() => onNavigate({ page: 'help' })}
-                    className="text-slate-400 hover:text-[#C4B5FD] transition-colors cursor-pointer"
+                    className="text-[var(--aa-muted)] hover:text-[var(--aa-primary)] transition-colors cursor-pointer"
                   >
                     FAQs
                   </button>
@@ -673,43 +674,43 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
           <div className="lg:col-span-7">
             {ticket ? (
               <div className="aa-card-featured aa-card-rim rounded-3xl p-8 sm:p-10 space-y-6 text-center">
-                <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-center">
-                  <CheckCircle2 className="w-8 h-8 text-emerald-300" />
+                <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-600 dark:text-emerald-300" />
                 </div>
                 <div className="space-y-2 max-w-md mx-auto">
-                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-[var(--aa-text)]">
                     Message received
                   </h2>
-                  <p className="text-sm text-slate-300 leading-relaxed">
+                  <p className="text-sm text-[var(--aa-muted)] leading-relaxed">
                     Thank you for reaching out. Your support ticket has been logged and replies will go to{' '}
-                    <span className="text-white font-medium">{ticket.email}</span>.
+                    <span className="text-[var(--aa-text)] font-medium">{ticket.email}</span>.
                   </p>
                 </div>
 
-                <div className="max-w-md mx-auto rounded-2xl bg-[#080B14]/85 border border-white/[0.1] p-5 text-left space-y-3 text-xs">
+                <div className="max-w-md mx-auto rounded-2xl bg-[var(--aa-bg-secondary)] border border-[var(--aa-border)] p-5 text-left space-y-3 text-xs">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-slate-400">Reference ID</span>
+                    <span className="text-[var(--aa-muted)]">Reference ID</span>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-sm font-semibold text-[#C4B5FD] tabular-nums">
+                      <span className="font-mono text-sm font-semibold text-[var(--aa-primary)] tabular-nums">
                         {ticket.id}
                       </span>
                       <button
                         type="button"
                         onClick={copyTicketId}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--aa-hover)] hover:bg-[var(--aa-border)] text-[var(--aa-text)] transition-colors cursor-pointer"
                       >
-                        {copiedId ? <Check className="w-3 h-3 text-emerald-300" /> : <Copy className="w-3 h-3" />}
+                        {copiedId ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
                         {copiedId ? 'Copied' : 'Copy'}
                       </button>
                     </div>
                   </div>
-                  <div className="pt-3 border-t border-white/[0.07] flex items-center justify-between gap-3">
-                    <span className="text-slate-400">Topic</span>
-                    <span className="text-white font-medium">{ticket.topicLabel}</span>
+                  <div className="pt-3 border-t border-[var(--aa-border)] flex items-center justify-between gap-3">
+                    <span className="text-[var(--aa-muted)]">Topic</span>
+                    <span className="text-[var(--aa-text)] font-medium">{ticket.topicLabel}</span>
                   </div>
-                  <div className="pt-3 border-t border-white/[0.07] flex items-start justify-between gap-3">
-                    <span className="text-slate-400 shrink-0">Subject</span>
-                    <span className="text-slate-200 text-right">{ticket.subject}</span>
+                  <div className="pt-3 border-t border-[var(--aa-border)] flex items-start justify-between gap-3">
+                    <span className="text-[var(--aa-muted)] shrink-0">Subject</span>
+                    <span className="text-[var(--aa-text)] text-right">{ticket.subject}</span>
                   </div>
                 </div>
 
@@ -717,7 +718,7 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
                   <button
                     type="button"
                     onClick={() => setTicket(null)}
-                    className="px-5 py-2.5 rounded-xl bg-[#7654F6] hover:bg-[#6442e8] text-white text-sm font-semibold transition-colors cursor-pointer"
+                    className="aa-btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold transition-colors cursor-pointer"
                   >
                     Send Another Message
                   </button>
@@ -725,7 +726,7 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
                     <button
                       type="button"
                       onClick={() => onNavigate({ page: 'tools', category: 'all' })}
-                      className="px-5 py-2.5 rounded-xl bg-white/[0.05] border border-white/[0.12] hover:bg-white/[0.1] text-slate-200 text-sm font-semibold transition-colors cursor-pointer"
+                      className="aa-btn-secondary px-5 py-2.5 rounded-xl text-sm font-semibold transition-colors cursor-pointer"
                     >
                       Back to Tools
                     </button>

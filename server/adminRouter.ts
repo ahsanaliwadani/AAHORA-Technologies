@@ -16,7 +16,12 @@ import type {
   WebhookDelivery,
 } from '../src/types/toolnova.ts';
 import { buildSupportReplyEmailHtml } from './emailTemplates.ts';
-import { validateSafeExternalUrl } from './security.ts';
+import {
+  isSafeRedirectTarget,
+  isValidIpOrCidr,
+  stripDangerousKeys,
+  validateSafeExternalUrl,
+} from './security.ts';
 import type {
   AuthedRequest,
   DataStore,
@@ -63,6 +68,7 @@ export interface AdminRouterContext {
   dispatchOutboundWebhooks: (event: string, payload: Record<string, unknown>) => Promise<void>;
   deliverWebhookSingle: (webhook: StoredWebhook, event: string, payload: Record<string, unknown>) => Promise<WebhookDelivery>;
   reprocessUnmatchedGmailEvents: () => { rescanned: number; upgradedTids: number; autoMatched: number };
+  rebuildPaymentIndices: () => void;
 }
 
 const VALID_ROLES: AdminRoleId[] = [
@@ -153,6 +159,7 @@ export function createAdminRouter(ctx: AdminRouterContext) {
     dispatchOutboundWebhooks,
     deliverWebhookSingle,
     reprocessUnmatchedGmailEvents,
+    rebuildPaymentIndices,
   } = ctx;
 
   function requirePermission(...perms: AdminPermission[]) {
@@ -407,6 +414,7 @@ export function createAdminRouter(ctx: AdminRouterContext) {
         verifiedRevenuePkr: store.paymentOrders
           .filter((o) => o.status === 'verified')
           .reduce((sum, o) => sum + o.amountPkr, 0),
+        waitlistCount: Array.isArray(store.waitlist) ? store.waitlist.length : 0,
         deltas: {
           signupsPct: pctDelta(signupsCur, signupsPrev),
           operationsPct: pctDelta(runsCur.length, runsPrev.length),
@@ -1371,6 +1379,10 @@ export function createAdminRouter(ctx: AdminRouterContext) {
       res.status(400).json({ error: 'Cannot add redirects on /api or /admin routes.' });
       return;
     }
+    if (!isSafeRedirectTarget(parsed.data.toPath)) {
+      res.status(400).json({ error: 'Destination must be a relative /path or an https:// / http:// URL.' });
+      return;
+    }
     const rule = {
       id: crypto.randomUUID(),
       fromPath,
@@ -1693,7 +1705,11 @@ export function createAdminRouter(ctx: AdminRouterContext) {
       return;
     }
     const callerIp = (req.ip || req.socket.remoteAddress || '').replace(/^::ffff:/, '');
-    const targetIp = parsed.data.ip.replace(/^::ffff:/, '');
+    const targetIp = parsed.data.ip.replace(/^::ffff:/, '').trim();
+    if (!isValidIpOrCidr(targetIp)) {
+      res.status(400).json({ error: 'Enter a valid IPv4, IPv6, or CIDR address (e.g. 203.0.113.5 or 198.51.100.0/24).' });
+      return;
+    }
     if (parsed.data.mode === 'block' && callerIp && targetIp === callerIp) {
       res.status(400).json({ error: 'Cannot block your own current IP address.' });
       return;
@@ -1950,6 +1966,20 @@ export function createAdminRouter(ctx: AdminRouterContext) {
         maintenanceCtaUrl: safeHrefSchema.optional(),
         maintenanceShowCountdown: z.boolean().optional(),
         maintenanceAllowAdmins: z.boolean().optional(),
+        comingSoonMode: z.boolean().optional(),
+        comingSoonBadge: z.string().trim().max(60).optional(),
+        comingSoonTitle: z.string().trim().max(160).optional(),
+        comingSoonMessage: z.string().trim().max(700).optional(),
+        comingSoonLaunchAt: z.string().trim().max(40).nullable().optional(),
+        comingSoonImageUrl: safeImageSchema.optional(),
+        comingSoonShowCountdown: z.boolean().optional(),
+        comingSoonShowWaitlist: z.boolean().optional(),
+        comingSoonWaitlistButtonLabel: z.string().trim().max(50).optional(),
+        comingSoonWaitlistSuccessMessage: z.string().trim().max(260).optional(),
+        comingSoonAllowAdmins: z.boolean().optional(),
+        comingSoonCtaLabel: z.string().trim().max(60).optional(),
+        comingSoonCtaUrl: safeHrefSchema.optional(),
+        comingSoonHighlights: z.array(z.string().trim().min(1).max(160)).max(6).optional(),
         registrationOpen: z.boolean().optional(),
         requireEmailVerification: z.boolean().optional(),
         allowGuestTools: z.boolean().optional(),
@@ -2001,10 +2031,30 @@ export function createAdminRouter(ctx: AdminRouterContext) {
     addAudit(
       req.user!.email,
       'settings.update',
-      `maintenance=${store.siteSettings.maintenanceMode},reg=${store.siteSettings.registrationOpen ?? true}`
+      `maintenance=${store.siteSettings.maintenanceMode},comingSoon=${Boolean(store.siteSettings.comingSoonMode)},reg=${store.siteSettings.registrationOpen ?? true}`
     );
     saveStore(store);
     res.json({ siteSettings: store.siteSettings });
+  });
+
+  // === COMING SOON WAITLIST ===
+  router.get('/waitlist', requirePermission('settings.manage'), (_req: AuthedRequest, res) => {
+    const subscribers = Array.isArray(store.waitlist) ? store.waitlist : [];
+    res.json({ subscribers, total: subscribers.length });
+  });
+
+  router.delete('/waitlist/:id', requirePermission('settings.manage'), (req: AuthedRequest, res) => {
+    const id = String(req.params.id);
+    if (!Array.isArray(store.waitlist)) store.waitlist = [];
+    const idx = store.waitlist.findIndex((w) => w.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Subscriber not found.' });
+      return;
+    }
+    const [removed] = store.waitlist.splice(idx, 1);
+    addAudit(req.user!.email, 'waitlist.delete', removed.email);
+    saveStore(store);
+    res.json({ ok: true, deletedEmail: removed.email });
   });
 
   router.post('/resend-test', requirePermission('settings.manage'), async (req: AuthedRequest, res) => {
@@ -2182,19 +2232,19 @@ export function createAdminRouter(ctx: AdminRouterContext) {
     });
     if (store.backups.length > 20) store.backups.length = 20;
 
-    if (snapshot.siteSettings && typeof snapshot.siteSettings === 'object') {
-      Object.assign(store.siteSettings, snapshot.siteSettings);
+    if (snapshot.siteSettings && typeof snapshot.siteSettings === 'object' && !Array.isArray(snapshot.siteSettings)) {
+      Object.assign(store.siteSettings, stripDangerousKeys(snapshot.siteSettings as Record<string, unknown>));
     }
-    if (snapshot.seoSettings && typeof snapshot.seoSettings === 'object') {
-      Object.assign(store.seoSettings, snapshot.seoSettings);
+    if (snapshot.seoSettings && typeof snapshot.seoSettings === 'object' && !Array.isArray(snapshot.seoSettings)) {
+      Object.assign(store.seoSettings, stripDangerousKeys(snapshot.seoSettings as Record<string, unknown>));
     }
-    if (snapshot.paymentSettings && typeof snapshot.paymentSettings === 'object') {
-      Object.assign(store.paymentSettings, snapshot.paymentSettings);
+    if (snapshot.paymentSettings && typeof snapshot.paymentSettings === 'object' && !Array.isArray(snapshot.paymentSettings)) {
+      Object.assign(store.paymentSettings, stripDangerousKeys(snapshot.paymentSettings as Record<string, unknown>));
     }
     if (Array.isArray(snapshot.plans)) store.plans = snapshot.plans as DataStore['plans'];
     if (Array.isArray(snapshot.disabledTools)) store.disabledTools = snapshot.disabledTools as string[];
-    if (snapshot.toolOverrides && typeof snapshot.toolOverrides === 'object') {
-      store.toolOverrides = snapshot.toolOverrides as DataStore['toolOverrides'];
+    if (snapshot.toolOverrides && typeof snapshot.toolOverrides === 'object' && !Array.isArray(snapshot.toolOverrides)) {
+      store.toolOverrides = stripDangerousKeys(snapshot.toolOverrides as Record<string, unknown>) as DataStore['toolOverrides'];
     }
     if (Array.isArray(snapshot.coupons)) store.coupons = snapshot.coupons as CouponCode[];
     if (Array.isArray(snapshot.announcements)) store.announcements = snapshot.announcements as StoredAnnouncement[];
@@ -2202,6 +2252,7 @@ export function createAdminRouter(ctx: AdminRouterContext) {
     if (Array.isArray(snapshot.paymentOrders)) store.paymentOrders = snapshot.paymentOrders as StoredPaymentOrder[];
     if (Array.isArray(snapshot.gmailEvents)) store.gmailEvents = snapshot.gmailEvents as DataStore['gmailEvents'];
 
+    rebuildPaymentIndices();
     addAudit(req.user!.email, 'backup.restored', rec.filename);
     addNotification('system', 'Backup Restored', `Configuration restored from ${rec.filename} by ${req.user!.email}`, 'backups');
     saveStore(store);

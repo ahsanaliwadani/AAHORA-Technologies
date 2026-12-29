@@ -53,6 +53,16 @@ function TextToolView({ toolId }: { toolId: string }) {
   const toSnake = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
   const toKebab = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
+  const regexError = useMemo(() => {
+    if (toolId !== 'find-replace' || !useRegex || !findStr) return '';
+    try {
+      new RegExp(findStr, caseSensitive ? 'g' : 'gi');
+      return '';
+    } catch (err) {
+      return err instanceof Error ? err.message : 'Invalid regular expression.';
+    }
+  }, [toolId, useRegex, findStr, caseSensitive]);
+
   const computedOutput = useMemo(() => {
     if (toolId === 'duplicate-lines') {
       const lines = text.split(/\r?\n/);
@@ -139,8 +149,8 @@ function TextToolView({ toolId }: { toolId: string }) {
             ['Read Time', `${stats.readMin} min`],
           ].map(([label, val]) => (
             <div key={String(label)} className="aa-output-card p-4 rounded-2xl">
-              <div className="text-[11px] font-medium text-slate-400">{label}</div>
-              <div className="font-display text-2xl font-bold text-white tabular-nums mt-1">{val}</div>
+              <div className="text-[11px] font-medium text-[var(--aa-muted)]">{label}</div>
+              <div className="font-display text-2xl font-bold text-[var(--aa-text)] tabular-nums mt-1">{val}</div>
             </div>
           ))}
         </div>
@@ -167,7 +177,7 @@ function TextToolView({ toolId }: { toolId: string }) {
 
       {toolId === 'duplicate-lines' && (
         <div className="aa-output-card rounded-2xl px-4 py-3 inline-flex items-center">
-          <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs text-[var(--aa-muted)] cursor-pointer">
             <input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} className="accent-[#7654F6]" />
             Case sensitive comparison
           </label>
@@ -194,21 +204,24 @@ function TextToolView({ toolId }: { toolId: string }) {
       )}
 
       {toolId === 'find-replace' && (
-        <div className="aa-output-card rounded-2xl p-3 flex flex-wrap items-center gap-3">
-          <input value={findStr} onChange={(e) => setFindStr(e.target.value)} placeholder="Find text or pattern..." className={`${wbInputSmCls} flex-1 min-w-[160px]`} />
-          <input value={replaceStr} onChange={(e) => setReplaceStr(e.target.value)} placeholder="Replace with..." className={`${wbInputSmCls} flex-1 min-w-[160px]`} />
-          <label className="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
-            <input type="checkbox" checked={useRegex} onChange={(e) => setUseRegex(e.target.checked)} className="accent-[#7654F6]" /> Regex
-          </label>
-          <label className="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
-            <input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} className="accent-[#7654F6]" /> Case sensitive
-          </label>
+        <div className="space-y-3">
+          <div className="aa-output-card rounded-2xl p-3 flex flex-wrap items-center gap-3">
+            <input value={findStr} onChange={(e) => setFindStr(e.target.value)} placeholder="Find text or pattern..." className={`${wbInputSmCls} flex-1 min-w-[160px]`} />
+            <input value={replaceStr} onChange={(e) => setReplaceStr(e.target.value)} placeholder="Replace with..." className={`${wbInputSmCls} flex-1 min-w-[160px]`} />
+            <label className="inline-flex items-center gap-1.5 text-xs text-[var(--aa-muted)] cursor-pointer">
+              <input type="checkbox" checked={useRegex} onChange={(e) => setUseRegex(e.target.checked)} className="accent-[#7654F6]" /> Regex
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-xs text-[var(--aa-muted)] cursor-pointer">
+              <input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} className="accent-[#7654F6]" /> Case sensitive
+            </label>
+          </div>
+          {regexError && <WorkbenchAlert tone="error">{regexError}</WorkbenchAlert>}
         </div>
       )}
 
       {toolId === 'slug-generator' && (
         <div className="aa-output-card rounded-2xl p-3 inline-flex items-center gap-2 text-xs">
-          <span className="text-slate-400 font-medium">Separator:</span>
+          <span className="text-[var(--aa-muted)] font-medium">Separator:</span>
           {['-', '_'].map((sep) => (
             <button
               key={sep}
@@ -329,6 +342,9 @@ function DataToolView({ toolId }: { toolId: string }) {
     }
     if (toolId === 'csv-to-sql' && parsedCsv) {
       const cols = parsedCsv.meta.fields || [];
+      const safeIdent = (id: string) => `"${id.replace(/"/g, '""')}"`;
+      const targetTable = safeIdent(tableName.trim() || 'data_rows');
+      const quotedCols = cols.map(safeIdent).join(', ');
       return parsedCsv.data
         .map((row) => {
           const vals = cols.map((c) => {
@@ -336,7 +352,7 @@ function DataToolView({ toolId }: { toolId: string }) {
             if (/^-?\d+(\.\d+)?$/.test(String(v))) return String(v);
             return `'${String(v).replace(/'/g, "''")}'`;
           });
-          return `INSERT INTO ${tableName} (${cols.join(', ')}) VALUES (${vals.join(', ')});`;
+          return `INSERT INTO ${targetTable} (${quotedCols}) VALUES (${vals.join(', ')});`;
         })
         .join('\n');
     }
@@ -473,18 +489,18 @@ function DataToolView({ toolId }: { toolId: string }) {
           heightClass="max-h-96"
         >
           <table className="w-full text-xs">
-            <thead className="border-b border-white/[0.08] text-left text-slate-400 bg-white/[0.02] sticky top-0">
+            <thead className="border-b border-[var(--aa-border)] text-left text-[var(--aa-muted)] bg-[var(--aa-bg-secondary)] sticky top-0">
               <tr>
                 {headers.map((h) => (
                   <th key={h} className="py-2.5 px-3.5 font-semibold whitespace-nowrap">{h}</th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.06]">
+            <tbody className="divide-y divide-[var(--aa-border)]">
               {rows.slice(0, 100).map((row, rIdx) => (
-                <tr key={rIdx} className="hover:bg-white/[0.03]">
+                <tr key={rIdx} className="hover:bg-[var(--aa-hover)]">
                   {headers.map((h) => (
-                    <td key={h} className="py-2 px-3.5 whitespace-nowrap font-mono tabular-nums text-slate-200">
+                    <td key={h} className="py-2 px-3.5 whitespace-nowrap font-mono tabular-nums text-[var(--aa-text)]">
                       {String(row[h] ?? '')}
                     </td>
                   ))}

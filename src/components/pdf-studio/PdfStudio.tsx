@@ -56,7 +56,7 @@ import {
   extractPdfTextRuns,
   type ExtractedPdfTextRun,
 } from '../../lib/pdfTextExtractor';
-import { getPdfJs } from '../../lib/pdfWorker';
+import type { getPdfJs } from '../../lib/pdfWorker';
 import { useStudioStore } from '../../lib/studioStore';
 import type { AppRoute, StudioDocument, StudioObject, StudioPoint, StudioToolMode } from '../../types/toolnova';
 import { BrandEmblem, BrandLogo } from '../BrandLogo';
@@ -179,6 +179,7 @@ export function PdfStudio({ onNavigate }: PdfStudioProps) {
   const mergeInputRef = useRef<HTMLInputElement | null>(null);
   const imgInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loadPdfJs = async () => (await import('../../lib/pdfWorker')).getPdfJs();
   const pdfCacheRef = useRef<Record<string, Awaited<ReturnType<ReturnType<typeof getPdfJs>['getDocument']>['promise']>>>({});
 
   const activeDoc = useMemo(
@@ -339,7 +340,7 @@ export function PdfStudio({ onNavigate }: PdfStudioProps) {
     if (pdfCacheRef.current[cacheKey]) return pdfCacheRef.current[cacheKey];
     const b64 = doc.sources[sourceDocId];
     if (!b64) return null;
-    const pdfjs = getPdfJs();
+    const pdfjs = await loadPdfJs();
     const proxy = await pdfjs.getDocument({ data: base64ToBytes(b64) }).promise;
     pdfCacheRef.current[cacheKey] = proxy;
     return proxy;
@@ -377,7 +378,8 @@ export function PdfStudio({ onNavigate }: PdfStudioProps) {
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         await pdfPage.render({ canvas, canvasContext: ctx, viewport }).promise;
         if (cancelled) return;
-        const runs = await extractPdfTextRuns(pdfPage, getPdfJs(), canvas, activePage.rotation);
+        const pdfjs = await loadPdfJs();
+        const runs = await extractPdfTextRuns(pdfPage, pdfjs, canvas, activePage.rotation);
         if (!cancelled) setExtractedRuns(runs);
       } catch (err) {
         console.error('Page render error:', err);
@@ -580,7 +582,7 @@ export function PdfStudio({ onNavigate }: PdfStudioProps) {
     setExporting(true);
     try {
       const { name, bytes } = await store.exportActivePdf([activePage.id]);
-      const pdfjs = getPdfJs();
+      const pdfjs = await loadPdfJs();
       const loadingTask = pdfjs.getDocument({ data: bytes.slice() });
       const docProxy = await loadingTask.promise;
       const pdfPage = await docProxy.getPage(1);
@@ -1665,7 +1667,7 @@ export function PdfStudio({ onNavigate }: PdfStudioProps) {
       {!activeDoc ? (
         <div className="flex-1 aa-studio-desk flex flex-col items-center justify-center p-6 sm:p-10 text-center overflow-y-auto">
           <div className="max-w-2xl w-full space-y-8">
-            <div className="aa-card aa-card-rim rounded-3xl p-8 sm:p-11 space-y-6">
+            <div className="bg-[#110E1F]/95 border border-white/[0.1] shadow-2xl rounded-3xl p-8 sm:p-11 space-y-6">
               <BrandEmblem className="w-24 h-24 mx-auto" alt="AAHORA Technologies" />
               <div className="space-y-2.5">
                 <h1 className="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight [text-wrap:balance]">

@@ -129,8 +129,8 @@ function HttpInspectorView({ mode }: { mode: 'meta-tag-analyzer' | 'http-header-
               ['Word Count', String(res.seo.wordCount)],
             ].map(([label, val]) => (
               <div key={label} className="aa-output-card p-4 rounded-2xl">
-                <div className="text-[11px] font-medium text-slate-400">{label}</div>
-                <div className="font-mono text-xl font-bold text-white tabular-nums mt-1">{val}</div>
+                <div className="text-[11px] font-medium text-[var(--aa-muted)]">{label}</div>
+                <div className="font-mono text-xl font-bold text-[var(--aa-text)] tabular-nums mt-1">{val}</div>
               </div>
             ))}
           </div>
@@ -138,50 +138,50 @@ function HttpInspectorView({ mode }: { mode: 'meta-tag-analyzer' | 'http-header-
           {mode === 'og-preview' && (
             <div className="aa-output-card max-w-lg rounded-2xl overflow-hidden">
               {res.seo.ogImage && (
-                <img src={res.seo.ogImage} alt="Open Graph preview" referrerPolicy="no-referrer" className="w-full h-48 object-cover bg-slate-900" />
+                <img src={res.seo.ogImage} alt="Open Graph preview" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="w-full h-48 object-cover bg-[var(--aa-bg-secondary)]" />
               )}
               <div className="p-4">
-                <div className="text-xs font-mono text-slate-500 truncate">{res.finalUrl}</div>
-                <div className="font-display font-semibold text-base text-white mt-1">{res.seo.ogTitle || res.seo.title || 'No title found'}</div>
-                <div className="text-xs text-slate-400 mt-1 line-clamp-2">{res.seo.ogDescription || res.seo.description || 'No description found.'}</div>
+                <div className="text-xs font-mono text-[var(--aa-subtle)] truncate">{res.finalUrl}</div>
+                <div className="font-display font-semibold text-base text-[var(--aa-text)] mt-1">{res.seo.ogTitle || res.seo.title || 'No title found'}</div>
+                <div className="text-xs text-[var(--aa-muted)] mt-1 line-clamp-2">{res.seo.ogDescription || res.seo.description || 'No description found.'}</div>
               </div>
             </div>
           )}
 
           {mode !== 'http-header-checker' && (
             <div className="aa-output-card p-5 rounded-2xl space-y-2.5 text-xs">
-              <div className="font-display font-semibold text-sm text-white mb-2">SEO Metadata</div>
-              <div className="grid gap-2 text-slate-300">
-                <div><strong className="text-white">Title ({res.seo.title.length} chars):</strong> {res.seo.title || 'Missing'}</div>
-                <div><strong className="text-white">Description ({res.seo.description.length} chars):</strong> {res.seo.description || 'Missing'}</div>
-                <div><strong className="text-white">Canonical:</strong> <span className="font-mono text-[#C4B5FD]">{res.seo.canonical || 'Missing'}</span></div>
-                <div><strong className="text-white">Robots:</strong> {res.seo.robotsMeta || 'Default (index, follow)'}</div>
-                <div><strong className="text-white">H1 Headings:</strong> <span className="tabular-nums">{res.seo.h1Count}</span></div>
-                <div><strong className="text-white">Twitter Card:</strong> {res.seo.twitterCard || 'Not specified'}</div>
+              <div className="font-display font-semibold text-sm text-[var(--aa-text)] mb-2">SEO Metadata</div>
+              <div className="grid gap-2 text-[var(--aa-muted)]">
+                <div><strong className="text-[var(--aa-text)]">Title ({res.seo.title.length} chars):</strong> {res.seo.title || 'Missing'}</div>
+                <div><strong className="text-[var(--aa-text)]">Description ({res.seo.description.length} chars):</strong> {res.seo.description || 'Missing'}</div>
+                <div><strong className="text-[var(--aa-text)]">Canonical:</strong> <span className="font-mono text-[var(--aa-primary)]">{res.seo.canonical || 'Missing'}</span></div>
+                <div><strong className="text-[var(--aa-text)]">Robots:</strong> {res.seo.robotsMeta || 'Default (index, follow)'}</div>
+                <div><strong className="text-[var(--aa-text)]">H1 Headings:</strong> <span className="tabular-nums">{res.seo.h1Count}</span></div>
+                <div><strong className="text-[var(--aa-text)]">Twitter Card:</strong> {res.seo.twitterCard || 'Not specified'}</div>
               </div>
             </div>
           )}
 
           {res.redirects.length > 0 && (
             <div className="aa-output-card p-4 rounded-2xl text-xs space-y-1.5">
-              <div className="font-semibold text-white mb-1">Redirect Chain</div>
+              <div className="font-semibold text-[var(--aa-text)] mb-1">Redirect Chain</div>
               {res.redirects.map((hop, i) => (
-                <div key={i} className="font-mono text-slate-300">{hop.status} → {hop.url}</div>
+                <div key={i} className="font-mono text-[var(--aa-muted)]">{hop.status} → {hop.url}</div>
               ))}
-              <div className="font-mono text-emerald-400">{res.status} → {res.finalUrl}</div>
+              <div className="font-mono text-emerald-600 dark:text-emerald-400">{res.status} → {res.finalUrl}</div>
             </div>
           )}
 
           <WorkbenchEditorPane label="Response Headers" formatTag={`${Object.keys(res.headers).length} HEADERS`} heightClass="max-h-96">
             <table className="w-full text-xs">
-              <thead className="border-b border-white/[0.08] text-left text-slate-400 bg-white/[0.02]">
+              <thead className="border-b border-[var(--aa-border)] text-left text-[var(--aa-muted)] bg-[var(--aa-bg-secondary)]">
                 <tr><th className="py-2.5 px-4 font-semibold">Header</th><th className="py-2.5 px-4 font-semibold">Value</th></tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.06]">
+              <tbody className="divide-y divide-[var(--aa-border)]">
                 {Object.entries(res.headers).map(([k, v]) => (
-                  <tr key={k} className="hover:bg-white/[0.03]">
-                    <td className="py-2 px-4 font-mono text-[#C4B5FD] whitespace-nowrap">{k}</td>
-                    <td className="py-2 px-4 font-mono text-slate-300 break-all">{v}</td>
+                  <tr key={k} className="hover:bg-[var(--aa-hover)]">
+                    <td className="py-2 px-4 font-mono text-[var(--aa-primary)] whitespace-nowrap">{k}</td>
+                    <td className="py-2 px-4 font-mono text-[var(--aa-text)] break-all">{v}</td>
                   </tr>
                 ))}
               </tbody>
@@ -239,8 +239,8 @@ function RobotsCheckerView() {
           ['Sitemaps', analysis.sitemaps],
         ].map(([label, val]) => (
           <div key={String(label)} className="aa-output-card p-3.5 rounded-2xl">
-            <div className="text-slate-400">{label}</div>
-            <div className="font-mono text-xl font-bold text-white tabular-nums mt-0.5">{val}</div>
+            <div className="text-[var(--aa-muted)]">{label}</div>
+            <div className="font-mono text-xl font-bold text-[var(--aa-text)] tabular-nums mt-0.5">{val}</div>
           </div>
         ))}
       </div>
@@ -287,11 +287,11 @@ function SitemapValidatorView() {
           formatTag={`${parsed.urls.length} VALID`}
           heightClass="max-h-72"
         >
-          <div className="divide-y divide-white/[0.06] text-xs font-mono">
+          <div className="divide-y divide-[var(--aa-border)] text-xs font-mono">
             {parsed.urls.map((u, i) => (
-              <div key={i} className="px-4 py-2.5 flex justify-between gap-4 hover:bg-white/[0.025]">
-                <span className="truncate text-[#C4B5FD]">{u.loc}</span>
-                <span className="text-slate-500 shrink-0 tabular-nums">{u.lastmod}</span>
+              <div key={i} className="px-4 py-2.5 flex justify-between gap-4 hover:bg-[var(--aa-hover)]">
+                <span className="truncate text-[var(--aa-primary)]">{u.loc}</span>
+                <span className="text-[var(--aa-subtle)] shrink-0 tabular-nums">{u.lastmod}</span>
               </div>
             ))}
           </div>
@@ -338,15 +338,19 @@ function JsonLdValidatorView() {
 function FaviconGenView() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [error, setError] = useState('');
 
   const handleFile = async (f: File | undefined) => {
     if (!f) return;
     setBusy(true);
     setDone(false);
+    setError('');
     try {
       const zip = await generateFaviconZip(f);
       downloadBlob(zip, 'aahora-favicons.zip');
       setDone(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to generate favicon package from this image.');
     } finally {
       setBusy(false);
     }
@@ -354,14 +358,15 @@ function FaviconGenView() {
 
   return (
     <div className="space-y-4">
-      <label className="aa-output-card flex flex-col items-center p-12 rounded-2xl border-dashed border-2 border-white/[0.15] hover:border-[#7654F6]/65 cursor-pointer text-center transition-colors">
+      <label className="aa-output-card flex flex-col items-center p-12 rounded-2xl border-dashed border-2 border-[var(--aa-border)] hover:border-[#7654F6]/65 cursor-pointer text-center transition-colors">
         <div className="w-12 h-12 rounded-2xl bg-[#7654F6]/15 border border-[#7654F6]/30 flex items-center justify-center mb-3">
-          <Upload className="w-5 h-5 text-[#C4B5FD]" />
+          <Upload className="w-5 h-5 text-[var(--aa-primary)]" />
         </div>
-        <span className="text-sm font-semibold text-white">{busy ? 'Generating favicon ZIP...' : 'Upload a square logo (PNG, JPG, or SVG)'}</span>
-        <span className="text-xs text-slate-400 mt-1">Creates 16, 32, 48, 180, 192, 512 PNGs + site.webmanifest</span>
+        <span className="text-sm font-semibold text-[var(--aa-text)]">{busy ? 'Generating favicon ZIP...' : 'Upload a square logo (PNG, JPG, or SVG)'}</span>
+        <span className="text-xs text-[var(--aa-muted)] mt-1">Creates 16, 32, 48, 180, 192, 512 PNGs + site.webmanifest</span>
         <input type="file" accept="image/*" onChange={(e) => handleFile(e.target.files?.[0])} className="hidden" />
       </label>
+      {error && <WorkbenchAlert tone="error">{error}</WorkbenchAlert>}
       {done && (
         <WorkbenchAlert tone="success">
           <span className="inline-flex items-center gap-2">
@@ -384,7 +389,7 @@ function IpValidatorView() {
       <WorkbenchAlert tone={info.valid ? 'success' : 'error'}>
         {info.valid ? (
           <div className="space-y-1 text-sm">
-            <div className="font-semibold text-white">Valid {info.version} address</div>
+            <div className="font-semibold">Valid {info.version} address</div>
             <div className="text-xs">Scope: {info.scope}</div>
             <div className="text-xs font-mono">Normalized: {info.normalized}</div>
           </div>
@@ -422,18 +427,18 @@ function UrlParserView() {
             ['Pathname', parsed.u.pathname],
             ['Hash', parsed.u.hash || '(none)'],
           ].map(([k, v]) => (
-            <div key={k} className="flex items-center justify-between gap-4 py-1.5 border-b border-white/[0.06]">
-              <span className="text-slate-400">{k}</span>
-              <span className="text-white break-all text-right">{v}</span>
+            <div key={k} className="flex items-center justify-between gap-4 py-1.5 border-b border-[var(--aa-border)]">
+              <span className="text-[var(--aa-muted)]">{k}</span>
+              <span className="text-[var(--aa-text)] break-all text-right">{v}</span>
             </div>
           ))}
           <div className="pt-2">
-            <div className="font-semibold text-white mb-2">Query Parameters</div>
+            <div className="font-semibold text-[var(--aa-text)] mb-2">Query Parameters</div>
             {Array.from(parsed.u.searchParams.entries()).length === 0 ? (
-              <div className="text-slate-500">No query parameters.</div>
+              <div className="text-[var(--aa-subtle)]">No query parameters.</div>
             ) : (
               Array.from(parsed.u.searchParams.entries()).map(([k, v], i) => (
-                <div key={i} className="flex justify-between py-1"><span className="text-[#C4B5FD]">{k}</span><span className="text-slate-200">{v}</span></div>
+                <div key={i} className="flex justify-between py-1"><span className="text-[var(--aa-primary)]">{k}</span><span className="text-[var(--aa-text)]">{v}</span></div>
               ))
             )}
           </div>
@@ -467,8 +472,8 @@ function UserAgentView() {
           ['Device Class', info.device],
         ].map(([k, v]) => (
           <div key={k} className="aa-output-card p-4 rounded-2xl">
-            <div className="text-[11px] font-medium text-slate-400">{k}</div>
-            <div className="font-semibold text-white mt-1">{v}</div>
+            <div className="text-[11px] font-medium text-[var(--aa-muted)]">{k}</div>
+            <div className="font-semibold text-[var(--aa-text)] mt-1">{v}</div>
           </div>
         ))}
       </div>

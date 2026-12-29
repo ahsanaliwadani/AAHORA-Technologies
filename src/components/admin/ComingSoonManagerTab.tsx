@@ -1,0 +1,628 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  Clock,
+  Download,
+  ExternalLink,
+  Eye,
+  Maximize2,
+  Rocket,
+  Search,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import { api } from '../../lib/api';
+import type { SiteSettingsConfig, WaitlistSubscriber } from '../../types/toolnova';
+import { ComingSoonScreen } from '../ComingSoonScreen';
+import { safePublicImage } from '../SiteOverlays';
+import { ImageField } from './ImageField';
+
+function toLocalDatetimeInput(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function escapeCsvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replaceAll('"', '""')}"`;
+}
+
+function ToggleRow({
+  title,
+  description,
+  checked,
+  onChange,
+  accent = 'primary',
+}: {
+  title: string;
+  description: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  accent?: 'primary' | 'amber' | 'emerald';
+}) {
+  const onBg =
+    accent === 'amber'
+      ? 'bg-amber-500'
+      : accent === 'emerald'
+        ? 'bg-emerald-500'
+        : 'bg-[#7654F6]';
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="w-full cc-elevated flex items-center justify-between gap-4 p-3.5 rounded-xl text-left cursor-pointer hover:opacity-95 transition-opacity"
+    >
+      <div className="min-w-0">
+        <div className="text-xs font-semibold">{title}</div>
+        <div className="text-[11px] mt-0.5 leading-relaxed" style={{ color: 'var(--cc-muted)' }}>
+          {description}
+        </div>
+      </div>
+      <span
+        className={`relative w-10 h-5.5 rounded-full shrink-0 transition-colors ${
+          checked ? onBg : 'bg-slate-600/50'
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 w-4.5 h-4.5 rounded-full bg-white shadow transition-transform ${
+            checked ? 'translate-x-4.5' : 'translate-x-0'
+          }`}
+        />
+      </span>
+    </button>
+  );
+}
+
+interface ComingSoonManagerTabProps {
+  draft: SiteSettingsConfig;
+  setDraft: React.Dispatch<React.SetStateAction<SiteSettingsConfig>>;
+  saving: boolean;
+  onSave: (override?: Partial<SiteSettingsConfig>, successMsg?: string) => Promise<void>;
+  onToast: (tone: 'success' | 'error' | 'info', msg: string) => void;
+}
+
+const DEFAULT_HIGHLIGHTS_TEXT = [
+  'PDF Studio — Edit, merge, annotate, and export documents in seconds',
+  'Local AI Image Tools — Private on-device background removal & editing',
+  'Developer & SEO Suite — Formatters, inspectors, QR & data converters',
+].join('\n');
+
+export function ComingSoonManagerTab({
+  draft,
+  setDraft,
+  saving,
+  onSave,
+  onToast,
+}: ComingSoonManagerTabProps) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [fullPreviewOpen, setFullPreviewOpen] = useState(false);
+  const [subscribers, setSubscribers] = useState<WaitlistSubscriber[]>([]);
+  const [loadingList, setLoadingList] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+
+  const loadWaitlist = useCallback(async () => {
+    setLoadingList(true);
+    try {
+      const res = await api.adminListWaitlist();
+      setSubscribers(res.subscribers || []);
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Unable to load waitlist subscribers.');
+    } finally {
+      setLoadingList(false);
+    }
+  }, [onToast]);
+
+  useEffect(() => {
+    void loadWaitlist();
+  }, [loadWaitlist]);
+
+  useEffect(() => {
+    if (!draft.comingSoonLaunchAt || draft.comingSoonShowCountdown === false) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [draft.comingSoonLaunchAt, draft.comingSoonShowCountdown]);
+
+  const previewCountdown = useMemo(() => {
+    if (draft.comingSoonShowCountdown === false || !draft.comingSoonLaunchAt) return null;
+    const targetMs = new Date(draft.comingSoonLaunchAt).getTime();
+    if (!Number.isFinite(targetMs)) return null;
+    const diff = Math.max(0, Math.floor((targetMs - nowMs) / 1000));
+    return {
+      expired: targetMs <= nowMs,
+      days: Math.floor(diff / 86400),
+      hours: Math.floor((diff % 86400) / 3600),
+      mins: Math.floor((diff % 3600) / 60),
+      secs: diff % 60,
+    };
+  }, [draft.comingSoonLaunchAt, draft.comingSoonShowCountdown, nowMs]);
+
+  const filteredSubscribers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return subscribers;
+    return subscribers.filter((s) => s.email.toLowerCase().includes(q));
+  }, [subscribers, search]);
+
+  const setPresetLaunchDays = (days: number) => {
+    const target = new Date(Date.now() + days * 86_400_000);
+    target.setMinutes(0, 0, 0);
+    setDraft((p) => ({ ...p, comingSoonLaunchAt: target.toISOString() }));
+  };
+
+  const handleDeleteSubscriber = async (sub: WaitlistSubscriber) => {
+    setDeletingId(sub.id);
+    try {
+      await api.adminDeleteWaitlist(sub.id);
+      setSubscribers((prev) => prev.filter((item) => item.id !== sub.id));
+      onToast('success', `Removed ${sub.email} from waitlist.`);
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Failed to remove subscriber.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleExportCsv = () => {
+    if (subscribers.length === 0) {
+      onToast('info', 'No waitlist subscribers to export yet.');
+      return;
+    }
+    const header = ['Email', 'Source', 'Joined At'].map(escapeCsvCell).join(',');
+    const rows = subscribers.map((s) =>
+      [s.email, s.source || 'coming_soon', s.createdAt].map(escapeCsvCell).join(',')
+    );
+    const csv = [header, ...rows].join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `aahora-launch-waitlist-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onToast('success', `Exported ${subscribers.length} subscribers to CSV.`);
+  };
+
+  const posterImg = safePublicImage(draft.comingSoonImageUrl);
+  const highlightsText =
+    Array.isArray(draft.comingSoonHighlights) && draft.comingSoonHighlights.length > 0
+      ? draft.comingSoonHighlights.join('\n')
+      : DEFAULT_HIGHLIGHTS_TEXT;
+
+  return (
+    <div className="space-y-6 text-xs">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        {/* Configuration Panel */}
+        <div className="xl:col-span-7 cc-card rounded-2xl p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="font-display text-sm font-bold flex items-center gap-2">
+                <Rocket className="w-4 h-4 text-[#A78BFA]" /> Coming Soon Poster & Launch Timer
+              </div>
+              <p className="text-[11px] mt-0.5" style={{ color: 'var(--cc-muted)' }}>
+                Show a branded pre-launch poster with a live countdown timer and early-access waitlist before your public launch.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                const next = !draft.comingSoonMode;
+                setDraft((p) => ({ ...p, comingSoonMode: next }));
+                void onSave(
+                  { comingSoonMode: next },
+                  next ? 'Coming Soon poster enabled for public visitors.' : 'Coming Soon mode disabled — site is live.'
+                );
+              }}
+              className={`px-3.5 h-8 rounded-xl text-[11px] font-semibold cursor-pointer shrink-0 ${
+                draft.comingSoonMode
+                  ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/30'
+                  : 'bg-[#7654F6]/20 border border-[#7654F6]/45 text-[#5B3FE0] dark:text-[#C4B5FD] hover:bg-[#7654F6]/30'
+              }`}
+            >
+              {draft.comingSoonMode ? 'Launch Site Live' : 'Enable Coming Soon'}
+            </button>
+          </div>
+
+          {draft.maintenanceMode && (
+            <div className="rounded-xl p-3 bg-amber-500/12 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px]">
+              Maintenance Mode is currently ON. Visitors will see the Maintenance screen until Maintenance Mode is turned off.
+            </div>
+          )}
+
+          <div className="cc-divider" />
+
+          <div className="space-y-2.5">
+            <ToggleRow
+              title="Coming Soon Mode Active"
+              description="Show the launch poster to public visitors across homepage, tools, and pricing until launch."
+              checked={Boolean(draft.comingSoonMode)}
+              onChange={(v) => setDraft((p) => ({ ...p, comingSoonMode: v }))}
+            />
+            <ToggleRow
+              title="Allow Logged-in Admins to Bypass"
+              description="Admins can keep testing the full website with a subtle top reminder ribbon."
+              checked={draft.comingSoonAllowAdmins !== false}
+              onChange={(v) => setDraft((p) => ({ ...p, comingSoonAllowAdmins: v }))}
+              accent="emerald"
+            />
+            <ToggleRow
+              title="Show Live Launch Countdown Timer"
+              description="Display ticking Days, Hours, Minutes, and Seconds toward your launch date."
+              checked={draft.comingSoonShowCountdown !== false}
+              onChange={(v) => setDraft((p) => ({ ...p, comingSoonShowCountdown: v }))}
+            />
+            <ToggleRow
+              title="Show Waitlist / Notify Me Form"
+              description="Let visitors subscribe with their email and store entries below for launch announcements."
+              checked={draft.comingSoonShowWaitlist !== false}
+              onChange={(v) => setDraft((p) => ({ ...p, comingSoonShowWaitlist: v }))}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label className="font-medium" style={{ color: 'var(--cc-muted)' }}>
+                Pre-Launch Label
+              </label>
+              <input
+                value={draft.comingSoonBadge || ''}
+                onChange={(e) => setDraft((p) => ({ ...p, comingSoonBadge: e.target.value }))}
+                placeholder="Pre-Launch Edition"
+                className="cc-input w-full mt-1 h-9.5 px-3 rounded-xl"
+              />
+            </div>
+
+            <div>
+              <label className="font-medium" style={{ color: 'var(--cc-muted)' }}>
+                Target Launch Date & Time
+              </label>
+              <input
+                type="datetime-local"
+                value={toLocalDatetimeInput(draft.comingSoonLaunchAt)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setDraft((p) => ({
+                    ...p,
+                    comingSoonLaunchAt: val ? new Date(val).toISOString() : null,
+                  }));
+                }}
+                className="cc-input w-full mt-1 h-9.5 px-3 rounded-xl font-mono"
+              />
+              <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                {[
+                  { label: '+7d', days: 7 },
+                  { label: '+14d', days: 14 },
+                  { label: '+30d', days: 30 },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setPresetLaunchDays(preset.days)}
+                    className="px-2 py-0.5 rounded-md cc-elevated text-[10px] font-mono cursor-pointer hover:opacity-80"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+                {draft.comingSoonLaunchAt && (
+                  <button
+                    type="button"
+                    onClick={() => setDraft((p) => ({ ...p, comingSoonLaunchAt: null }))}
+                    className="px-2 py-0.5 rounded-md text-[10px] text-rose-500 hover:underline cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="font-medium" style={{ color: 'var(--cc-muted)' }}>
+                Poster Headline
+              </label>
+              <input
+                value={draft.comingSoonTitle || ''}
+                onChange={(e) => setDraft((p) => ({ ...p, comingSoonTitle: e.target.value }))}
+                placeholder="Something extraordinary is launching soon."
+                className="cc-input w-full mt-1 h-9.5 px-3 rounded-xl"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="font-medium" style={{ color: 'var(--cc-muted)' }}>
+                Launch Message
+              </label>
+              <textarea
+                value={draft.comingSoonMessage || ''}
+                onChange={(e) => setDraft((p) => ({ ...p, comingSoonMessage: e.target.value }))}
+                placeholder="We are putting the finishing touches on AAHORA..."
+                className="cc-input w-full mt-1 h-24 p-3 rounded-xl"
+              />
+            </div>
+
+            <div>
+              <label className="font-medium" style={{ color: 'var(--cc-muted)' }}>
+                Waitlist Button Label
+              </label>
+              <input
+                value={draft.comingSoonWaitlistButtonLabel || ''}
+                onChange={(e) => setDraft((p) => ({ ...p, comingSoonWaitlistButtonLabel: e.target.value }))}
+                placeholder="Notify Me"
+                className="cc-input w-full mt-1 h-9.5 px-3 rounded-xl"
+              />
+            </div>
+
+            <div>
+              <label className="font-medium" style={{ color: 'var(--cc-muted)' }}>
+                Waitlist Confirmation Message
+              </label>
+              <input
+                value={draft.comingSoonWaitlistSuccessMessage || ''}
+                onChange={(e) =>
+                  setDraft((p) => ({ ...p, comingSoonWaitlistSuccessMessage: e.target.value }))
+                }
+                placeholder="You are on the early-access list."
+                className="cc-input w-full mt-1 h-9.5 px-3 rounded-xl"
+              />
+            </div>
+
+            <div>
+              <label className="font-medium" style={{ color: 'var(--cc-muted)' }}>
+                Optional Link Label
+              </label>
+              <input
+                value={draft.comingSoonCtaLabel || ''}
+                onChange={(e) => setDraft((p) => ({ ...p, comingSoonCtaLabel: e.target.value }))}
+                placeholder="Contact our team"
+                className="cc-input w-full mt-1 h-9.5 px-3 rounded-xl"
+              />
+            </div>
+
+            <div>
+              <label className="font-medium" style={{ color: 'var(--cc-muted)' }}>
+                Optional Link URL
+              </label>
+              <input
+                value={draft.comingSoonCtaUrl || ''}
+                onChange={(e) => setDraft((p) => ({ ...p, comingSoonCtaUrl: e.target.value }))}
+                placeholder="mailto:aahora@ahsanali.bond"
+                className="cc-input w-full mt-1 h-9.5 px-3 rounded-xl font-mono"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="font-medium" style={{ color: 'var(--cc-muted)' }}>
+                Poster Highlights (one per line, up to 3 — use “Title — short description”)
+              </label>
+              <textarea
+                value={highlightsText}
+                onChange={(e) => {
+                  const lines = e.target.value
+                    .split('\n')
+                    .map((line) => line.trim())
+                    .filter(Boolean)
+                    .slice(0, 3);
+                  setDraft((p) => ({ ...p, comingSoonHighlights: lines }));
+                }}
+                className="cc-input w-full mt-1 h-24 p-3 rounded-xl font-mono text-[11px]"
+              />
+            </div>
+          </div>
+
+          <ImageField
+            label="Poster Artwork / Banner Image (Optional)"
+            value={draft.comingSoonImageUrl || ''}
+            onChange={(v) => setDraft((p) => ({ ...p, comingSoonImageUrl: v }))}
+            onError={(msg) => onToast('error', msg)}
+          />
+        </div>
+
+        {/* Live Poster Preview */}
+        <div className="xl:col-span-5 space-y-4">
+          <div className="cc-card rounded-2xl p-5 space-y-3.5 sticky top-20">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-display text-sm font-bold inline-flex items-center gap-2">
+                <Eye className="w-4 h-4 text-[#A78BFA]" /> Live Poster Preview
+              </span>
+              <button
+                type="button"
+                onClick={() => setFullPreviewOpen(true)}
+                className="cc-elevated inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg text-[11px] font-medium cursor-pointer hover:opacity-90"
+              >
+                <Maximize2 className="w-3 h-3" />
+                Fullscreen
+              </button>
+            </div>
+
+            <div
+              className="rounded-2xl border p-6 text-center space-y-4 relative overflow-hidden"
+              style={{
+                borderColor: 'var(--cc-border-strong)',
+                background:
+                  'radial-gradient(ellipse 72% 50% at 50% -5%, rgba(118,84,246,0.28), transparent 65%), radial-gradient(ellipse 46% 36% at 88% 92%, rgba(240,155,203,0.14), transparent 70%), var(--cc-sidebar)',
+              }}
+            >
+              <div className="text-[11px] font-medium text-[#A78BFA]">
+                {draft.comingSoonBadge?.trim() || 'Pre-Launch Edition'}
+                <span className="mx-1.5 opacity-50">·</span>
+                <span style={{ color: 'var(--cc-muted)' }}>{draft.tagline || 'One Platform. Endless Possibilities.'}</span>
+              </div>
+
+              <div className="font-display text-xl font-bold leading-tight">
+                {draft.comingSoonTitle?.trim() || 'Something extraordinary is launching soon.'}
+              </div>
+
+              <p className="text-[11px] leading-relaxed" style={{ color: 'var(--cc-muted)' }}>
+                {draft.comingSoonMessage?.trim() ||
+                  'We are putting the finishing touches on AAHORA — bringing 80+ PDF, developer, image, SEO, and productivity tools together under one roof.'}
+              </p>
+
+              {posterImg && (
+                <div className="rounded-xl overflow-hidden border max-h-32" style={{ borderColor: 'var(--cc-border)' }}>
+                  <img src={posterImg} alt="Coming soon poster preview" className="w-full h-full object-cover" />
+                </div>
+              )}
+
+              {previewCountdown && (
+                <div className="py-3 border-y" style={{ borderColor: 'var(--cc-border)' }}>
+                  {previewCountdown.expired ? (
+                    <div className="text-xs font-semibold text-[#C4B5FD]">
+                      Launch window has arrived — opening shortly.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-4 divide-x" style={{ borderColor: 'var(--cc-border)' }}>
+                      {[
+                        { label: 'Days', value: previewCountdown.days },
+                        { label: 'Hours', value: previewCountdown.hours },
+                        { label: 'Mins', value: previewCountdown.mins },
+                        { label: 'Secs', value: previewCountdown.secs },
+                      ].map((u) => (
+                        <div key={u.label} className="px-1">
+                          <div className="font-mono text-lg font-bold tabular-nums">
+                            {String(u.value).padStart(2, '0')}
+                          </div>
+                          <div className="text-[9px]" style={{ color: 'var(--cc-muted)' }}>
+                            {u.label}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {!previewCountdown && draft.comingSoonShowCountdown !== false && (
+                <div className="flex items-center justify-center gap-1.5 text-[11px]" style={{ color: 'var(--cc-muted)' }}>
+                  <Clock className="w-3 h-3 text-[#A78BFA]" /> Set a Target Launch Date to activate the live timer.
+                </div>
+              )}
+
+              {draft.comingSoonShowWaitlist !== false && (
+                <div className="flex items-center gap-1.5 max-w-[300px] mx-auto pt-1">
+                  <div className="flex-1 h-8 rounded-lg cc-elevated px-2.5 flex items-center text-[10px]" style={{ color: 'var(--cc-muted)' }}>
+                    Enter your email...
+                  </div>
+                  <span className="h-8 px-3 rounded-lg bg-[#7654F6] text-white text-[10px] font-semibold inline-flex items-center gap-1 shrink-0">
+                    {draft.comingSoonWaitlistButtonLabel?.trim() || 'Notify Me'}
+                    <ArrowRight className="w-3 h-3" />
+                  </span>
+                </div>
+              )}
+
+              {draft.comingSoonCtaLabel?.trim() && draft.comingSoonCtaUrl?.trim() && (
+                <div className="inline-flex items-center gap-1 text-[11px] font-medium text-[#A78BFA]">
+                  {draft.comingSoonCtaLabel.trim()}
+                  <ExternalLink className="w-3 h-3" />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Launch Waitlist Subscribers Table */}
+      <div className="cc-card rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="font-display text-sm font-bold flex items-center gap-2">
+              <Users className="w-4 h-4 text-[#A78BFA]" /> Launch Waitlist Subscribers
+              <span className="font-mono text-[11px] font-medium" style={{ color: 'var(--cc-muted)' }}>
+                ({subscribers.length})
+              </span>
+            </div>
+            <p className="text-[11px] mt-0.5" style={{ color: 'var(--cc-muted)' }}>
+              Emails submitted on the Coming Soon poster are stored here for your launch announcement.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filter by email..."
+                className="cc-input h-8.5 pl-8 pr-3 rounded-xl text-xs w-48"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="cc-elevated inline-flex items-center gap-1.5 px-3 h-8.5 rounded-xl text-[11px] font-semibold cursor-pointer hover:opacity-90"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export CSV
+            </button>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b text-[11px]" style={{ borderColor: 'var(--cc-border)', color: 'var(--cc-muted)' }}>
+                <th className="py-2.5 pr-4 font-medium">Email Address</th>
+                <th className="py-2.5 px-4 font-medium">Source</th>
+                <th className="py-2.5 px-4 font-medium">Joined</th>
+                <th className="py-2.5 pl-4 text-right font-medium">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y" style={{ borderColor: 'var(--cc-border)' }}>
+              {loadingList && (
+                <tr>
+                  <td colSpan={4} className="py-8 text-center text-xs" style={{ color: 'var(--cc-muted)' }}>
+                    Loading waitlist subscribers...
+                  </td>
+                </tr>
+              )}
+              {!loadingList && filteredSubscribers.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="py-8 text-center text-xs" style={{ color: 'var(--cc-muted)' }}>
+                    {subscribers.length === 0
+                      ? 'No waitlist signups yet. Enable Coming Soon mode to start collecting launch emails.'
+                      : 'No subscribers match your search filter.'}
+                  </td>
+                </tr>
+              )}
+              {!loadingList &&
+                filteredSubscribers.map((sub) => (
+                  <tr key={sub.id} className="text-xs">
+                    <td className="py-3 pr-4 font-medium font-mono">{sub.email}</td>
+                    <td className="py-3 px-4" style={{ color: 'var(--cc-muted)' }}>
+                      {sub.source === 'coming_soon' ? 'Coming Soon Poster' : sub.source || 'Coming Soon'}
+                    </td>
+                    <td className="py-3 px-4 tabular-nums" style={{ color: 'var(--cc-muted)' }}>
+                      {new Date(sub.createdAt).toLocaleString()}
+                    </td>
+                    <td className="py-3 pl-4 text-right">
+                      <button
+                        type="button"
+                        disabled={deletingId === sub.id}
+                        onClick={() => void handleDeleteSubscriber(sub)}
+                        aria-label={`Remove ${sub.email}`}
+                        className="inline-flex items-center gap-1 px-2.5 h-7 rounded-lg text-[11px] text-rose-500 hover:bg-rose-500/10 cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {fullPreviewOpen && (
+        <ComingSoonScreen
+          settings={draft}
+          previewMode
+          onClosePreview={() => setFullPreviewOpen(false)}
+        />
+      )}
+    </div>
+  );
+}

@@ -406,6 +406,13 @@ export interface BackupSummary {
   orderCount: number;
 }
 
+export interface WaitlistSubscriber {
+  id: string;
+  email: string;
+  source?: string;
+  createdAt: string;
+}
+
 export interface SiteSettingsConfig {
   siteTitle: string;
   tagline?: string;
@@ -418,6 +425,20 @@ export interface SiteSettingsConfig {
   maintenanceCtaUrl?: string;
   maintenanceShowCountdown?: boolean;
   maintenanceAllowAdmins?: boolean;
+  comingSoonMode?: boolean;
+  comingSoonBadge?: string;
+  comingSoonTitle?: string;
+  comingSoonMessage?: string;
+  comingSoonLaunchAt?: string | null;
+  comingSoonImageUrl?: string;
+  comingSoonShowCountdown?: boolean;
+  comingSoonShowWaitlist?: boolean;
+  comingSoonWaitlistButtonLabel?: string;
+  comingSoonWaitlistSuccessMessage?: string;
+  comingSoonAllowAdmins?: boolean;
+  comingSoonCtaLabel?: string;
+  comingSoonCtaUrl?: string;
+  comingSoonHighlights?: string[];
   registrationOpen?: boolean;
   requireEmailVerification?: boolean;
   allowGuestTools?: boolean;
@@ -468,6 +489,7 @@ export interface PublicConfig {
   announcements: AnnouncementItem[];
   siteTitle: string;
   maintenanceMode: boolean;
+  comingSoonMode?: boolean;
   siteSettings?: Partial<SiteSettingsConfig>;
   seoSettings?: Partial<SeoSettings>;
   analytics?: {

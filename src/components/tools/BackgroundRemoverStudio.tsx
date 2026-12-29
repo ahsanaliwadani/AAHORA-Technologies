@@ -1035,6 +1035,8 @@ export function BackgroundRemoverStudio() {
                     <img
                       src={s.url}
                       alt={s.label}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       className="w-14 h-11 rounded-lg object-cover shrink-0 bg-[var(--aa-bg)]"
                     />

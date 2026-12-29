@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Copy, Star } from 'lucide-react';
 import { TOOL_BY_ID, getCategoryMeta } from '../data/toolRegistry';
 import { api } from '../lib/api';
@@ -12,12 +12,25 @@ import {
 import type { AppRoute, ToolOverrideConfig, UserProfile } from '../types/toolnova';
 import { ToolIcon } from './ToolIcon';
 import { Button } from './ui';
-import { DevToolView } from './tools/DevToolViews';
-import { FileForgeToolView } from './tools/FileForgeViews';
-import { ProductivityToolView } from './tools/ProductivityViews';
-import { QrGeneratorToolView } from './tools/QrGeneratorViews';
-import { SeoNetworkToolView } from './tools/SeoNetworkViews';
-import { TextDataToolView } from './tools/TextDataViews';
+
+const DevToolView = lazy(() =>
+  import('./tools/DevToolViews').then((m) => ({ default: m.DevToolView }))
+);
+const FileForgeToolView = lazy(() =>
+  import('./tools/FileForgeViews').then((m) => ({ default: m.FileForgeToolView }))
+);
+const ProductivityToolView = lazy(() =>
+  import('./tools/ProductivityViews').then((m) => ({ default: m.ProductivityToolView }))
+);
+const QrGeneratorToolView = lazy(() =>
+  import('./tools/QrGeneratorViews').then((m) => ({ default: m.QrGeneratorToolView }))
+);
+const SeoNetworkToolView = lazy(() =>
+  import('./tools/SeoNetworkViews').then((m) => ({ default: m.SeoNetworkToolView }))
+);
+const TextDataToolView = lazy(() =>
+  import('./tools/TextDataViews').then((m) => ({ default: m.TextDataToolView }))
+);
 
 interface ToolRunnerProps {
   toolId: string;
@@ -252,20 +265,28 @@ export function ToolRunner({
       )}
 
       {/* Real Tool Engine */}
-      <div>
-        {tool.category === 'developer' && <DevToolView toolId={tool.id} onSaveProject={handleSaveProject} />}
-        {(tool.category === 'pdf' ||
-          tool.category === 'image' ||
-          ['txt-to-pdf', 'text-file-merger', 'file-size-converter', 'file-metadata-viewer'].includes(tool.id)) && (
-          <FileForgeToolView toolId={tool.id} />
-        )}
-        {(tool.category === 'text' || tool.category === 'data' || tool.id === 'csv-to-json' || tool.id === 'json-to-csv') && (
-          <TextDataToolView toolId={tool.id} />
-        )}
-        {tool.category === 'qr' && <QrGeneratorToolView toolId={tool.id} />}
-        {(tool.category === 'seo' || tool.category === 'network') && <SeoNetworkToolView toolId={tool.id} />}
-        {tool.category === 'productivity' && <ProductivityToolView toolId={tool.id} />}
-      </div>
+      <Suspense
+        fallback={
+          <div className="aa-output-card rounded-2xl p-12 text-center text-sm text-[var(--aa-muted)]">
+            Loading {tool.name}...
+          </div>
+        }
+      >
+        <div>
+          {tool.category === 'developer' && <DevToolView toolId={tool.id} onSaveProject={handleSaveProject} />}
+          {(tool.category === 'pdf' ||
+            tool.category === 'image' ||
+            ['txt-to-pdf', 'text-file-merger', 'file-size-converter', 'file-metadata-viewer'].includes(tool.id)) && (
+            <FileForgeToolView toolId={tool.id} />
+          )}
+          {(tool.category === 'text' || tool.category === 'data' || tool.id === 'csv-to-json' || tool.id === 'json-to-csv') && (
+            <TextDataToolView toolId={tool.id} />
+          )}
+          {tool.category === 'qr' && <QrGeneratorToolView toolId={tool.id} />}
+          {(tool.category === 'seo' || tool.category === 'network') && <SeoNetworkToolView toolId={tool.id} />}
+          {tool.category === 'productivity' && <ProductivityToolView toolId={tool.id} />}
+        </div>
+      </Suspense>
 
       {/* Open Editorial Documentation, FAQs & Related Tools */}
       <section className="mt-12 pt-10 border-t border-[var(--aa-border)] space-y-10 text-sm">

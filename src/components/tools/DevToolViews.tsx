@@ -121,7 +121,7 @@ function TransformTool({ toolId, onSaveProject }: { toolId: string; onSaveProjec
       case 'url-encoder':
         return 'https://example.com/search?q=pdf studio&lang=en&category=tools';
       default:
-        return 'Hello AAHORA — One Name. Endless Possibilities.';
+        return 'Hello AAHORA — One Platform. Endless Possibilities.';
     }
   }, [toolId]);
 
@@ -260,7 +260,7 @@ function TransformTool({ toolId, onSaveProject }: { toolId: string; onSaveProjec
             <button
               type="button"
               onClick={() => onSaveProject(`${toolId} snapshot`, output)}
-              className="aa-btn-secondary h-9 px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 border-[#7654F6]/45 text-[#C4B5FD] cursor-pointer whitespace-nowrap"
+              className="aa-btn-secondary h-9 px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 border-[#7654F6]/45 text-[var(--aa-primary)] cursor-pointer whitespace-nowrap"
             >
               <Bookmark className="w-3.5 h-3.5" />
               Save Snapshot
@@ -299,7 +299,7 @@ function TransformTool({ toolId, onSaveProject }: { toolId: string; onSaveProjec
 
 function JwtTool() {
   const [token, setToken] = useState(
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IlRPT0xOT1ZBIFVzZXIiLCJyb2xlIjoicHJvIiwiaWF0IjoxNTE2MjM5MDIyLCJleHAiOjE5OTk5OTk5OTl9.signature_placeholder'
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkFBSE9SQSBVc2VyIiwicm9sZSI6InBybyIsImlhdCI6MTUxNjIzOTAyMiwiZXhwIjoxOTk5OTk5OTk5fQ.signature_placeholder'
   );
   const parsed = useMemo(() => {
     try {
@@ -336,7 +336,7 @@ function JwtTool() {
             readOnly
             heightClass="h-56"
           >
-            <pre className="p-4 text-xs sm:text-[13px] leading-6 font-mono text-[#38BDF8] whitespace-pre-wrap">
+            <pre className="p-4 text-xs sm:text-[13px] leading-6 font-mono text-sky-700 dark:text-[#38BDF8] whitespace-pre-wrap">
               {JSON.stringify(parsed.data.header, null, 2)}
             </pre>
           </WorkbenchEditorPane>
@@ -350,11 +350,11 @@ function JwtTool() {
             headerExtra={<WorkbenchCopyButton text={JSON.stringify(parsed.data.payload, null, 2)} compact />}
           >
             <div className="p-4 space-y-3">
-              <pre className="text-xs sm:text-[13px] leading-6 font-mono text-[#C4B5FD] whitespace-pre-wrap">
+              <pre className="text-xs sm:text-[13px] leading-6 font-mono text-[var(--aa-primary)] whitespace-pre-wrap">
                 {JSON.stringify(parsed.data.payload, null, 2)}
               </pre>
               {parsed.data.expInfo && (
-                <div className="pt-2.5 border-t border-white/[0.08] text-xs text-slate-400 font-mono">
+                <div className="pt-2.5 border-t border-[var(--aa-border)] text-xs text-[var(--aa-muted)] font-mono">
                   Expiration (exp): {parsed.data.expInfo}
                 </div>
               )}
@@ -426,8 +426,8 @@ function DiffTool({ isJson }: { isJson: boolean }) {
         heightClass="max-h-96"
         headerExtra={
           <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
-            <span className="text-emerald-400">+{diffStats.added}</span>
-            <span className="text-red-400">-{diffStats.removed}</span>
+            <span className="text-emerald-600 dark:text-emerald-400">+{diffStats.added}</span>
+            <span className="text-rose-600 dark:text-red-400">-{diffStats.removed}</span>
           </div>
         }
       >
@@ -437,10 +437,10 @@ function DiffTool({ isJson }: { isJson: boolean }) {
               key={idx}
               className={`whitespace-pre-wrap px-2.5 py-0.5 rounded-md ${
                 part.added
-                  ? 'bg-emerald-500/15 text-emerald-300'
+                  ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
                   : part.removed
-                    ? 'bg-red-500/15 text-red-300'
-                    : 'text-slate-300'
+                    ? 'bg-rose-500/15 text-rose-800 dark:text-red-300'
+                    : 'text-[var(--aa-text)]'
               }`}
             >
               {part.value}
@@ -479,14 +479,14 @@ function RegexTool() {
     <div className="space-y-4">
       <div className="aa-output-card rounded-2xl p-3 flex flex-wrap gap-2.5 items-center">
         <div className="flex-1 min-w-[220px] flex items-center gap-2 aa-field h-10 px-3 rounded-xl">
-          <span className="font-mono text-slate-500 select-none">/</span>
+          <span className="font-mono text-[var(--aa-subtle)] select-none">/</span>
           <input
             value={pattern}
             onChange={(e) => setPattern(e.target.value)}
             placeholder="Regular expression pattern"
-            className="flex-1 bg-transparent font-mono text-sm text-white focus:outline-none"
+            className="flex-1 bg-transparent font-mono text-sm text-[var(--aa-text)] focus:outline-none"
           />
-          <span className="font-mono text-slate-500 select-none">/</span>
+          <span className="font-mono text-[var(--aa-subtle)] select-none">/</span>
         </div>
         <input
           value={flags}
@@ -514,13 +514,13 @@ function RegexTool() {
           heightClass="max-h-72"
         >
           {result.matches.length === 0 ? (
-            <div className="p-6 text-sm text-slate-500 text-center">No matches for this pattern.</div>
+            <div className="p-6 text-sm text-[var(--aa-subtle)] text-center">No matches for this pattern.</div>
           ) : (
-            <div className="divide-y divide-white/[0.06] text-xs font-mono">
+            <div className="divide-y divide-[var(--aa-border)] text-xs font-mono">
               {result.matches.map((m, i) => (
-                <div key={i} className="px-4 py-2.5 flex items-center justify-between gap-4 hover:bg-white/[0.025]">
-                  <span className="text-[#C4B5FD] font-medium break-all">{m.match}</span>
-                  <span className="text-slate-500 tabular-nums shrink-0">index {m.index}</span>
+                <div key={i} className="px-4 py-2.5 flex items-center justify-between gap-4 hover:bg-[var(--aa-hover)]">
+                  <span className="text-[var(--aa-primary)] font-medium break-all">{m.match}</span>
+                  <span className="text-[var(--aa-subtle)] tabular-nums shrink-0">index {m.index}</span>
                 </div>
               ))}
             </div>
@@ -569,7 +569,7 @@ function MarkdownPreviewTool({ onSaveProject }: { onSaveProject?: (title: string
           onClear={() => setMd('')}
         />
         <WorkbenchEditorPane label="Live Preview" formatTag="HTML" heightClass="h-[420px]">
-          <div className="p-5 tn-prose text-sm text-slate-200" dangerouslySetInnerHTML={{ __html: html }} />
+          <div className="p-5 tn-prose text-sm text-[var(--aa-text)]" dangerouslySetInnerHTML={{ __html: html }} />
         </WorkbenchEditorPane>
       </div>
     </div>
@@ -613,16 +613,16 @@ function CronTool() {
       </div>
 
       <div className="aa-output-card rounded-2xl p-5">
-        <div className={`font-display text-base font-semibold ${info.valid ? 'text-white' : 'text-red-400'}`}>
+        <div className={`font-display text-base font-semibold ${info.valid ? 'text-[var(--aa-text)]' : 'text-rose-600 dark:text-red-400'}`}>
           {info.summary}
         </div>
         {info.parts.length > 0 && (
           <div className="mt-4 grid grid-cols-1 sm:grid-cols-5 gap-3">
             {info.parts.map((p) => (
-              <div key={p.field} className="p-3.5 rounded-xl bg-[#090C16] border border-white/[0.08]">
-                <div className="font-mono text-lg font-semibold text-[#C4B5FD] tabular-nums">{p.value}</div>
-                <div className="text-xs font-medium text-white mt-0.5">{p.field}</div>
-                <div className="text-xs text-slate-400 mt-0.5">{p.note}</div>
+              <div key={p.field} className="p-3.5 rounded-xl bg-[var(--aa-bg-secondary)] border border-[var(--aa-border)]">
+                <div className="font-mono text-lg font-semibold text-[var(--aa-primary)] tabular-nums">{p.value}</div>
+                <div className="text-xs font-medium text-[var(--aa-text)] mt-0.5">{p.field}</div>
+                <div className="text-xs text-[var(--aa-muted)] mt-0.5">{p.note}</div>
               </div>
             ))}
           </div>
@@ -654,18 +654,18 @@ function TimestampTool() {
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div className="aa-output-card rounded-2xl p-5 space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="font-display font-semibold text-sm text-white">Unix Timestamp → Date</h3>
+          <h3 className="font-display font-semibold text-sm text-[var(--aa-text)]">Unix Timestamp → Date</h3>
           <button
             type="button"
             onClick={() => setTsInput(String(Math.floor(Date.now() / 1000)))}
-            className="text-xs font-semibold text-[#A78BFA] hover:text-white cursor-pointer"
+            className="text-xs font-semibold text-[var(--aa-primary)] hover:underline cursor-pointer"
           >
             Use Now
           </button>
         </div>
         <input value={tsInput} onChange={(e) => setTsInput(e.target.value)} className={`${wbInputCls} w-full font-mono tabular-nums`} />
         {parsedTs ? (
-          <div className="rounded-xl bg-[#090C16] border border-white/[0.08] divide-y divide-white/[0.06] text-xs font-mono">
+          <div className="rounded-xl bg-[var(--aa-bg-secondary)] border border-[var(--aa-border)] divide-y divide-[var(--aa-border)] text-xs font-mono">
             {[
               ['ISO 8601', parsedTs.toISOString()],
               ['UTC', parsedTs.toUTCString()],
@@ -673,8 +673,8 @@ function TimestampTool() {
               ['Milliseconds', String(parsedTs.getTime())],
             ].map(([k, v]) => (
               <div key={k} className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-                <span className="text-slate-500">{k}</span>
-                <span className="text-slate-200 text-right break-all">{v}</span>
+                <span className="text-[var(--aa-subtle)]">{k}</span>
+                <span className="text-[var(--aa-text)] text-right break-all">{v}</span>
               </div>
             ))}
           </div>
@@ -684,17 +684,17 @@ function TimestampTool() {
       </div>
 
       <div className="aa-output-card rounded-2xl p-5 space-y-4">
-        <h3 className="font-display font-semibold text-sm text-white">Date → Unix Timestamp</h3>
+        <h3 className="font-display font-semibold text-sm text-[var(--aa-text)]">Date → Unix Timestamp</h3>
         <input type="datetime-local" value={dateInput} onChange={(e) => setDateInput(e.target.value)} className={`${wbInputCls} w-full`} />
         {dateToUnix && (
-          <div className="rounded-xl bg-[#090C16] border border-white/[0.08] divide-y divide-white/[0.06] text-xs font-mono tabular-nums">
+          <div className="rounded-xl bg-[var(--aa-bg-secondary)] border border-[var(--aa-border)] divide-y divide-[var(--aa-border)] text-xs font-mono tabular-nums">
             <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-              <span className="text-slate-500">Seconds</span>
-              <span className="text-[#C4B5FD] font-semibold">{Math.floor(dateToUnix.getTime() / 1000)}</span>
+              <span className="text-[var(--aa-subtle)]">Seconds</span>
+              <span className="text-[var(--aa-primary)] font-semibold">{Math.floor(dateToUnix.getTime() / 1000)}</span>
             </div>
             <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-              <span className="text-slate-500">Milliseconds</span>
-              <span className="text-slate-200">{dateToUnix.getTime()}</span>
+              <span className="text-[var(--aa-subtle)]">Milliseconds</span>
+              <span className="text-[var(--aa-text)]">{dateToUnix.getTime()}</span>
             </div>
           </div>
         )}
@@ -715,7 +715,7 @@ function ColorTool() {
     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
       <div className="aa-output-card rounded-2xl p-5 space-y-4">
         <div
-          className="h-36 rounded-xl border border-white/[0.12] shadow-inner"
+          className="h-36 rounded-xl border border-[var(--aa-border)] shadow-inner"
           style={{ backgroundColor: rgb ? hex : '#7654F6' }}
         />
         <div className="flex items-center gap-3">
@@ -723,7 +723,7 @@ function ColorTool() {
             type="color"
             value={rgb ? hex : '#7654F6'}
             onChange={(e) => setHex(e.target.value.toUpperCase())}
-            className="h-10 w-14 rounded-xl cursor-pointer bg-transparent border border-white/[0.15]"
+            className="h-10 w-14 rounded-xl cursor-pointer bg-transparent border border-[var(--aa-border)]"
           />
           <input value={hex} onChange={(e) => setHex(e.target.value)} className={`${wbInputCls} flex-1 font-mono`} />
         </div>
@@ -737,16 +737,16 @@ function ColorTool() {
               ['RGB', `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`],
               ['HSL', `hsl(${hsl.h}, ${hsl.s}%, ${hsl.l}%)`],
             ].map(([label, val]) => (
-              <div key={label} className="flex items-center justify-between py-2.5 border-b border-white/[0.08]">
-                <span className="text-xs font-semibold text-slate-400">{label}</span>
-                <div className="flex items-center gap-2.5 font-mono text-xs text-white">
+              <div key={label} className="flex items-center justify-between py-2.5 border-b border-[var(--aa-border)]">
+                <span className="text-xs font-semibold text-[var(--aa-muted)]">{label}</span>
+                <div className="flex items-center gap-2.5 font-mono text-xs text-[var(--aa-text)]">
                   {val}
                   <WorkbenchCopyButton text={val} compact />
                 </div>
               </div>
             ))}
-            <div className="pt-1 text-xs text-slate-400 tabular-nums">
-              Contrast vs White: <strong className="text-white">{contrastWhite}:1</strong> · vs Black: <strong className="text-white">{contrastDark}:1</strong>
+            <div className="pt-1 text-xs text-[var(--aa-muted)] tabular-nums">
+              Contrast vs White: <strong className="text-[var(--aa-text)]">{contrastWhite}:1</strong> · vs Black: <strong className="text-[var(--aa-text)]">{contrastDark}:1</strong>
             </div>
           </>
         ) : (
@@ -777,7 +777,7 @@ function LoremTool() {
   return (
     <div className="space-y-4">
       <div className="aa-output-card rounded-2xl p-3 flex flex-wrap items-center gap-3">
-        <label className="text-xs font-semibold text-slate-300">Paragraphs</label>
+        <label className="text-xs font-semibold text-[var(--aa-muted)]">Paragraphs</label>
         <input
           type="number"
           min={1}
@@ -907,7 +907,7 @@ function HttpStatusTool() {
 
       <div className="aa-output-card rounded-2xl overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="border-b border-white/[0.08] text-xs text-slate-400 text-left bg-white/[0.02]">
+          <thead className="border-b border-[var(--aa-border)] text-xs text-[var(--aa-muted)] text-left bg-[var(--aa-bg-secondary)]">
             <tr>
               <th className="py-3 px-4 font-semibold">Code</th>
               <th className="py-3 px-4 font-semibold">Name</th>
@@ -915,13 +915,13 @@ function HttpStatusTool() {
               <th className="py-3 px-4 font-semibold">Meaning</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/[0.06]">
+          <tbody className="divide-y divide-[var(--aa-border)]">
             {filtered.map((s) => (
-              <tr key={s.code} className="hover:bg-white/[0.03] transition-colors">
-                <td className="py-2.5 px-4 font-mono font-semibold tabular-nums text-[#C4B5FD]">{s.code}</td>
-                <td className="py-2.5 px-4 font-medium text-white whitespace-nowrap">{s.name}</td>
-                <td className="py-2.5 px-4 text-xs text-slate-400 whitespace-nowrap">{s.group}</td>
-                <td className="py-2.5 px-4 text-xs text-slate-300">{s.desc}</td>
+              <tr key={s.code} className="hover:bg-[var(--aa-hover)] transition-colors">
+                <td className="py-2.5 px-4 font-mono font-semibold tabular-nums text-[var(--aa-primary)]">{s.code}</td>
+                <td className="py-2.5 px-4 font-medium text-[var(--aa-text)] whitespace-nowrap">{s.name}</td>
+                <td className="py-2.5 px-4 text-xs text-[var(--aa-muted)] whitespace-nowrap">{s.group}</td>
+                <td className="py-2.5 px-4 text-xs text-[var(--aa-muted)]">{s.desc}</td>
               </tr>
             ))}
           </tbody>

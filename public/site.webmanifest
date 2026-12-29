@@ -1,10 +1,10 @@
 {
   "name": "AAHORA — Online PDF Editor, File Converter & Developer Tools",
   "short_name": "AAHORA",
-  "description": "One Name. Endless Possibilities. Online PDF editor, file converters, image utilities, and developer tools by AAHORA Technologies.",
+  "description": "One Platform. Endless Possibilities. Online PDF editor, file converters, image utilities, and developer tools by AAHORA Technologies.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#090B14",
+  "background_color": "#090811",
   "theme_color": "#7654F6",
   "icons": [
     {

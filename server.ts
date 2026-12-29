@@ -50,6 +50,7 @@ import {
   generateToken,
   hashOtpCode,
   hashPassword,
+  isSafeRedirectTarget,
   isValidDomain,
   normalizePaymentId,
   validateSafeExternalUrl,
@@ -80,7 +81,7 @@ import {
   extractDigitsLast11,
   extractTransactionIdFromText,
 } from './src/lib/paymentHelpers.ts';
-import { generateRobotsTxt, generateSitemapXml, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE } from './src/lib/seo.ts';
+import { generateRobotsTxt, generateSitemapXml, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, isKnownSpaRoute } from './src/lib/seo.ts';
 import type { AdminNotification, AdminTabId, WebhookDelivery } from './src/types/toolnova.ts';
 
 dotenv.config();
@@ -173,7 +174,7 @@ function createInitialStore(): DataStore {
     coupons: [],
     seoSettings: {
       globalTitleSuffix: 'AAHORA',
-      defaultOgImage: '/assets/aahora-logo.png',
+      defaultOgImage: '/og-preview.png',
       homeTitle: HOME_SEO_TITLE,
       homeDescription: HOME_SEO_DESCRIPTION,
       robotsExtraRules: '',
@@ -199,13 +200,30 @@ function createInitialStore(): DataStore {
       },
     ],
     tickets: [],
+    waitlist: [],
     auditLogs: [],
     jobs: [],
     adminClaimedHash: null,
     siteSettings: {
       siteTitle: 'AAHORA',
-      tagline: 'One Name. Endless Possibilities.',
+      tagline: 'One Platform. Endless Possibilities.',
       maintenanceMode: false,
+      comingSoonMode: false,
+      comingSoonBadge: 'Pre-Launch Edition',
+      comingSoonTitle: 'Something extraordinary is launching soon.',
+      comingSoonMessage:
+        'We are putting the finishing touches on AAHORA — a refined workspace bringing 80+ PDF, developer, image, SEO, and productivity tools together under one roof.',
+      comingSoonLaunchAt: null,
+      comingSoonShowCountdown: true,
+      comingSoonShowWaitlist: true,
+      comingSoonWaitlistButtonLabel: 'Notify Me',
+      comingSoonWaitlistSuccessMessage: 'You are on the early-access list. We will email you the moment AAHORA launches.',
+      comingSoonAllowAdmins: true,
+      comingSoonHighlights: [
+        'PDF Studio — Edit, merge, annotate, and export documents in seconds',
+        'Local AI Image Tools — Private on-device background removal & editing',
+        'Developer & SEO Suite — Formatters, inspectors, QR & data converters',
+      ],
       registrationOpen: true,
       requireEmailVerification: true,
       contactEmail: 'aahora@ahsanali.bond',
@@ -216,9 +234,12 @@ function createInitialStore(): DataStore {
       maxUploadMbGlobal: 250,
       allowedFileTypes: 'pdf,png,jpg,jpeg,webp,svg,json,csv,txt,xml,yaml,md',
       retentionDays: 90,
-      privacySummary: 'Most AAHORA tools process files directly inside your browser without uploading data to external servers.',
-      termsSummary: 'AAHORA provides web productivity, PDF, and developer tools subject to fair-use limits and security policies.',
-      cookiePolicySummary: 'AAHORA stores only minimal local preferences; session tokens remain in memory.',
+      privacySummary:
+        'Most AAHORA tools run directly inside your browser without uploading files externally. Account profiles, preferences, and verified payment records are stored securely on AAHORA servers.',
+      termsSummary:
+        'AAHORA provides web productivity, PDF, and developer tools subject to fair-use limits and security policies.',
+      cookiePolicySummary:
+        'AAHORA uses an HttpOnly authentication cookie when signed in and stores local UI and consent preferences in your browser.',
       accentColor: '#7654F6',
     },
   };
@@ -256,8 +277,17 @@ function loadStore(): DataStore {
       : defaults.announcements;
     const mergedSettings = { ...defaults.siteSettings, ...(parsed.siteSettings || {}) };
     if (mergedSettings.siteTitle === 'TOOLNOVA') mergedSettings.siteTitle = 'AAHORA';
+    if (mergedSettings.tagline === 'One Name. Endless Possibilities.') {
+      mergedSettings.tagline = defaults.siteSettings.tagline;
+    }
+    if (mergedSettings.cookiePolicySummary === 'AAHORA stores only minimal local preferences; session tokens remain in memory.') {
+      mergedSettings.cookiePolicySummary = defaults.siteSettings.cookiePolicySummary;
+    }
     const mergedPaymentSettings = { ...defaults.paymentSettings, ...(parsed.paymentSettings || {}) };
     const mergedSeoSettings = { ...defaults.seoSettings, ...(parsed.seoSettings || {}) };
+    if (mergedSeoSettings.defaultOgImage === '/assets/aahora-logo.png') {
+      mergedSeoSettings.defaultOgImage = defaults.seoSettings.defaultOgImage;
+    }
     return {
       ...defaults,
       ...parsed,
@@ -278,6 +308,7 @@ function loadStore(): DataStore {
       ipRules: Array.isArray(parsed.ipRules) ? parsed.ipRules : [],
       loginHistory: Array.isArray(parsed.loginHistory) ? parsed.loginHistory : [],
       backups: Array.isArray(parsed.backups) ? parsed.backups : [],
+      waitlist: Array.isArray(parsed.waitlist) ? parsed.waitlist : [],
       announcements,
       siteSettings: mergedSettings,
     };
@@ -298,6 +329,16 @@ function saveStore(data: DataStore): void {
 
 const store: DataStore = loadStore();
 const paymentIndices = createPaymentUniqueIndices(store);
+
+function rebuildPaymentIndices() {
+  const fresh = createPaymentUniqueIndices(store);
+  paymentIndices.seenGmailMessageIds.clear();
+  fresh.seenGmailMessageIds.forEach((v) => paymentIndices.seenGmailMessageIds.add(v));
+  paymentIndices.claimedTids.clear();
+  fresh.claimedTids.forEach((v) => paymentIndices.claimedTids.add(v));
+  paymentIndices.receivedEventTids.clear();
+  fresh.receivedEventTids.forEach((v) => paymentIndices.receivedEventTids.add(v));
+}
 
 function pruneExpiredSessions() {
   const now = Date.now();
@@ -567,7 +608,7 @@ async function safeFetchExternal(
     const start = Date.now();
     try {
       const safeHeaders: Record<string, string> = {
-        'User-Agent': 'AAHORA-Inspector/1.0 (+https://aahora.app)',
+        'User-Agent': 'AAHORA-Inspector/1.0 (+https://aahora.ahsanali.bond)',
       };
       if (options.headers) {
         for (const [k, v] of Object.entries(options.headers)) {
@@ -878,6 +919,14 @@ async function startServer() {
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+    if (req.secure || proto === 'https') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
 
     const start = Date.now();
     res.on('finish', () => {
@@ -958,6 +1007,7 @@ async function startServer() {
       announcements: activeAnnouncements,
       siteTitle: store.siteSettings.siteTitle,
       maintenanceMode: store.siteSettings.maintenanceMode,
+      comingSoonMode: Boolean(store.siteSettings.comingSoonMode),
       siteSettings: {
         siteTitle: store.siteSettings.siteTitle,
         tagline: store.siteSettings.tagline,
@@ -970,6 +1020,20 @@ async function startServer() {
         maintenanceCtaUrl: store.siteSettings.maintenanceCtaUrl,
         maintenanceShowCountdown: store.siteSettings.maintenanceShowCountdown ?? true,
         maintenanceAllowAdmins: store.siteSettings.maintenanceAllowAdmins ?? true,
+        comingSoonMode: Boolean(store.siteSettings.comingSoonMode),
+        comingSoonBadge: store.siteSettings.comingSoonBadge,
+        comingSoonTitle: store.siteSettings.comingSoonTitle,
+        comingSoonMessage: store.siteSettings.comingSoonMessage,
+        comingSoonLaunchAt: store.siteSettings.comingSoonLaunchAt,
+        comingSoonImageUrl: store.siteSettings.comingSoonImageUrl,
+        comingSoonShowCountdown: store.siteSettings.comingSoonShowCountdown ?? true,
+        comingSoonShowWaitlist: store.siteSettings.comingSoonShowWaitlist ?? true,
+        comingSoonWaitlistButtonLabel: store.siteSettings.comingSoonWaitlistButtonLabel,
+        comingSoonWaitlistSuccessMessage: store.siteSettings.comingSoonWaitlistSuccessMessage,
+        comingSoonAllowAdmins: store.siteSettings.comingSoonAllowAdmins ?? true,
+        comingSoonCtaLabel: store.siteSettings.comingSoonCtaLabel,
+        comingSoonCtaUrl: store.siteSettings.comingSoonCtaUrl,
+        comingSoonHighlights: store.siteSettings.comingSoonHighlights,
         registrationOpen: store.siteSettings.registrationOpen ?? true,
         allowGuestTools: store.siteSettings.allowGuestTools ?? true,
         showPricingNav: store.siteSettings.showPricingNav ?? true,
@@ -1596,6 +1660,16 @@ async function startServer() {
       const prevFailures = failRecord && failRecord.lockedUntil <= Date.now() ? failRecord.failures : 0;
       const failures = prevFailures + 1;
       const lockedUntil = failures >= 5 ? Date.now() + 30 * 60_000 : 0;
+      if (adminFailMap.size >= 5000) {
+        const now = Date.now();
+        for (const [k, v] of adminFailMap) {
+          if (v.lockedUntil <= now) adminFailMap.delete(k);
+        }
+        if (adminFailMap.size >= 5000) {
+          const oldest = adminFailMap.keys().next().value;
+          if (oldest !== undefined) adminFailMap.delete(oldest);
+        }
+      }
       adminFailMap.set(ip, { failures, lockedUntil });
       addAudit(submittedEmail, lockedUntil ? 'admin.lockout' : 'admin.auth_failed', ip, 'error');
       recordLoginHistory(submittedEmail, 'admin', false, ip, lockedUntil ? 'Lockout triggered' : 'Invalid secret/email');
@@ -1688,6 +1762,7 @@ async function startServer() {
       dispatchOutboundWebhooks,
       deliverWebhookSingle,
       reprocessUnmatchedGmailEvents,
+      rebuildPaymentIndices,
     })
   );
 
@@ -2163,6 +2238,51 @@ async function startServer() {
     res.status(201).json({ ticketId: ticket.id, status: ticket.status });
   });
 
+  // Coming Soon early-access waitlist signup
+  app.post('/api/waitlist', limitMiddleware(authLimiter), (req, res) => {
+    const parsed = z
+      .object({
+        email: z.string().trim().email('Please enter a valid email address.').max(160),
+        source: z.string().trim().max(40).optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Please enter a valid email address.' });
+      return;
+    }
+    const email = parsed.data.email.toLowerCase();
+    if (!Array.isArray(store.waitlist)) store.waitlist = [];
+    const existing = store.waitlist.find((w) => w.email.toLowerCase() === email);
+    if (existing) {
+      res.status(200).json({
+        ok: true,
+        alreadySubscribed: true,
+        message: 'This email is already on our launch notification list.',
+      });
+      return;
+    }
+    if (store.waitlist.length >= 10_000) {
+      res.status(429).json({ error: 'The waitlist is temporarily full. Please check back shortly.' });
+      return;
+    }
+    const entry = {
+      id: crypto.randomUUID(),
+      email,
+      source: parsed.data.source || 'coming_soon',
+      createdAt: new Date().toISOString(),
+    };
+    store.waitlist.unshift(entry);
+    addNotification('system', 'New Waitlist Subscriber', `${email} joined the launch list.`, 'settings');
+    saveStore(store);
+    res.status(201).json({
+      ok: true,
+      alreadySubscribed: false,
+      message:
+        store.siteSettings.comingSoonWaitlistSuccessMessage?.trim() ||
+        'You are on the early-access list. We will email you the moment AAHORA launches.',
+    });
+  });
+
   // Public Developer API (/api/v1/*) authenticated via hashed DeveloperApiKey
   const apiV1Buckets = new Map<string, { count: number; resetAt: number }>();
   function requireDeveloperApiKey(requiredScope: string) {
@@ -2187,6 +2307,15 @@ async function startServer() {
       const now = Date.now();
       const b = apiV1Buckets.get(record.id);
       if (!b || b.resetAt <= now) {
+        if (!b && apiV1Buckets.size >= 5000) {
+          for (const [k, v] of apiV1Buckets) {
+            if (v.resetAt <= now) apiV1Buckets.delete(k);
+          }
+          if (apiV1Buckets.size >= 5000) {
+            const oldest = apiV1Buckets.keys().next().value;
+            if (oldest !== undefined) apiV1Buckets.delete(oldest);
+          }
+        }
         apiV1Buckets.set(record.id, { count: 1, resetAt: now + 60_000 });
       } else if (b.count >= record.rateLimitPerMin) {
         res.status(429).json({ error: 'API key rate limit exceeded. Try again next minute.' });
@@ -2207,6 +2336,7 @@ async function startServer() {
       ok: true,
       service: 'AAHORA Public API v1',
       maintenanceMode: store.siteSettings.maintenanceMode,
+      comingSoonMode: Boolean(store.siteSettings.comingSoonMode),
       activeTools: TOOL_REGISTRY.length - store.disabledTools.length,
       keyPrefix: req.apiKeyRecord?.prefix,
       uptimeSec: Math.round(process.uptime()),
@@ -2428,18 +2558,23 @@ async function startServer() {
     res.send(generateSitemapXml(resolveSiteBase(req), store.seoSettings));
   });
 
-  // Server-enforced SEO redirects
+  // Server-enforced SEO redirects (verified safe destination)
   app.use((req, res, next) => {
     if (req.method !== 'GET' || req.path.startsWith('/api')) {
       next();
       return;
     }
     const rule = store.seoSettings.redirects.find((r) => r.enabled && r.fromPath === req.path);
-    if (rule) {
+    if (rule && isSafeRedirectTarget(rule.toPath)) {
       res.redirect(rule.statusCode, rule.toPath);
       return;
     }
     next();
+  });
+
+  // Ensure unknown API routes always return JSON 404 rather than HTML fallback
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
   });
 
   // Vite dev middleware or static serving
@@ -2452,9 +2587,19 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
+    const indexPath = path.resolve(distDir, 'index.html');
     app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.resolve(distDir, 'index.html'));
+    app.get('*', (req, res) => {
+      if (isKnownSpaRoute(req.path, store.seoSettings.customPages)) {
+        res.sendFile(indexPath);
+        return;
+      }
+      const ext = path.extname(req.path);
+      if (ext && ext !== '.html') {
+        res.status(404).type('text/plain').send('Not Found');
+        return;
+      }
+      res.status(404).sendFile(indexPath);
     });
   }
 
