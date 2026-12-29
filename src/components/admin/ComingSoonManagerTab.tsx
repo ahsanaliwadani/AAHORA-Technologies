@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  Check,
   Clock,
+  Copy,
   Download,
   ExternalLink,
   Eye,
+  KeyRound,
   Maximize2,
   Rocket,
   Search,
+  ShieldCheck,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -105,6 +109,29 @@ export function ComingSoonManagerTab({
   const [loadingList, setLoadingList] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [generatedSlug, setGeneratedSlug] = useState('');
+  const [copiedSlug, setCopiedSlug] = useState(false);
+
+  const generateSecretSlug = () => {
+    const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+    const bytes = new Uint8Array(12);
+    crypto.getRandomValues(bytes);
+    const suffix = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+    setGeneratedSlug(`aahora-vault-${suffix}`);
+    setCopiedSlug(false);
+  };
+
+  const copySecretSlug = async () => {
+    if (!generatedSlug) return;
+    try {
+      await navigator.clipboard.writeText(`ADMIN_PANEL_PATH=${generatedSlug}`);
+      setCopiedSlug(true);
+      onToast('success', 'Copied ADMIN_PANEL_PATH line — paste into your server .env and restart.');
+      window.setTimeout(() => setCopiedSlug(false), 2500);
+    } catch {
+      onToast('error', 'Unable to copy automatically. Please select and copy the slug.');
+    }
+  };
 
   const loadWaitlist = useCallback(async () => {
     setLoadingList(true);
@@ -261,6 +288,13 @@ export function ComingSoonManagerTab({
               description="Let visitors subscribe with their email and store entries below for launch announcements."
               checked={draft.comingSoonShowWaitlist !== false}
               onChange={(v) => setDraft((p) => ({ ...p, comingSoonShowWaitlist: v }))}
+            />
+            <ToggleRow
+              title="Allow Visitors to Preview Website"
+              description="Adds an Explore Website Preview button so visitors can browse all pages while tools stay locked until launch."
+              checked={draft.comingSoonAllowPreview !== false}
+              onChange={(v) => setDraft((p) => ({ ...p, comingSoonAllowPreview: v }))}
+              accent="emerald"
             />
           </div>
 
@@ -614,6 +648,50 @@ export function ComingSoonManagerTab({
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Private Admin Portal URL Hardening Helper */}
+      <div className="cc-card rounded-2xl p-5 sm:p-6 space-y-3.5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="font-display text-sm font-bold flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-400" /> Private Admin Portal URL
+            </div>
+            <p className="text-[11px] mt-0.5 max-w-2xl leading-relaxed" style={{ color: 'var(--cc-muted)' }}>
+              Public Admin Access buttons are removed from the site. In production, the default <span className="font-mono">/#/admin</span> route returns 404 unless you set a secret <span className="font-mono">ADMIN_PANEL_PATH</span> in your server <span className="font-mono">.env</span> file.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={generateSecretSlug}
+            className="cc-elevated inline-flex items-center gap-1.5 px-3.5 h-8.5 rounded-xl text-[11px] font-semibold cursor-pointer hover:opacity-90 shrink-0"
+          >
+            <KeyRound className="w-3.5 h-3.5 text-[#A78BFA]" />
+            Generate Secret Path
+          </button>
+        </div>
+
+        {generatedSlug && (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <code className="flex-1 min-w-[220px] cc-elevated px-3 py-2 rounded-xl font-mono text-[11px] break-all">
+              ADMIN_PANEL_PATH={generatedSlug}
+            </code>
+            <button
+              type="button"
+              onClick={() => void copySecretSlug()}
+              className="inline-flex items-center gap-1.5 px-3 h-8.5 rounded-xl bg-[#7654F6] hover:bg-[#6542EE] text-white text-[11px] font-semibold cursor-pointer shrink-0"
+            >
+              {copiedSlug ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedSlug ? 'Copied' : 'Copy .env line'}
+            </button>
+          </div>
+        )}
+        {generatedSlug && (
+          <p className="text-[11px]" style={{ color: 'var(--cc-muted)' }}>
+            After pasting this into your server <span className="font-mono">.env</span> and restarting, open your admin panel privately at{' '}
+            <span className="font-mono text-[#A78BFA]">https://aahora.ahsanali.bond/#/{generatedSlug}</span>.
+          </p>
+        )}
       </div>
 
       {fullPreviewOpen && (

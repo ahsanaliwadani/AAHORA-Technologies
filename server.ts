@@ -219,6 +219,7 @@ function createInitialStore(): DataStore {
       comingSoonWaitlistButtonLabel: 'Notify Me',
       comingSoonWaitlistSuccessMessage: 'You are on the early-access list. We will email you the moment AAHORA launches.',
       comingSoonAllowAdmins: true,
+      comingSoonAllowPreview: true,
       comingSoonHighlights: [
         'PDF Studio — Edit, merge, annotate, and export documents in seconds',
         'Local AI Image Tools — Private on-device background removal & editing',
@@ -282,6 +283,12 @@ function loadStore(): DataStore {
     }
     if (mergedSettings.cookiePolicySummary === 'AAHORA stores only minimal local preferences; session tokens remain in memory.') {
       mergedSettings.cookiePolicySummary = defaults.siteSettings.cookiePolicySummary;
+    }
+    if (
+      !mergedSettings.contactEmail ||
+      /^(support|noreply|admin)@ahsanali\.bond$/i.test(mergedSettings.contactEmail.trim())
+    ) {
+      mergedSettings.contactEmail = 'aahora@ahsanali.bond';
     }
     const mergedPaymentSettings = { ...defaults.paymentSettings, ...(parsed.paymentSettings || {}) };
     const mergedSeoSettings = { ...defaults.seoSettings, ...(parsed.seoSettings || {}) };
@@ -548,10 +555,68 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
 // Rate limiters
 const authLimiter = createRateLimiter(60_000, 20);
 const adminLimiter = createRateLimiter(15 * 60_000, 5);
+const adminGateLimiter = createRateLimiter(15 * 60_000, 15);
 const networkLimiter = createRateLimiter(60_000, 30);
 
-// Per-IP failed admin secret lockout (5 failures -> 30 min lock)
+// Per-IP & per-email failed admin secret lockouts (5 failures -> 30 min lock, bounded at 5,000 keys)
 const adminFailMap = new Map<string, { failures: number; lockedUntil: number }>();
+const adminEmailFailMap = new Map<string, { failures: number; lockedUntil: number }>();
+
+function recordBoundedFail(
+  map: Map<string, { failures: number; lockedUntil: number }>,
+  key: string
+): { failures: number; lockedUntil: number } {
+  const now = Date.now();
+  const prev = map.get(key);
+  const prevFailures = prev && prev.lockedUntil <= now ? prev.failures : 0;
+  const failures = prevFailures + 1;
+  const lockedUntil = failures >= 5 ? now + 30 * 60_000 : 0;
+  if (map.size >= 5000) {
+    for (const [k, v] of map) {
+      if (v.lockedUntil <= now) map.delete(k);
+    }
+    if (map.size >= 5000) {
+      const oldest = map.keys().next().value;
+      if (oldest !== undefined) map.delete(oldest);
+    }
+  }
+  const entry = { failures, lockedUntil };
+  map.set(key, entry);
+  return entry;
+}
+
+function getEnvAdminPanelPath(): string {
+  const raw = (process.env.ADMIN_PANEL_PATH || '').trim().replace(/^\/+|\/+$/g, '');
+  if (!raw) return '';
+  if (!/^[a-z0-9][a-z0-9_-]{5,63}$/i.test(raw)) return '';
+  if (raw.toLowerCase() === 'admin') return '';
+  return raw;
+}
+
+function isAdminGateSlugValid(candidate: string): boolean {
+  const cleaned = (candidate || '').trim().replace(/^\/+|\/+$/g, '');
+  if (!cleaned) return false;
+  const configured = getEnvAdminPanelPath();
+  if (configured) {
+    return safeSecretEqual(cleaned, configured);
+  }
+  // Never allow predictable /admin slug in production without ADMIN_PANEL_PATH configured
+  if (process.env.NODE_ENV === 'production') {
+    return false;
+  }
+  return safeSecretEqual(cleaned, 'admin');
+}
+
+function requireLaunchedOrAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
+  if (store.siteSettings.comingSoonMode && req.user?.role !== 'admin') {
+    res.status(423).json({
+      error: 'This tool unlocks on launch day. Join the launch list on the Coming Soon page to get notified.',
+      comingSoon: true,
+    });
+    return;
+  }
+  next();
+}
 
 function safeSecretEqual(input: string, expected: string): boolean {
   const a = crypto.createHash('sha256').update(input, 'utf8').digest();
@@ -1031,6 +1096,7 @@ async function startServer() {
         comingSoonWaitlistButtonLabel: store.siteSettings.comingSoonWaitlistButtonLabel,
         comingSoonWaitlistSuccessMessage: store.siteSettings.comingSoonWaitlistSuccessMessage,
         comingSoonAllowAdmins: store.siteSettings.comingSoonAllowAdmins ?? true,
+        comingSoonAllowPreview: store.siteSettings.comingSoonAllowPreview ?? true,
         comingSoonCtaLabel: store.siteSettings.comingSoonCtaLabel,
         comingSoonCtaUrl: store.siteSettings.comingSoonCtaUrl,
         comingSoonHighlights: store.siteSettings.comingSoonHighlights,
@@ -1616,16 +1682,47 @@ async function startServer() {
     res.json({ ok: true, user: sanitizeUser(req.user!) });
   });
 
-  // Hardened secret-only admin access (fail-closed if ADMIN_PASSCODE env secret is unset; no open first-run claim!)
-  app.get('/api/admin/status', (_req, res) => {
+  // Prevent indexing/caching of all admin endpoints
+  app.use('/api/admin', (_req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
     res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
+  // Stealth secret-slug check (never leaks ADMIN_PANEL_PATH to the browser)
+  app.post('/api/admin/gate-check', limitMiddleware(adminGateLimiter), (req, res) => {
+    const slug = typeof req.body?.slug === 'string' ? req.body.slug : '';
+    const allowed = isAdminGateSlugValid(slug);
+    if (!allowed) {
+      res.status(404).json({ allowed: false });
+      return;
+    }
     res.json({
-      available: Boolean(getEnvAdminPasscode() && getEnvAdminPasscode().length >= 8),
+      allowed: true,
+      secretPathConfigured: Boolean(getEnvAdminPanelPath()),
     });
   });
 
-  app.post('/api/admin/claim', limitMiddleware(adminLimiter), (req: AuthedRequest, res) => {
-    res.setHeader('Cache-Control', 'no-store');
+  // Hardened secret-only admin access (fail-closed if ADMIN_PASSCODE env secret is unset or gate slug invalid)
+  app.get('/api/admin/status', (req, res) => {
+    const gateHeader = String(req.headers['x-admin-gate'] || '');
+    if (!isAdminGateSlugValid(gateHeader)) {
+      res.status(404).json({ error: 'Not found.' });
+      return;
+    }
+    res.json({
+      available: Boolean(getEnvAdminPasscode() && getEnvAdminPasscode().length >= 8),
+      secretPathConfigured: Boolean(getEnvAdminPanelPath()),
+    });
+  });
+
+  app.post('/api/admin/claim', limitMiddleware(adminLimiter), async (req: AuthedRequest, res) => {
+    const gateKey = String(req.headers['x-admin-gate'] || req.body?.gateKey || '');
+    if (!isAdminGateSlugValid(gateKey)) {
+      res.status(404).json({ error: 'Not found.' });
+      return;
+    }
+
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
     const failRecord = adminFailMap.get(ip);
     if (failRecord && failRecord.lockedUntil > Date.now()) {
@@ -1644,45 +1741,44 @@ async function startServer() {
       .object({
         passcode: z.string().min(8).max(128),
         email: z.string().trim().email().max(180),
+        gateKey: z.string().max(100).optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Valid email and secret key are required.' });
+      res.status(400).json({ error: 'Valid email and access key are required.' });
+      return;
+    }
+
+    const submittedEmail = parsed.data.email.toLowerCase();
+    const emailLock = adminEmailFailMap.get(submittedEmail);
+    if (emailLock && emailLock.lockedUntil > Date.now()) {
+      const waitMin = Math.ceil((emailLock.lockedUntil - Date.now()) / 60_000);
+      res.status(429).json({ error: `Access temporarily locked. Try again in ${waitMin} min.` });
       return;
     }
 
     const envAdminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
-    const submittedEmail = parsed.data.email.toLowerCase();
     const secretOk = safeSecretEqual(parsed.data.passcode, envPasscode);
     const emailOk = !envAdminEmail || safeSecretEqual(submittedEmail, envAdminEmail);
 
     if (!secretOk || !emailOk) {
-      const prevFailures = failRecord && failRecord.lockedUntil <= Date.now() ? failRecord.failures : 0;
-      const failures = prevFailures + 1;
-      const lockedUntil = failures >= 5 ? Date.now() + 30 * 60_000 : 0;
-      if (adminFailMap.size >= 5000) {
-        const now = Date.now();
-        for (const [k, v] of adminFailMap) {
-          if (v.lockedUntil <= now) adminFailMap.delete(k);
-        }
-        if (adminFailMap.size >= 5000) {
-          const oldest = adminFailMap.keys().next().value;
-          if (oldest !== undefined) adminFailMap.delete(oldest);
-        }
-      }
-      adminFailMap.set(ip, { failures, lockedUntil });
-      addAudit(submittedEmail, lockedUntil ? 'admin.lockout' : 'admin.auth_failed', ip, 'error');
-      recordLoginHistory(submittedEmail, 'admin', false, ip, lockedUntil ? 'Lockout triggered' : 'Invalid secret/email');
-      if (lockedUntil) {
-        addNotification('security', 'Admin Lockout Triggered', `IP ${ip} locked for 30m after 5 failed admin sign-in attempts.`, 'security');
+      const ipEntry = recordBoundedFail(adminFailMap, ip);
+      const emailEntry = recordBoundedFail(adminEmailFailMap, submittedEmail);
+      const locked = Boolean(ipEntry.lockedUntil || emailEntry.lockedUntil);
+      addAudit(submittedEmail, locked ? 'admin.lockout' : 'admin.auth_failed', ip, 'error');
+      recordLoginHistory(submittedEmail, 'admin', false, ip, locked ? 'Lockout triggered' : 'Invalid secret/email');
+      if (locked) {
+        addNotification('security', 'Admin Lockout Triggered', `Locked for 30m after 5 failed admin sign-in attempts (${ip}).`, 'security');
       }
       saveStore(store);
+      await new Promise((r) => setTimeout(r, 350));
       res.status(401).json({ error: 'Invalid credentials.' });
       return;
     }
 
-    // Clear failure tracker on success
+    // Clear failure trackers on success
     adminFailMap.delete(ip);
+    adminEmailFailMap.delete(submittedEmail);
     const nowIso = new Date().toISOString();
     const ua = String(req.headers['user-agent'] || 'Browser').slice(0, 180);
 
@@ -1723,6 +1819,7 @@ async function startServer() {
       lastSeenAt: nowIso,
       expiresAt: new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString(),
       isAdminSession: true,
+      authMethod: 'admin',
     });
     recordLoginHistory(adminUser.email, 'admin', true, ip);
     addAudit(adminUser.email, 'admin.session_opened', ip);
@@ -2361,8 +2458,8 @@ async function startServer() {
     res.json({ total: tools.length, tools });
   });
 
-  // Real DNS Lookup endpoint (safe domain validation)
-  app.post('/api/network/dns', limitMiddleware(networkLimiter), async (req, res) => {
+  // Real DNS Lookup endpoint (safe domain validation, locked during Coming Soon for non-admins)
+  app.post('/api/network/dns', requireLaunchedOrAdmin, limitMiddleware(networkLimiter), async (req, res) => {
     const parsed = z
       .object({
         domain: z.string().trim().min(3).max(253),
@@ -2396,8 +2493,8 @@ async function startServer() {
     }
   });
 
-  // SSRF-protected Website / HTTP / SEO Inspector
-  app.post('/api/network/http-inspect', limitMiddleware(networkLimiter), async (req, res) => {
+  // SSRF-protected Website / HTTP / SEO Inspector (locked during Coming Soon for non-admins)
+  app.post('/api/network/http-inspect', requireLaunchedOrAdmin, limitMiddleware(networkLimiter), async (req, res) => {
     const parsed = z
       .object({
         url: z.string().trim().min(4).max(1000),
@@ -2463,8 +2560,8 @@ async function startServer() {
     }
   });
 
-  // SSRF-protected API Request Builder Proxy
-  app.post('/api/network/api-proxy', limitMiddleware(networkLimiter), async (req, res) => {
+  // SSRF-protected API Request Builder Proxy (locked during Coming Soon for non-admins)
+  app.post('/api/network/api-proxy', requireLaunchedOrAdmin, limitMiddleware(networkLimiter), async (req, res) => {
     const parsed = z
       .object({
         url: z.string().trim().min(4).max(1500),
@@ -2492,8 +2589,8 @@ async function startServer() {
     }
   });
 
-  // Bounded job queue tracking
-  app.post('/api/jobs/submit', limitMiddleware(networkLimiter), (req: AuthedRequest, res) => {
+  // Bounded job queue tracking (locked during Coming Soon for non-admins)
+  app.post('/api/jobs/submit', requireLaunchedOrAdmin, limitMiddleware(networkLimiter), (req: AuthedRequest, res) => {
     const parsed = z
       .object({
         toolId: z.string().min(1).max(80),
@@ -2590,7 +2687,13 @@ async function startServer() {
     const indexPath = path.resolve(distDir, 'index.html');
     app.use(express.static(distDir));
     app.get('*', (req, res) => {
-      if (isKnownSpaRoute(req.path, store.seoSettings.customPages)) {
+      const secretAdminSlug = getEnvAdminPanelPath();
+      if (
+        isKnownSpaRoute(req.path, store.seoSettings.customPages, {
+          allowDefaultAdmin: !secretAdminSlug && !isProd,
+          secretAdminSlug: secretAdminSlug || undefined,
+        })
+      ) {
         res.sendFile(indexPath);
         return;
       }

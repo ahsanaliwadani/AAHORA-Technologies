@@ -287,11 +287,21 @@ const KNOWN_TOOL_IDS = new Set<string>(TOOL_REGISTRY.map((t) => t.id));
 
 export function isKnownSpaRoute(
   rawPathname: string,
-  customPages: Array<{ path: string }> = []
+  customPages: Array<{ path: string }> = [],
+  options?: { allowDefaultAdmin?: boolean; secretAdminSlug?: string }
 ): boolean {
   const normalized = (rawPathname || '/').split('?')[0].split('#')[0].replace(/\/+$/, '') || '/';
+  if (normalized === '/admin' || normalized.startsWith('/admin/')) {
+    return options?.allowDefaultAdmin !== false;
+  }
+  if (options?.secretAdminSlug) {
+    const slug = options.secretAdminSlug.replace(/^\/+|\/+$/g, '');
+    if (slug && (normalized === `/${slug}` || normalized.startsWith(`/${slug}/`))) {
+      return true;
+    }
+  }
   if (KNOWN_STATIC_SPA_PATHS.has(normalized)) return true;
-  if (normalized.startsWith('/dashboard/') || normalized.startsWith('/admin/')) return true;
+  if (normalized.startsWith('/dashboard/')) return true;
 
   if (normalized.startsWith('/tools/')) {
     const cat = normalized.slice('/tools/'.length);

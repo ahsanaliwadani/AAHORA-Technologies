@@ -436,6 +436,7 @@ export interface SiteSettingsConfig {
   comingSoonWaitlistButtonLabel?: string;
   comingSoonWaitlistSuccessMessage?: string;
   comingSoonAllowAdmins?: boolean;
+  comingSoonAllowPreview?: boolean;
   comingSoonCtaLabel?: string;
   comingSoonCtaUrl?: string;
   comingSoonHighlights?: string[];

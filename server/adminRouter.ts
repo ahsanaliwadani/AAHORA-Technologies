@@ -1977,6 +1977,7 @@ export function createAdminRouter(ctx: AdminRouterContext) {
         comingSoonWaitlistButtonLabel: z.string().trim().max(50).optional(),
         comingSoonWaitlistSuccessMessage: z.string().trim().max(260).optional(),
         comingSoonAllowAdmins: z.boolean().optional(),
+        comingSoonAllowPreview: z.boolean().optional(),
         comingSoonCtaLabel: z.string().trim().max(60).optional(),
         comingSoonCtaUrl: safeHrefSchema.optional(),
         comingSoonHighlights: z.array(z.string().trim().min(1).max(160)).max(6).optional(),

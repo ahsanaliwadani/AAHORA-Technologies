@@ -237,11 +237,20 @@ export const api = {
       }),
     }),
 
-  adminStatus: () => request<{ available: boolean }>('/api/admin/status'),
-  adminClaim: (passcode: string, email: string) =>
+  adminGateCheck: (slug: string) =>
+    request<{ allowed: boolean; secretPathConfigured?: boolean }>('/api/admin/gate-check', {
+      method: 'POST',
+      body: JSON.stringify({ slug }),
+    }),
+  adminStatus: (gateKey?: string) =>
+    request<{ available: boolean; secretPathConfigured?: boolean }>('/api/admin/status', {
+      headers: gateKey ? { 'X-Admin-Gate': gateKey } : {},
+    }),
+  adminClaim: (passcode: string, email: string, gateKey?: string) =>
     request<{ token: string; user: UserProfile }>('/api/admin/claim', {
       method: 'POST',
-      body: JSON.stringify({ passcode, email }),
+      headers: gateKey ? { 'X-Admin-Gate': gateKey } : {},
+      body: JSON.stringify({ passcode, email, gateKey }),
     }),
   adminOverview: (range: '24h' | '7d' | '30d' | '90d' | '365d' | 'all' = '7d') =>
     request<AdminOverviewResponse>(`/api/admin/overview?range=${encodeURIComponent(range)}`),

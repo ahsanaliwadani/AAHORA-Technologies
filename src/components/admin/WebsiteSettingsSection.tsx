@@ -350,7 +350,7 @@ export function WebsiteSettingsSection({
                 <input
                   value={draft.maintenanceCtaUrl || ''}
                   onChange={(e) => setDraft((p) => ({ ...p, maintenanceCtaUrl: e.target.value }))}
-                  placeholder="mailto:support@ahsanali.bond or https://status.example.com"
+                  placeholder="mailto:aahora@ahsanali.bond or https://status.example.com"
                   className="cc-input w-full mt-1 h-9.5 px-3 rounded-xl font-mono"
                 />
               </div>

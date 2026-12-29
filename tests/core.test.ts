@@ -1411,6 +1411,10 @@ test('Production hardening helpers: SPA 404 detection, sitemap cookies/origin, I
   assert.equal(isKnownSpaRoute('/custom-guide', [{ path: '/custom-guide' }]), true);
   assert.equal(isKnownSpaRoute('/totally-missing-page'), false);
   assert.equal(isKnownSpaRoute('/missing.js'), false);
+  assert.equal(isKnownSpaRoute('/admin', [], { allowDefaultAdmin: false, secretAdminSlug: 'aahora-vault-x9k2p7' }), false);
+  assert.equal(isKnownSpaRoute('/admin/settings', [], { allowDefaultAdmin: false, secretAdminSlug: 'aahora-vault-x9k2p7' }), false);
+  assert.equal(isKnownSpaRoute('/aahora-vault-x9k2p7', [], { allowDefaultAdmin: false, secretAdminSlug: 'aahora-vault-x9k2p7' }), true);
+  assert.equal(isKnownSpaRoute('/aahora-vault-x9k2p7/settings', [], { allowDefaultAdmin: false, secretAdminSlug: 'aahora-vault-x9k2p7' }), true);
 
   // IP / CIDR validation
   assert.equal(isValidIpOrCidr('203.0.113.5'), true);

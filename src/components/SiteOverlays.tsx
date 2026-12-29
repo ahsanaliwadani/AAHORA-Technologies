@@ -5,7 +5,6 @@ import {
   Clock,
   Cookie,
   ExternalLink,
-  Lock,
   Megaphone,
   ShieldAlert,
   ShieldCheck,
@@ -198,8 +197,8 @@ export function MaintenanceScreen({
 
         <div className="aa-divider" />
 
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          {ctaUrl && (
+        {ctaUrl && (
+          <div className="flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
               onClick={() => navigateWithHref(ctaUrl, onNavigate)}
@@ -208,16 +207,8 @@ export function MaintenanceScreen({
               {ctaLabel}
               <ExternalLink className="w-3.5 h-3.5" />
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => onNavigate({ page: 'admin', tab: 'settings' })}
-            className="aa-btn-secondary px-4 h-10 rounded-xl text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
-          >
-            <Lock className="w-3.5 h-3.5 text-[var(--aa-primary)]" />
-            Admin Access
-          </button>
-        </div>
+          </div>
+        )}
 
         <p className="text-[11px] text-[var(--aa-subtle)]">
           {settings?.footerCopyright || `© ${new Date().getFullYear()} AAHORA Technologies. All rights reserved.`}

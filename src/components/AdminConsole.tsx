@@ -50,6 +50,7 @@ import { WebsiteSettingsSection } from './admin/WebsiteSettingsSection';
 interface AdminConsoleProps {
   user: UserProfile | null;
   initialTab?: AdminTabId;
+  adminSlug?: string;
   onAuthSuccess: (token: string, u: UserProfile) => void;
   onLogout: () => void;
   onConfigChanged: () => void;
@@ -102,6 +103,7 @@ function NavIcon({ iconKey, className }: { iconKey: AdminNavItem['iconKey']; cla
 export function AdminConsole({
   user,
   initialTab = 'overview',
+  adminSlug = 'admin',
   onAuthSuccess,
   onLogout,
   onConfigChanged,
@@ -182,8 +184,8 @@ export function AdminConsole({
   }, [initialTab]);
 
   useEffect(() => {
-    api.adminStatus().then((s) => setAvailable(s.available)).catch(() => setAvailable(false));
-  }, []);
+    api.adminStatus(adminSlug).then((s) => setAvailable(s.available)).catch(() => setAvailable(false));
+  }, [adminSlug]);
 
   // Global Ctrl+K / Cmd+K shortcut
   useEffect(() => {
@@ -225,8 +227,8 @@ export function AdminConsole({
     setTab(normalized);
     setMobileNavOpen(false);
     setNotifOpen(false);
-    window.location.hash = `#/admin/${normalized}`;
-  }, []);
+    window.location.hash = `#/${adminSlug}/${normalized}`;
+  }, [adminSlug]);
 
   const permittedItems = useMemo(() => {
     return ALL_NAV_ITEMS.filter((item) => !item.permission || hasAdminPermission(user, item.permission));
@@ -257,12 +259,11 @@ export function AdminConsole({
             <h1 className="font-display text-xl font-bold">AAHORA Control Center Access</h1>
             {available === false ? (
               <p className="text-xs text-amber-300 leading-relaxed">
-                Admin authentication is currently disabled on the server. Configure <span className="font-mono">ADMIN_PASSCODE</span> in{' '}
-                <span className="font-mono">.env</span> and restart.
+                Portal access is currently unavailable. Please verify your server configuration and try again.
               </p>
             ) : (
               <p className="text-xs leading-relaxed" style={{ color: 'var(--cc-muted)' }}>
-                Isolated operations plane. Repeated failed sign-in attempts trigger an automatic 30-minute IP lockout.
+                Restricted operations plane. Repeated failed attempts trigger an automatic 30-minute lockout.
               </p>
             )}
           </div>
@@ -274,7 +275,7 @@ export function AdminConsole({
                 setAuthError('');
                 setAuthBusy(true);
                 try {
-                  const res = await api.adminClaim(passcode, email);
+                  const res = await api.adminClaim(passcode, email, adminSlug);
                   setPasscode('');
                   setAuthToken(res.token);
                   onAuthSuccess(res.token, res.user);
@@ -296,13 +297,13 @@ export function AdminConsole({
                   autoComplete="off"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@ahsanali.bond"
+                  placeholder="Enter admin email"
                   className="cc-input w-full h-10 px-3 rounded-xl text-sm"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--cc-muted)' }}>
-                  Server Secret Key
+                  Access Key
                 </label>
                 <input
                   type="password"
@@ -311,7 +312,7 @@ export function AdminConsole({
                   minLength={8}
                   value={passcode}
                   onChange={(e) => setPasscode(e.target.value)}
-                  placeholder="Enter ADMIN_PASSCODE"
+                  placeholder="Enter access key"
                   className="cc-input w-full h-10 px-3 rounded-xl text-sm"
                 />
               </div>

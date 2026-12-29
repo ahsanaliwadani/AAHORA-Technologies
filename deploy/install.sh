@@ -246,8 +246,12 @@ if ensure_env_secret "ADMIN_PASSCODE" 20; then
   CREATED_PASSCODE=true
   echo "Generated initial ADMIN_PASSCODE in .env"
 fi
+if ensure_env_secret "ADMIN_PANEL_PATH" 28; then
+  echo "Generated secret ADMIN_PANEL_PATH in .env"
+fi
 
 for pair in \
+  "ADMIN_EMAIL=aahora@ahsanali.bond" \
   "PORT=3000" \
   "MAX_CONCURRENT_JOBS=2" \
   "MAX_UPLOAD_MB=25" \

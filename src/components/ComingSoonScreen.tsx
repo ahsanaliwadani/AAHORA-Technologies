@@ -1,9 +1,10 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Check,
   ExternalLink,
-  Lock,
+  Eye,
   Moon,
   Rocket,
   Sun,
@@ -12,7 +13,7 @@ import {
 import { api } from '../lib/api';
 import { OPEN_COOKIE_PREFS_EVENT } from '../lib/cookieConsent';
 import type { AppRoute, SiteSettingsConfig } from '../types/toolnova';
-import { BrandLogo } from './BrandLogo';
+import { BrandEmblem, BrandLogo } from './BrandLogo';
 import { navigateWithHref, safePublicHref, safePublicImage } from './SiteOverlays';
 
 const DEFAULT_HIGHLIGHTS = [
@@ -54,6 +55,7 @@ function formatLaunchDate(iso?: string | null): string {
 interface ComingSoonScreenProps {
   settings?: Partial<SiteSettingsConfig>;
   onNavigate?: (r: AppRoute) => void;
+  onPreviewWebsite?: () => void;
   theme?: 'dark' | 'light';
   onToggleTheme?: () => void;
   previewMode?: boolean;
@@ -63,6 +65,7 @@ interface ComingSoonScreenProps {
 export function ComingSoonScreen({
   settings,
   onNavigate,
+  onPreviewWebsite,
   theme,
   onToggleTheme,
   previewMode = false,
@@ -103,6 +106,7 @@ export function ComingSoonScreen({
     'We are putting the finishing touches on AAHORA — a refined workspace bringing 80+ PDF, developer, image, SEO, and productivity tools together under one roof.';
   const posterImg = safePublicImage(settings?.comingSoonImageUrl);
   const showWaitlist = settings?.comingSoonShowWaitlist !== false;
+  const allowPreview = settings?.comingSoonAllowPreview !== false;
   const waitlistBtnLabel = settings?.comingSoonWaitlistButtonLabel?.trim() || 'Notify Me';
   const ctaLabel = settings?.comingSoonCtaLabel?.trim() || '';
   const ctaUrl = safePublicHref(settings?.comingSoonCtaUrl);
@@ -191,13 +195,23 @@ export function ComingSoonScreen({
         }}
       />
 
-      {/* Top Bar */}
+      {/* Top Bar (no Admin Access button exposed publicly) */}
       <header className="relative z-10 w-full max-w-6xl mx-auto px-5 sm:px-8 pt-6 pb-4 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <BrandLogo size="sm" />
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {allowPreview && onPreviewWebsite && !previewMode && (
+            <button
+              type="button"
+              onClick={onPreviewWebsite}
+              className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-lg border border-black/[0.1] dark:border-white/[0.12] bg-white/60 dark:bg-white/[0.04] hover:bg-white dark:hover:bg-white/[0.08] text-xs font-medium text-[#1D1833] dark:text-[#EDEAF9] transition-colors cursor-pointer"
+            >
+              <Eye className="w-3.5 h-3.5 text-[#7654F6] dark:text-[#A78BFA]" />
+              <span>Preview Website</span>
+            </button>
+          )}
           {onToggleTheme && (
             <button
               type="button"
@@ -208,7 +222,7 @@ export function ComingSoonScreen({
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
           )}
-          {previewMode && onClosePreview ? (
+          {previewMode && onClosePreview && (
             <button
               type="button"
               onClick={onClosePreview}
@@ -217,25 +231,29 @@ export function ComingSoonScreen({
               <X className="w-3.5 h-3.5" />
               Close Preview
             </button>
-          ) : (
-            onNavigate && (
-              <button
-                type="button"
-                onClick={() => onNavigate({ page: 'admin', tab: 'settings' })}
-                className="inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs font-medium text-[#5A5470] hover:text-[#0F0D1A] dark:text-[#B9B3D1] dark:hover:text-[#F8F7FF] hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-              >
-                <Lock className="w-3.5 h-3.5 text-[#7654F6] dark:text-[#A78BFA]" />
-                <span className="hidden sm:inline">Admin Access</span>
-              </button>
-            )
           )}
         </div>
       </header>
 
       {/* Main Poster Body */}
-      <main className="relative z-10 flex-1 w-full max-w-5xl mx-auto px-5 sm:px-8 py-8 sm:py-14 flex flex-col items-center justify-center text-center">
+      <main className="relative z-10 flex-1 w-full max-w-5xl mx-auto px-5 sm:px-8 py-6 sm:py-12 flex flex-col items-center justify-center text-center">
+        {/* Prominent Centered AAHORA Brand Emblem */}
+        <div className="relative mb-7 flex items-center justify-center">
+          <div
+            aria-hidden="true"
+            className="absolute inset-[-18px] rounded-full blur-2xl opacity-55 dark:opacity-70"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(118,84,246,0.45) 0%, rgba(240,155,203,0.18) 55%, transparent 72%)',
+            }}
+          />
+          <div className="relative p-1.5 rounded-full border border-[#7654F6]/30 dark:border-[#A78BFA]/35 bg-white/70 dark:bg-[#100D1C]/80 shadow-[0_20px_50px_-20px_rgba(118,84,246,0.55)]">
+            <BrandEmblem className="w-24 h-24 sm:w-28 sm:h-28" alt="AAHORA Technologies" />
+          </div>
+        </div>
+
         {/* Quiet Unboxed Kicker */}
-        <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs sm:text-[13px] font-medium text-[#5B3FE0] dark:text-[#A78BFA] tracking-wide mb-5">
+        <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs sm:text-[13px] font-medium text-[#5B3FE0] dark:text-[#A78BFA] tracking-wide mb-4">
           <span>{badge}</span>
           <span aria-hidden="true" className="text-[#8E87A8] dark:text-[#615A7C]">·</span>
           <span className="text-[#625B7A] dark:text-[#9D96B8]">
@@ -247,7 +265,7 @@ export function ComingSoonScreen({
         <h1
           className="font-display font-bold tracking-tight text-[#0F0D1A] dark:text-[#F8F7FF] max-w-3xl leading-[1.08]"
           style={{
-            fontSize: 'clamp(2.25rem, 5.2vw, 4.25rem)',
+            fontSize: 'clamp(2.2rem, 5vw, 4.1rem)',
             textWrap: 'balance',
           }}
         >
@@ -274,7 +292,7 @@ export function ComingSoonScreen({
         {countdown && (
           <section
             aria-label="Launch countdown timer"
-            className="mt-10 sm:mt-12 w-full max-w-2xl"
+            className="mt-10 sm:mt-11 w-full max-w-2xl"
           >
             {countdown.expired ? (
               <div className="py-5 border-y border-black/[0.08] dark:border-white/[0.1]">
@@ -306,7 +324,10 @@ export function ComingSoonScreen({
                 </div>
                 {launchDateFormatted && (
                   <p className="mt-5 text-xs text-[#6B6482] dark:text-[#8E87AB]">
-                    Target launch: <span className="font-medium text-[#2E2944] dark:text-[#DDD8F3]">{launchDateFormatted}</span>
+                    Target launch:{' '}
+                    <span className="font-medium text-[#2E2944] dark:text-[#DDD8F3]">
+                      {launchDateFormatted}
+                    </span>
                   </p>
                 )}
               </div>
@@ -316,7 +337,7 @@ export function ComingSoonScreen({
 
         {/* Waitlist Signup Form */}
         {showWaitlist && (
-          <div className="mt-9 sm:mt-10 w-full max-w-lg">
+          <div className="mt-9 w-full max-w-lg">
             <form
               onSubmit={handleSubscribe}
               noValidate
@@ -368,17 +389,29 @@ export function ComingSoonScreen({
           </div>
         )}
 
-        {/* Optional Secondary CTA */}
-        {ctaLabel && ctaUrl && (
-          <div className="mt-6">
-            <button
-              type="button"
-              onClick={() => !previewMode && navigateWithHref(ctaUrl, onNavigate)}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5B3FE0] dark:text-[#C4B5FD] hover:underline underline-offset-4 cursor-pointer"
-            >
-              {ctaLabel}
-              <ExternalLink className="w-3.5 h-3.5" />
-            </button>
+        {/* Primary Preview CTA + Optional Secondary Link */}
+        {((allowPreview && onPreviewWebsite && !previewMode) || (ctaLabel && ctaUrl)) && (
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-4">
+            {allowPreview && onPreviewWebsite && !previewMode && (
+              <button
+                type="button"
+                onClick={onPreviewWebsite}
+                className="inline-flex items-center gap-2 h-10 px-5 rounded-xl border border-[#7654F6]/35 dark:border-[#A78BFA]/35 bg-[#7654F6]/10 hover:bg-[#7654F6]/18 text-[#4F33CF] dark:text-[#DDD6FE] text-sm font-medium transition-colors cursor-pointer"
+              >
+                <Eye className="w-4 h-4" />
+                Explore Website Preview
+              </button>
+            )}
+            {ctaLabel && ctaUrl && (
+              <button
+                type="button"
+                onClick={() => !previewMode && navigateWithHref(ctaUrl, onNavigate)}
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5B3FE0] dark:text-[#C4B5FD] hover:underline underline-offset-4 cursor-pointer"
+              >
+                {ctaLabel}
+                <ExternalLink className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         )}
 
@@ -451,12 +484,35 @@ export function ComingSoonScreen({
   );
 }
 
+export function PreLaunchPreviewBanner({
+  onBackToPoster,
+}: {
+  onBackToPoster: () => void;
+}) {
+  return (
+    <div className="sticky top-0 z-40 bg-[#7654F6]/15 backdrop-blur-md border-b border-[#7654F6]/30 text-[#2E1A8A] dark:text-[#E9E3FF] text-xs px-4 py-2.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+      <span className="inline-flex items-center gap-1.5 font-medium text-center">
+        <Eye className="w-3.5 h-3.5 shrink-0 text-[#7654F6] dark:text-[#A78BFA]" />
+        Pre-Launch Preview — Exploring AAHORA before launch. Interactive tools unlock on launch day.
+      </span>
+      <button
+        type="button"
+        onClick={onBackToPoster}
+        className="inline-flex items-center gap-1 px-3 h-7 rounded-lg bg-[#7654F6] hover:bg-[#6542EE] text-white text-[11px] font-semibold transition-colors cursor-pointer shrink-0"
+      >
+        <ArrowLeft className="w-3 h-3" />
+        Launch Countdown &amp; Waitlist
+      </button>
+    </div>
+  );
+}
+
 export function AdminComingSoonStrip({ onOpenSettings }: { onOpenSettings: () => void }) {
   return (
     <div className="bg-[#7654F6]/15 border-b border-[#7654F6]/30 text-[#3B26A6] dark:text-[#DDD6FE] text-xs px-4 py-2 flex flex-wrap items-center justify-center gap-3">
       <span className="inline-flex items-center gap-1.5 font-medium">
         <Rocket className="w-3.5 h-3.5 shrink-0" />
-        Coming Soon mode is ON — Public visitors see the launch poster. Only admins can browse the full site.
+        Coming Soon mode is ON — Public visitors see the launch poster. Only admins can run tools and manage the site.
       </span>
       <button
         type="button"

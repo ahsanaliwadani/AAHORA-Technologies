@@ -1,9 +1,14 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { Lock, Rocket } from 'lucide-react';
 import { BrandEmblem } from './components/BrandLogo';
 import { HomeView } from './components/HomeView';
 import { ContactView, DeployKitView, HelpView, LegalView } from './components/InfoPages';
 import { Layout } from './components/Layout';
-import { AdminComingSoonStrip, ComingSoonScreen } from './components/ComingSoonScreen';
+import {
+  AdminComingSoonStrip,
+  ComingSoonScreen,
+  PreLaunchPreviewBanner,
+} from './components/ComingSoonScreen';
 import {
   AdminMaintenanceStrip,
   CookieNoticeBar,
@@ -274,6 +279,16 @@ export default function App() {
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [comingSoonMode, setComingSoonMode] = useState(false);
+  const [preLaunchPreview, setPreLaunchPreview] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('aahora-prelaunch-preview') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [adminGate, setAdminGate] = useState<{ slug: string; allowed: boolean; tab?: AdminTabId } | null>(null);
+  const [adminGateChecking, setAdminGateChecking] = useState(false);
+  const [verifiedAdminSlug, setVerifiedAdminSlug] = useState<string>('admin');
   const [registrationOpen, setRegistrationOpen] = useState(true);
   const [siteSettings, setSiteSettings] = useState<PublicConfig['siteSettings']>();
   const [analyticsConfig, setAnalyticsConfig] = useState<PublicConfig['analytics']>();
@@ -315,6 +330,68 @@ export default function App() {
       window.removeEventListener('hashchange', onNav);
       window.removeEventListener('popstate', onNav);
     };
+  }, []);
+
+  // Stealth server-side verification for /#/admin and any secret ADMIN_PANEL_PATH slug
+  useEffect(() => {
+    let candidateSlug = '';
+    let candidateTab: AdminTabId | undefined;
+    if (route.page === 'admin') {
+      candidateSlug = 'admin';
+      candidateTab = route.tab;
+    } else if (route.page === 'not-found' && route.path) {
+      const cleaned = route.path.replace(/^\/+/, '').split('/')[0] || '';
+      const maybeTab = route.path.replace(/^\/+/, '').split('/')[1] as AdminTabId | undefined;
+      if (/^[a-z0-9][a-z0-9_-]{5,63}$/i.test(cleaned)) {
+        candidateSlug = cleaned;
+        candidateTab = maybeTab;
+      }
+    }
+    if (!candidateSlug) {
+      setAdminGate(null);
+      setAdminGateChecking(false);
+      return;
+    }
+    let cancelled = false;
+    setAdminGateChecking(true);
+    api
+      .adminGateCheck(candidateSlug)
+      .then((res) => {
+        if (cancelled) return;
+        const ok = Boolean(res.allowed);
+        setAdminGate({ slug: candidateSlug, allowed: ok, tab: candidateTab });
+        if (ok) setVerifiedAdminSlug(candidateSlug);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setAdminGate({ slug: candidateSlug, allowed: false });
+      })
+      .finally(() => {
+        if (!cancelled) setAdminGateChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [route]);
+
+  const enterPreLaunchPreview = useCallback(() => {
+    setPreLaunchPreview(true);
+    try {
+      sessionStorage.setItem('aahora-prelaunch-preview', '1');
+    } catch {
+      // ignore storage quota errors
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, []);
+
+  const exitPreLaunchPreview = useCallback(() => {
+    setPreLaunchPreview(false);
+    try {
+      sessionStorage.removeItem('aahora-prelaunch-preview');
+    } catch {
+      // ignore storage errors
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, []);
 
   useEffect(() => {
@@ -578,19 +655,52 @@ export default function App() {
   };
 
   const isAdminUser = user?.role === 'admin';
+  const isVerifiedAdminRoute = Boolean(
+    adminGate?.allowed &&
+      ((route.page === 'admin' && adminGate.slug === 'admin') ||
+        (route.page === 'not-found' && (route.path || '').replace(/^\/+/, '').split('/')[0] === adminGate.slug))
+  );
   const allowAdminsDuringMaint = siteSettings?.maintenanceAllowAdmins !== false;
   const allowAdminsDuringComingSoon = siteSettings?.comingSoonAllowAdmins !== false;
+  const allowVisitorPreview = siteSettings?.comingSoonAllowPreview !== false;
+  const isPreLaunchVisitor = comingSoonMode && !(isAdminUser && allowAdminsDuringComingSoon);
+  const isToolsLockedForLaunch = isPreLaunchVisitor;
+
   const isMaintenanceBlocked =
     maintenanceMode &&
-    route.page !== 'admin' &&
+    !isVerifiedAdminRoute &&
+    !(route.page === 'admin' && adminGateChecking) &&
     route.page !== 'auth' &&
     !(isAdminUser && allowAdminsDuringMaint);
   const isComingSoonBlocked =
     !isMaintenanceBlocked &&
-    comingSoonMode &&
-    route.page !== 'admin' &&
-    route.page !== 'auth' &&
-    !(isAdminUser && allowAdminsDuringComingSoon);
+    isPreLaunchVisitor &&
+    !(allowVisitorPreview && preLaunchPreview) &&
+    !isVerifiedAdminRoute &&
+    !(route.page === 'admin' && adminGateChecking) &&
+    route.page !== 'auth';
+
+  if (isVerifiedAdminRoute && adminGate) {
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-screen flex items-center justify-center bg-[#090811] text-sm text-[#A9A2C4]">
+            Loading portal...
+          </div>
+        }
+      >
+        <AdminConsole
+          user={user}
+          initialTab={adminGate.tab || (route.page === 'admin' ? route.tab : 'overview')}
+          adminSlug={adminGate.slug}
+          onAuthSuccess={handleAuthSuccess}
+          onLogout={handleLogout}
+          onConfigChanged={loadPublicConfig}
+          onNavigate={navigate}
+        />
+      </Suspense>
+    );
+  }
 
   if (isMaintenanceBlocked) {
     return <MaintenanceScreen settings={siteSettings} onNavigate={navigate} />;
@@ -601,21 +711,29 @@ export default function App() {
       <ComingSoonScreen
         settings={siteSettings}
         onNavigate={navigate}
+        onPreviewWebsite={allowVisitorPreview ? enterPreLaunchPreview : undefined}
         theme={theme}
         onToggleTheme={toggleTheme}
       />
     );
   }
 
+  const openAdminSettingsViaVerifiedSlug = () => {
+    window.location.hash = `#/${verifiedAdminSlug}/settings`;
+  };
+
   return (
     <>
-      {maintenanceMode && isAdminUser && route.page !== 'admin' && (
-        <AdminMaintenanceStrip onOpenSettings={() => navigate({ page: 'admin', tab: 'settings' })} />
+      {maintenanceMode && isAdminUser && !isVerifiedAdminRoute && (
+        <AdminMaintenanceStrip onOpenSettings={openAdminSettingsViaVerifiedSlug} />
       )}
-      {!maintenanceMode && comingSoonMode && isAdminUser && route.page !== 'admin' && (
-        <AdminComingSoonStrip onOpenSettings={() => navigate({ page: 'admin', tab: 'settings' })} />
+      {!maintenanceMode && comingSoonMode && isAdminUser && !isVerifiedAdminRoute && (
+        <AdminComingSoonStrip onOpenSettings={openAdminSettingsViaVerifiedSlug} />
       )}
-      {route.page !== 'admin' && route.page !== 'pdf-studio' && (
+      {!maintenanceMode && isPreLaunchVisitor && allowVisitorPreview && preLaunchPreview && (
+        <PreLaunchPreviewBanner onBackToPoster={exitPreLaunchPreview} />
+      )}
+      {route.page !== 'pdf-studio' && (
         <TopAnnouncementBar
           settings={siteSettings}
           announcements={announcements}
@@ -669,11 +787,38 @@ export default function App() {
           favorites={favorites}
           disabledTools={disabledTools}
           toolOverrides={toolOverrides}
+          lockedForLaunch={isToolsLockedForLaunch}
+          onBackToPoster={exitPreLaunchPreview}
           onToggleFavorite={handleToggleFavorite}
           onNavigate={navigate}
         />
       )}
-      {route.page === 'pdf-studio' && <PdfStudio onNavigate={navigate} />}
+      {route.page === 'pdf-studio' &&
+        (isToolsLockedForLaunch ? (
+          <div className="max-w-3xl mx-auto px-6 py-20 sm:py-28 text-center space-y-6 aa-animate-in">
+            <div className="w-16 h-16 mx-auto rounded-2xl bg-[#7654F6]/15 border border-[#7654F6]/30 flex items-center justify-center text-[#7654F6] dark:text-[#A78BFA]">
+              <Lock className="w-7 h-7" />
+            </div>
+            <div className="space-y-2.5">
+              <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[var(--aa-text)]">
+                PDF Studio unlocks on launch day
+              </h1>
+              <p className="text-sm sm:text-base text-[var(--aa-muted)] leading-relaxed max-w-xl mx-auto">
+                Edit PDF text overlays, merge pages, annotate, sign, and export cleanly in one dedicated studio workspace. Join the launch list to be notified the moment AAHORA goes live.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <Button variant="primary" size="lg" onClick={exitPreLaunchPreview} leftIcon={<Rocket className="w-4 h-4" />}>
+                Join Launch Waitlist
+              </Button>
+              <Button variant="secondary" size="lg" onClick={() => navigate({ page: 'tools' })}>
+                Browse Tools Catalog
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <PdfStudio onNavigate={navigate} />
+        ))}
       {route.page === 'pricing' && (
         <PricingView
           plans={plans}
@@ -702,16 +847,6 @@ export default function App() {
           onNavigate={navigate}
         />
       )}
-      {route.page === 'admin' && (
-        <AdminConsole
-          user={user}
-          initialTab={route.tab}
-          onAuthSuccess={handleAuthSuccess}
-          onLogout={handleLogout}
-          onConfigChanged={loadPublicConfig}
-          onNavigate={navigate}
-        />
-      )}
       {route.page === 'help' && <HelpView onNavigate={navigate} />}
       {route.page === 'contact' && <ContactView onNavigate={navigate} />}
       {route.page === 'privacy' && <LegalView type="privacy" onNavigate={navigate} />}
@@ -724,7 +859,7 @@ export default function App() {
         />
       )}
       {route.page === 'deploy' && <DeployKitView />}
-      {route.page === 'not-found' && (
+      {(route.page === 'not-found' || route.page === 'admin') && !isVerifiedAdminRoute && (
         <div className="max-w-xl mx-auto px-6 py-24 sm:py-28 text-center space-y-6 aa-animate-in">
           <BrandEmblem className="w-20 h-20 mx-auto" alt="AAHORA Technologies" />
           <div className="space-y-2.5">
@@ -735,7 +870,7 @@ export default function App() {
               Page not found
             </h1>
             <p className="text-sm text-[var(--aa-muted)] leading-relaxed max-w-md mx-auto">
-              We couldn&apos;t locate <span className="font-mono text-xs text-[var(--aa-text)] bg-[var(--aa-bg-secondary)] px-1.5 py-0.5 rounded">{route.path || 'this page'}</span> on {BRAND_NAME}. It may have moved or the link may be mistyped.
+              We couldn&apos;t locate <span className="font-mono text-xs text-[var(--aa-text)] bg-[var(--aa-bg-secondary)] px-1.5 py-0.5 rounded">{route.page === 'not-found' ? (route.path || 'this page') : '/admin'}</span> on {BRAND_NAME}. It may have moved or the link may be mistyped.
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">

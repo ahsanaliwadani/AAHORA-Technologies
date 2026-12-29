@@ -325,10 +325,10 @@ export function buildSystemTestEmailHtml(name: string, fromEmail: string, appUrl
     title: 'Transactional email is live',
     lead: `Hi ${name}, this diagnostic message confirms that your AAHORA email delivery pipeline is properly authenticated and ready to send verification codes and payment receipts.`,
     bodyHtml,
-    ctaLabel: 'Open Control Center',
-    ctaUrl: `${baseUrl}/#/admin/payments`,
+    ctaLabel: 'Open AAHORA',
+    ctaUrl: baseUrl,
     securityNote:
-      'Triggered manually from the AAHORA Control Center. No customer accounts or billing records were modified.',
+      'Triggered manually by the site owner. No customer accounts or billing records were modified.',
     appUrl,
   });
 }

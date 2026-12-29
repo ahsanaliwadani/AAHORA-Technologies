@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Copy, Star } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Copy, Lock, Rocket, Star } from 'lucide-react';
 import { TOOL_BY_ID, getCategoryMeta } from '../data/toolRegistry';
 import { api } from '../lib/api';
 import {
@@ -38,6 +38,8 @@ interface ToolRunnerProps {
   favorites: string[];
   disabledTools: string[];
   toolOverrides?: Record<string, ToolOverrideConfig>;
+  lockedForLaunch?: boolean;
+  onBackToPoster?: () => void;
   onToggleFavorite: (toolId: string) => void;
   onNavigate: (r: AppRoute) => void;
 }
@@ -48,6 +50,8 @@ export function ToolRunner({
   favorites,
   disabledTools,
   toolOverrides = {},
+  lockedForLaunch = false,
+  onBackToPoster,
   onToggleFavorite,
   onNavigate,
 }: ToolRunnerProps) {
@@ -264,29 +268,55 @@ export function ToolRunner({
         </div>
       )}
 
-      {/* Real Tool Engine */}
-      <Suspense
-        fallback={
-          <div className="aa-output-card rounded-2xl p-12 text-center text-sm text-[var(--aa-muted)]">
-            Loading {tool.name}...
+      {/* Real Tool Engine (locked during Pre-Launch Preview) */}
+      {lockedForLaunch ? (
+        <div className="aa-output-card rounded-2xl p-8 sm:p-12 text-center space-y-5 border border-[#7654F6]/25">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-[#7654F6]/15 border border-[#7654F6]/30 flex items-center justify-center text-[#7654F6] dark:text-[#A78BFA]">
+            <Lock className="w-6 h-6" />
           </div>
-        }
-      >
-        <div>
-          {tool.category === 'developer' && <DevToolView toolId={tool.id} onSaveProject={handleSaveProject} />}
-          {(tool.category === 'pdf' ||
-            tool.category === 'image' ||
-            ['txt-to-pdf', 'text-file-merger', 'file-size-converter', 'file-metadata-viewer'].includes(tool.id)) && (
-            <FileForgeToolView toolId={tool.id} />
-          )}
-          {(tool.category === 'text' || tool.category === 'data' || tool.id === 'csv-to-json' || tool.id === 'json-to-csv') && (
-            <TextDataToolView toolId={tool.id} />
-          )}
-          {tool.category === 'qr' && <QrGeneratorToolView toolId={tool.id} />}
-          {(tool.category === 'seo' || tool.category === 'network') && <SeoNetworkToolView toolId={tool.id} />}
-          {tool.category === 'productivity' && <ProductivityToolView toolId={tool.id} />}
+          <div className="space-y-2 max-w-lg mx-auto">
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-[var(--aa-text)]">
+              {tool.name} unlocks on launch day
+            </h2>
+            <p className="text-sm text-[var(--aa-muted)] leading-relaxed">
+              You are previewing AAHORA ahead of our public release. You can explore every tool page, guide, and feature specification now — interactive processing activates when the launch timer reaches zero.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            {onBackToPoster && (
+              <Button variant="primary" size="md" onClick={onBackToPoster} leftIcon={<Rocket className="w-4 h-4" />}>
+                Join Launch Waitlist
+              </Button>
+            )}
+            <Button variant="secondary" size="md" onClick={() => onNavigate({ page: 'tools', category: tool.category })}>
+              Browse More Tools
+            </Button>
+          </div>
         </div>
-      </Suspense>
+      ) : (
+        <Suspense
+          fallback={
+            <div className="aa-output-card rounded-2xl p-12 text-center text-sm text-[var(--aa-muted)]">
+              Loading {tool.name}...
+            </div>
+          }
+        >
+          <div>
+            {tool.category === 'developer' && <DevToolView toolId={tool.id} onSaveProject={handleSaveProject} />}
+            {(tool.category === 'pdf' ||
+              tool.category === 'image' ||
+              ['txt-to-pdf', 'text-file-merger', 'file-size-converter', 'file-metadata-viewer'].includes(tool.id)) && (
+              <FileForgeToolView toolId={tool.id} />
+            )}
+            {(tool.category === 'text' || tool.category === 'data' || tool.id === 'csv-to-json' || tool.id === 'json-to-csv') && (
+              <TextDataToolView toolId={tool.id} />
+            )}
+            {tool.category === 'qr' && <QrGeneratorToolView toolId={tool.id} />}
+            {(tool.category === 'seo' || tool.category === 'network') && <SeoNetworkToolView toolId={tool.id} />}
+            {tool.category === 'productivity' && <ProductivityToolView toolId={tool.id} />}
+          </div>
+        </Suspense>
+      )}
 
       {/* Open Editorial Documentation, FAQs & Related Tools */}
       <section className="mt-12 pt-10 border-t border-[var(--aa-border)] space-y-10 text-sm">
