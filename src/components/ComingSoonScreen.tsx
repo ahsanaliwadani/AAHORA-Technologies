@@ -239,18 +239,8 @@ export function ComingSoonScreen({
       {/* Main Poster Body */}
       <main className="relative z-10 flex-1 w-full max-w-5xl mx-auto px-5 sm:px-8 py-6 sm:py-12 flex flex-col items-center justify-center text-center">
         {/* Prominent Centered AAHORA Brand Emblem */}
-        <div className="relative mb-7 flex items-center justify-center">
-          <div
-            aria-hidden="true"
-            className="absolute inset-[-18px] rounded-full blur-2xl opacity-55 dark:opacity-70"
-            style={{
-              background:
-                'radial-gradient(circle, rgba(118,84,246,0.45) 0%, rgba(240,155,203,0.18) 55%, transparent 72%)',
-            }}
-          />
-          <div className="relative p-1.5 rounded-full border border-[#7654F6]/30 dark:border-[#A78BFA]/35 bg-white/70 dark:bg-[#100D1C]/80 shadow-[0_20px_50px_-20px_rgba(118,84,246,0.55)]">
-            <BrandEmblem className="w-24 h-24 sm:w-28 sm:h-28" alt="AAHORA Technologies" />
-          </div>
+        <div className="mb-7 flex items-center justify-center">
+          <BrandEmblem className="w-24 h-24 sm:w-28 sm:h-28" alt="AAHORA Technologies" />
         </div>
 
         {/* Quiet Unboxed Kicker */}
