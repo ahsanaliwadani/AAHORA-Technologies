@@ -290,6 +290,13 @@ function loadStore(): DataStore {
     ) {
       mergedSettings.contactEmail = 'aahora@ahsanali.bond';
     }
+    const legacyMailtoRe = /^mailto:(support|noreply|admin)@ahsanali\.bond$/i;
+    if (mergedSettings.comingSoonCtaUrl && legacyMailtoRe.test(mergedSettings.comingSoonCtaUrl.trim())) {
+      mergedSettings.comingSoonCtaUrl = 'mailto:aahora@ahsanali.bond';
+    }
+    if (mergedSettings.maintenanceCtaUrl && legacyMailtoRe.test(mergedSettings.maintenanceCtaUrl.trim())) {
+      mergedSettings.maintenanceCtaUrl = 'mailto:aahora@ahsanali.bond';
+    }
     const mergedPaymentSettings = { ...defaults.paymentSettings, ...(parsed.paymentSettings || {}) };
     const mergedSeoSettings = { ...defaults.seoSettings, ...(parsed.seoSettings || {}) };
     if (mergedSeoSettings.defaultOgImage === '/assets/aahora-logo.png') {

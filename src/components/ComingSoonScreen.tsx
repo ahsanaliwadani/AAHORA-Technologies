@@ -110,6 +110,7 @@ export function ComingSoonScreen({
   const waitlistBtnLabel = settings?.comingSoonWaitlistButtonLabel?.trim() || 'Notify Me';
   const ctaLabel = settings?.comingSoonCtaLabel?.trim() || '';
   const ctaUrl = safePublicHref(settings?.comingSoonCtaUrl);
+  const contactEmail = settings?.contactEmail?.trim() || 'aahora@ahsanali.bond';
   const rawHighlights = Array.isArray(settings?.comingSoonHighlights)
     ? settings!.comingSoonHighlights.map((h) => h.trim()).filter(Boolean)
     : [];
@@ -461,14 +462,13 @@ export function ComingSoonScreen({
               {s.label}
             </a>
           ))}
-          {settings?.contactEmail && (
-            <a
-              href={`mailto:${settings.contactEmail}`}
-              className="hover:text-[#0F0D1A] dark:hover:text-[#F8F7FF] transition-colors"
-            >
-              Contact
-            </a>
-          )}
+          <a
+            href={`mailto:${contactEmail}`}
+            title={contactEmail}
+            className="hover:text-[#0F0D1A] dark:hover:text-[#F8F7FF] transition-colors"
+          >
+            Contact
+          </a>
           {!previewMode && settings?.cookieNoticeEnabled && (
             <button
               type="button"

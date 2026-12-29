@@ -275,6 +275,7 @@ export function AuthView({
   registrationOpen = true,
   redirectTo = '/#/dashboard/overview',
   initialError = '',
+  contactEmail = 'aahora@ahsanali.bond',
   onAuthSuccess,
   onNavigate,
 }: {
@@ -282,6 +283,7 @@ export function AuthView({
   registrationOpen?: boolean;
   redirectTo?: string;
   initialError?: string;
+  contactEmail?: string;
   onAuthSuccess: (token: string, user: UserProfile, redirectTo?: string) => void;
   onNavigate: (r: AppRoute) => void;
 }) {
@@ -319,7 +321,8 @@ export function AuthView({
     setError('');
     setInfo('');
     if (mode === 'forgot') {
-      setInfo('Please reach out via the Contact page to request a password reset.');
+      const supportEmail = contactEmail.trim() || 'aahora@ahsanali.bond';
+      setInfo(`Please reach out via the Contact page or email ${supportEmail} to request a password reset.`);
       return;
     }
     setBusy(true);

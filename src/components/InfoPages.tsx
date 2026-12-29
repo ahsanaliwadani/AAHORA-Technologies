@@ -321,7 +321,14 @@ const COOKIES_SECTIONS: LegalSection[] = [
   },
 ];
 
-export function HelpView({ onNavigate }: { onNavigate?: (r: AppRoute) => void }) {
+export function HelpView({
+  contactEmail,
+  onNavigate,
+}: {
+  contactEmail?: string;
+  onNavigate?: (r: AppRoute) => void;
+}) {
+  const supportEmail = contactEmail?.trim() || 'aahora@ahsanali.bond';
   const faqs = [
     {
       q: 'Are my PDFs and files uploaded to a server?',
@@ -396,20 +403,29 @@ export function HelpView({ onNavigate }: { onNavigate?: (r: AppRoute) => void })
               Read terms <ArrowRight className="w-3.5 h-3.5" />
             </span>
           </button>
-          <button
-            type="button"
-            onClick={() => onNavigate({ page: 'contact' })}
-            className="group text-left pt-5 border-t border-[var(--aa-border-strong)] cursor-pointer flex flex-col justify-between gap-3"
-          >
+          <div className="pt-5 border-t border-[var(--aa-border-strong)] flex flex-col justify-between gap-3">
             <div>
               <Mail className="w-4 h-4 text-[var(--aa-primary)] mb-2.5" />
               <div className="font-display text-sm font-semibold text-[var(--aa-text)]">Contact Support</div>
-              <p className="text-[var(--aa-muted)] mt-1 leading-relaxed">Send feedback, bug reports, or privacy requests.</p>
+              <p className="text-[var(--aa-muted)] mt-1 leading-relaxed">
+                Send feedback, bug reports, or email{' '}
+                <a
+                  href={`mailto:${supportEmail}`}
+                  className="text-[var(--aa-primary)] hover:underline break-all"
+                >
+                  {supportEmail}
+                </a>
+                .
+              </p>
             </div>
-            <span className="inline-flex items-center gap-1 text-[var(--aa-primary)] font-medium group-hover:underline">
+            <button
+              type="button"
+              onClick={() => onNavigate({ page: 'contact' })}
+              className="inline-flex items-center gap-1 text-[var(--aa-primary)] font-medium hover:underline cursor-pointer w-fit"
+            >
               Open form <ArrowRight className="w-3.5 h-3.5" />
-            </span>
-          </button>
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -461,7 +477,14 @@ const CONTACT_TOPICS = [
 
 type ContactTopicId = (typeof CONTACT_TOPICS)[number]['id'];
 
-export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void }) {
+export function ContactView({
+  contactEmail,
+  onNavigate,
+}: {
+  contactEmail?: string;
+  onNavigate?: (r: AppRoute) => void;
+}) {
+  const supportEmail = contactEmail?.trim() || 'aahora@ahsanali.bond';
   const [topic, setTopic] = useState<ContactTopicId>('general');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -551,7 +574,14 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
                   How can we help?
                 </h1>
                 <p className="text-sm sm:text-base text-[var(--aa-muted)] leading-relaxed">
-                  Reach our team for tool feedback, bug reports, business onboarding, or privacy requests. Every submission creates a tracked ticket.
+                  Reach our team for tool feedback, bug reports, business onboarding, or privacy requests. Every submission creates a tracked ticket, or email{' '}
+                  <a
+                    href={`mailto:${supportEmail}`}
+                    className="font-medium text-[var(--aa-primary)] hover:underline break-all"
+                  >
+                    {supportEmail}
+                  </a>
+                  .
                 </p>
               </div>
             </div>
@@ -637,6 +667,20 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
                     <div className="font-semibold text-[var(--aa-text)]">Direct human review</div>
                     <p className="text-[var(--aa-muted)] mt-0.5">
                       Messages are submitted directly to AAHORA Technologies and never sold or shared with marketers.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <Mail className="w-4 h-4 text-[var(--aa-primary)] shrink-0 mt-0.5" />
+                  <div>
+                    <div className="font-semibold text-[var(--aa-text)]">Direct email</div>
+                    <p className="text-[var(--aa-muted)] mt-0.5">
+                      <a
+                        href={`mailto:${supportEmail}`}
+                        className="font-mono text-[var(--aa-primary)] hover:underline break-all"
+                      >
+                        {supportEmail}
+                      </a>
                     </p>
                   </div>
                 </div>
@@ -849,12 +893,15 @@ export function ContactView({ onNavigate }: { onNavigate?: (r: AppRoute) => void
 export function LegalView({
   type,
   cookiePolicySummary,
+  contactEmail,
   onNavigate,
 }: {
   type: 'privacy' | 'terms' | 'cookies';
   cookiePolicySummary?: string;
+  contactEmail?: string;
   onNavigate?: (r: AppRoute) => void;
 }) {
+  const supportEmail = contactEmail?.trim() || 'aahora@ahsanali.bond';
   const isPrivacy = type === 'privacy';
   const isCookies = type === 'cookies';
   const sections = useMemo(() => {
@@ -1027,7 +1074,14 @@ export function LegalView({
           <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] space-y-3">
             <BrandLogo size="sm" />
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Need clarification on privacy, data removal, or platform terms?
+              Need clarification on privacy, data removal, or platform terms? Email{' '}
+              <a
+                href={`mailto:${supportEmail}`}
+                className="font-mono text-[#7654F6] dark:text-[#A78BFA] hover:underline break-all"
+              >
+                {supportEmail}
+              </a>
+              .
             </p>
             {onNavigate && (
               <button

@@ -128,8 +128,9 @@ export function MaintenanceScreen({
     settings?.maintenanceMessage?.trim() ||
     'We are performing scheduled infrastructure maintenance to deliver faster tools and improved reliability. Everything will be back online shortly.';
   const imgUrl = safePublicImage(settings?.maintenanceImageUrl);
+  const contactEmail = settings?.contactEmail?.trim() || 'aahora@ahsanali.bond';
   const ctaLabel = settings?.maintenanceCtaLabel?.trim() || 'Contact Support';
-  const ctaUrl = safePublicHref(settings?.maintenanceCtaUrl) || (settings?.contactEmail ? `mailto:${settings.contactEmail}` : '');
+  const ctaUrl = safePublicHref(settings?.maintenanceCtaUrl) || `mailto:${contactEmail}`;
 
   return (
     <div className="min-h-screen w-full bg-[var(--aa-bg)] text-[var(--aa-text)] relative overflow-hidden flex flex-col items-center justify-center px-5 py-12">

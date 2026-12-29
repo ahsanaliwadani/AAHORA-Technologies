@@ -951,6 +951,7 @@ export function SystemSecuritySection({
                 type="email"
                 value={draft.contactEmail || ''}
                 onChange={(e) => setDraft((p) => ({ ...p, contactEmail: e.target.value }))}
+                placeholder="aahora@ahsanali.bond"
                 className="cc-input w-full mt-1 h-9 px-3 rounded-xl font-mono"
               />
             </div>

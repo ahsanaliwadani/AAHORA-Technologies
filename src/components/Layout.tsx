@@ -237,6 +237,14 @@ export function Layout({
                 <li><button type="button" onClick={() => onNavigate({ page: 'dashboard', tab: 'overview' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Dashboard</button></li>
                 <li><button type="button" onClick={() => onNavigate({ page: 'help' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Help Center</button></li>
                 <li><button type="button" onClick={() => onNavigate({ page: 'contact' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Contact</button></li>
+                <li>
+                  <a
+                    href={`mailto:${siteSettings?.contactEmail?.trim() || 'aahora@ahsanali.bond'}`}
+                    className="hover:text-[var(--aa-text)] transition-colors break-all"
+                  >
+                    {siteSettings?.contactEmail?.trim() || 'aahora@ahsanali.bond'}
+                  </a>
+                </li>
               </ul>
             </div>
 

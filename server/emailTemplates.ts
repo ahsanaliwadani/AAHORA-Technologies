@@ -173,8 +173,8 @@ export function buildAahoraEmailLayout(opts: {
                 <a href="${safeBaseUrl}" target="_blank" style="color:#A78BFA;text-decoration:none;">aahora.ahsanali.bond</a>
               </p>
               <p style="margin:0 0 6px;font-size:11px;line-height:1.6;color:#6E6884;">
-                This automated message was sent by <strong style="color:#A7A2B8;font-weight:600;">AAHORA Technologies</strong> from <span style="font-family:'JetBrains Mono',Consolas,monospace;">aahora@ahsanali.bond</span>.
-                Please do not reply directly to this notification — reach us anytime through our Contact Support page.
+                This automated message was sent by <strong style="color:#A7A2B8;font-weight:600;">AAHORA Technologies</strong> from <a href="mailto:aahora@ahsanali.bond" style="font-family:'JetBrains Mono',Consolas,monospace;color:#A78BFA;text-decoration:none;">aahora@ahsanali.bond</a>.
+                Please do not reply directly to this notification — reach us anytime at <a href="mailto:aahora@ahsanali.bond" style="color:#A78BFA;text-decoration:none;">aahora@ahsanali.bond</a> or through our Contact Support page.
               </p>
               <p style="margin:0;font-size:11px;color:#58526B;">
                 &copy; ${year} AAHORA Technologies. All rights reserved.

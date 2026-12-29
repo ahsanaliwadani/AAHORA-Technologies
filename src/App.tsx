@@ -833,6 +833,7 @@ export default function App() {
           registrationOpen={registrationOpen}
           redirectTo={authRedirectTo}
           initialError={authInitialError}
+          contactEmail={siteSettings?.contactEmail}
           onAuthSuccess={handleAuthSuccess}
           onNavigate={navigate}
         />
@@ -847,14 +848,23 @@ export default function App() {
           onNavigate={navigate}
         />
       )}
-      {route.page === 'help' && <HelpView onNavigate={navigate} />}
-      {route.page === 'contact' && <ContactView onNavigate={navigate} />}
-      {route.page === 'privacy' && <LegalView type="privacy" onNavigate={navigate} />}
-      {route.page === 'terms' && <LegalView type="terms" onNavigate={navigate} />}
+      {route.page === 'help' && (
+        <HelpView contactEmail={siteSettings?.contactEmail} onNavigate={navigate} />
+      )}
+      {route.page === 'contact' && (
+        <ContactView contactEmail={siteSettings?.contactEmail} onNavigate={navigate} />
+      )}
+      {route.page === 'privacy' && (
+        <LegalView type="privacy" contactEmail={siteSettings?.contactEmail} onNavigate={navigate} />
+      )}
+      {route.page === 'terms' && (
+        <LegalView type="terms" contactEmail={siteSettings?.contactEmail} onNavigate={navigate} />
+      )}
       {route.page === 'cookies' && (
         <LegalView
           type="cookies"
           cookiePolicySummary={siteSettings?.cookiePolicySummary}
+          contactEmail={siteSettings?.contactEmail}
           onNavigate={navigate}
         />
       )}
