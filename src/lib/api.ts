@@ -29,6 +29,7 @@ import type {
   ToolOverrideConfig,
   UsageLogEntry,
   UserProfile,
+  WaitlistBroadcastRecord,
   WaitlistSubscriber,
   WebhookDelivery,
   WebhookEndpoint,
@@ -322,6 +323,7 @@ export const api = {
       name?: string;
       plan?: PlanTier;
       billingCycle?: 'monthly' | 'annual';
+      planExpiresAt?: string | null;
       role?: 'user' | 'admin';
       adminRole?: AdminRoleId;
       permissions?: AdminPermission[];
@@ -397,6 +399,7 @@ export const api = {
     maxUses: number;
     perUserLimit: number;
     planRestriction: 'all' | 'pro' | 'business';
+    trialDurationDays?: number | null;
     expiresAt: string | null;
     active: boolean;
   }) =>
@@ -404,13 +407,21 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  adminUpdateCoupon: (id: string, payload: Partial<Pick<CouponCode, 'active' | 'maxUses' | 'expiresAt'>>) =>
+  adminUpdateCoupon: (
+    id: string,
+    payload: Partial<Pick<CouponCode, 'active' | 'maxUses' | 'expiresAt' | 'trialDurationDays'>>
+  ) =>
     request<{ coupon: CouponCode }>(`/api/admin/coupons/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
   adminDeleteCoupon: (id: string) =>
     request<{ ok: boolean }>(`/api/admin/coupons/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  adminRunExpiryCheck: () =>
+    request<{ downgraded: number; reminded: number; emailsSent: number; expiringSoonCount: number }>(
+      '/api/admin/billing/run-expiry-check',
+      { method: 'POST' }
+    ),
 
   adminTestResend: (toEmail?: string) =>
     request<{ ok: boolean; id?: string; message: string }>('/api/admin/resend-test', {
@@ -606,6 +617,49 @@ export const api = {
   adminDeleteWaitlist: (id: string) =>
     request<{ ok: boolean; deletedEmail: string }>(`/api/admin/waitlist/${encodeURIComponent(id)}`, {
       method: 'DELETE',
+    }),
+  adminListWaitlistBroadcasts: () =>
+    request<{
+      broadcasts: WaitlistBroadcastRecord[];
+      resendConfigured: boolean;
+      subscriberCount: number;
+    }>('/api/admin/waitlist/broadcasts'),
+  adminPreviewWaitlistBroadcast: (payload: {
+    subject: string;
+    heading: string;
+    body: string;
+    ctaLabel?: string;
+    ctaUrl?: string;
+    couponCode?: string | null;
+  }) =>
+    request<{ html: string; couponCode: string | null }>('/api/admin/waitlist/broadcast/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  adminTestWaitlistBroadcast: (payload: {
+    subject: string;
+    heading: string;
+    body: string;
+    ctaLabel?: string;
+    ctaUrl?: string;
+    couponCode?: string | null;
+    toEmail?: string;
+  }) =>
+    request<{ ok: boolean; toEmail: string }>('/api/admin/waitlist/broadcast/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  adminSendWaitlistBroadcast: (payload: {
+    subject: string;
+    heading: string;
+    body: string;
+    ctaLabel?: string;
+    ctaUrl?: string;
+    couponCode?: string | null;
+  }) =>
+    request<{ broadcast: WaitlistBroadcastRecord }>('/api/admin/waitlist/broadcast/send', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
   adminPruneMaintenance: (trimUsageOlderThanDays?: number) =>
     request<{ prunedSessions: number; prunedOtps: number; prunedUsage: number }>('/api/admin/maintenance/prune', {

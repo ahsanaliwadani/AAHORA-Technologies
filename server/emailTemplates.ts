@@ -384,3 +384,138 @@ export function buildSupportReplyEmailHtml(opts: {
     appUrl: opts.appUrl,
   });
 }
+
+export function buildWaitlistBroadcastEmailHtml(opts: {
+  subject: string;
+  heading: string;
+  body: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  couponCode?: string;
+  couponLabel?: string;
+  appUrl: string;
+}): string {
+  const baseUrl = sanitizeEmailHref(opts.appUrl);
+  const safeBody = escapeEmailHtml(opts.body).replace(/\r?\n/g, '<br/>');
+  const safeCoupon = opts.couponCode ? escapeEmailHtml(opts.couponCode.trim().toUpperCase()) : '';
+  const safeCouponLabel = opts.couponLabel ? escapeEmailHtml(opts.couponLabel) : 'Special Launch Offer';
+  const targetUrl = sanitizeEmailHref(opts.ctaUrl || `${baseUrl}/#/pricing`);
+  const ctaText = (opts.ctaLabel || 'Explore AAHORA').trim();
+
+  const couponBlock = safeCoupon
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0C0A15" style="background-color:#0C0A15;border:1px solid rgba(52,211,153,0.38);border-radius:12px;margin-top:18px;">
+        <tr>
+          <td align="center" style="padding:18px 20px;">
+            <div style="font-size:10px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#34D399;margin-bottom:6px;">${safeCouponLabel}</div>
+            <div style="font-family:'JetBrains Mono',Consolas,monospace;font-size:24px;font-weight:700;letter-spacing:0.14em;color:#F8F7FF;padding:8px 18px;border:1px dashed rgba(167,139,250,0.45);border-radius:8px;display:inline-block;">${safeCoupon}</div>
+            <div style="font-size:12px;color:#A7A2B8;margin-top:8px;">Enter this code on the Pricing page to activate your offer immediately.</div>
+          </td>
+        </tr>
+      </table>`
+    : '';
+
+  const bodyHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0C0A15" style="background-color:#0C0A15;border:1px solid rgba(118,84,246,0.32);border-radius:12px;">
+      <tr>
+        <td style="padding:20px 22px;font-size:14px;line-height:1.72;color:#E9E5F5;">
+          ${safeBody}
+        </td>
+      </tr>
+    </table>${couponBlock}`;
+
+  return buildAahoraEmailLayout({
+    preheader: opts.subject,
+    eyebrow: 'Launch Update',
+    eyebrowColor: '#F09BCB',
+    title: opts.heading,
+    lead: 'Thank you for joining the AAHORA early-access waitlist.',
+    bodyHtml,
+    ctaLabel: ctaText,
+    ctaUrl: targetUrl,
+    securityNote:
+      'You received this launch email because you subscribed on the AAHORA Coming Soon waitlist. If this was a mistake, you can simply ignore this message.',
+    appUrl: opts.appUrl,
+  });
+}
+
+export function buildPlanExpiryReminderEmailHtml(opts: {
+  userName: string;
+  planName: string;
+  billingCycle: string;
+  expiresAt: string;
+  daysLeft: number;
+  appUrl: string;
+}): string {
+  const baseUrl = sanitizeEmailHref(opts.appUrl);
+  const safePlan = escapeEmailHtml(opts.planName.toUpperCase());
+  const safeCycle = escapeEmailHtml(opts.billingCycle);
+  const safeDate = escapeEmailHtml(
+    new Date(opts.expiresAt).toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' })
+  );
+  const safeDays = opts.daysLeft <= 1 ? 'less than 1 day' : `${opts.daysLeft} days`;
+
+  const bodyHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0C0A15" style="background-color:#0C0A15;border:1px solid rgba(251,191,36,0.35);border-radius:12px;">
+      <tr>
+        <td style="padding:18px 20px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+            <tr>
+              <td style="padding:0 0 10px;border-bottom:1px solid rgba(255,255,255,0.06);color:#A7A2B8;font-size:13px;">Active Plan</td>
+              <td align="right" style="padding:0 0 10px;border-bottom:1px solid rgba(255,255,255,0.06);color:#F8F7FF;font-size:13px;font-weight:600;">AAHORA ${safePlan} (${safeCycle})</td>
+            </tr>
+            <tr>
+              <td style="padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.06);color:#A7A2B8;font-size:13px;">Time Remaining</td>
+              <td align="right" style="padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.06);color:#FBBF24;font-size:13px;font-weight:600;">${escapeEmailHtml(safeDays)}</td>
+            </tr>
+            <tr>
+              <td style="padding:10px 0 0;color:#A7A2B8;font-size:13px;">Expires On</td>
+              <td align="right" style="padding:10px 0 0;color:#F8F7FF;font-size:13px;">${safeDate}</td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>`;
+
+  return buildAahoraEmailLayout({
+    preheader: `Reminder: Your AAHORA ${opts.planName.toUpperCase()} plan expires in ${safeDays}.`,
+    eyebrow: 'Renewal Reminder',
+    eyebrowColor: '#FBBF24',
+    title: `Your ${safePlan} plan expires soon`,
+    lead: `Hi ${opts.userName}, your AAHORA ${safePlan} access is set to end on ${safeDate}. Renew before it expires to keep uninterrupted access to higher daily limits, batch sizes, and priority processing.`,
+    bodyHtml,
+    ctaLabel: 'Renew or Upgrade Plan',
+    ctaUrl: `${baseUrl}/#/pricing`,
+    securityNote:
+      'If you do not renew, your account will automatically move to the Free plan with zero unexpected charges.',
+    appUrl: opts.appUrl,
+  });
+}
+
+export function buildPlanExpiredEmailHtml(opts: {
+  userName: string;
+  previousPlan: string;
+  appUrl: string;
+}): string {
+  const baseUrl = sanitizeEmailHref(opts.appUrl);
+  const safePlan = escapeEmailHtml(opts.previousPlan.toUpperCase());
+
+  const bodyHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0C0A15" style="background-color:#0C0A15;border:1px solid rgba(167,139,250,0.28);border-radius:12px;">
+      <tr>
+        <td style="padding:18px 20px;font-size:13px;line-height:1.68;color:#E9E5F5;">
+          Your saved account projects, favorites, and settings remain safe. You can continue using AAHORA on the <strong>Free plan</strong> or reactivate <strong>${safePlan}</strong> anytime.
+        </td>
+      </tr>
+    </table>`;
+
+  return buildAahoraEmailLayout({
+    preheader: `Your AAHORA ${opts.previousPlan.toUpperCase()} plan has ended and switched to Free.`,
+    eyebrow: 'Plan Update',
+    eyebrowColor: '#A78BFA',
+    title: `Your ${safePlan} access has ended`,
+    lead: `Hi ${opts.userName}, your AAHORA ${safePlan} period has concluded and your account has automatically moved back to the Free tier.`,
+    bodyHtml,
+    ctaLabel: 'View Plans & Reactivate',
+    ctaUrl: `${baseUrl}/#/pricing`,
+    securityNote:
+      'No further charges were made. Contact support anytime if you have questions about your subscription history.',
+    appUrl: opts.appUrl,
+  });
+}

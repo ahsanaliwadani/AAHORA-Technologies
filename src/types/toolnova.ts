@@ -98,6 +98,7 @@ export interface UserProfile {
   permissions?: AdminPermission[];
   plan: PlanTier;
   billingCycle: 'monthly' | 'annual';
+  planExpiresAt?: string | null;
   emailVerified?: boolean;
   banned?: boolean;
   banReason?: string;
@@ -284,6 +285,7 @@ export interface CouponCode {
   usedCount: number;
   perUserLimit: number;
   planRestriction: 'all' | 'pro' | 'business';
+  trialDurationDays?: number | null;
   expiresAt: string | null;
   active: boolean;
   createdAt: string;
@@ -413,10 +415,31 @@ export interface WaitlistSubscriber {
   createdAt: string;
 }
 
+export interface WaitlistBroadcastRecord {
+  id: string;
+  subject: string;
+  heading: string;
+  body: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  couponCode?: string;
+  totalRecipients: number;
+  sentCount: number;
+  failedCount: number;
+  skippedCount: number;
+  status: 'completed' | 'partial' | 'failed';
+  sentBy: string;
+  errorSummary?: string;
+  createdAt: string;
+}
+
 export interface SiteSettingsConfig {
   siteTitle: string;
   tagline?: string;
   maintenanceMode: boolean;
+  maintenanceStartAt?: string | null;
+  maintenanceEndAt?: string | null;
+  maintenanceScheduledActive?: boolean;
   maintenanceTitle?: string;
   maintenanceMessage?: string;
   maintenanceEta?: string | null;

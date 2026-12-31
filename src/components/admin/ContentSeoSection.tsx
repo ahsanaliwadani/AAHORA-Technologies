@@ -230,6 +230,67 @@ export function ContentSeoSection({
 
           <div className="cc-divider" />
 
+          {!editingId && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-medium mr-1" style={{ color: 'var(--cc-muted)' }}>
+                Quick Presets:
+              </span>
+              {[
+                {
+                  label: 'Launch Offer',
+                  apply: () => ({
+                    title: 'Launch Special: Try AAHORA Pro Free',
+                    body: 'Use code LAUNCHFREE at checkout to unlock Pro tools with zero payment required during our launch celebration.',
+                    severity: 'promo' as AnnouncementSeverity,
+                    displayType: 'banner' as AnnouncementDisplayType,
+                    badgeLabel: 'Launch',
+                    ctaLabel: 'Claim Free Trial',
+                    ctaUrl: '/#/pricing',
+                    startsAt: toLocalInput(new Date().toISOString()),
+                    expiresAt: toLocalInput(new Date(Date.now() + 7 * 86_400_000).toISOString()),
+                  }),
+                },
+                {
+                  label: 'Festival Sale',
+                  apply: () => ({
+                    title: 'Festival Promo — Limited-Time Upgrade Offer',
+                    body: 'Enjoy discounted annual Pro & Business plans across our entire 120+ tool suite for a limited festival window.',
+                    severity: 'promo' as AnnouncementSeverity,
+                    displayType: 'both' as AnnouncementDisplayType,
+                    badgeLabel: 'Sale',
+                    ctaLabel: 'View Offers',
+                    ctaUrl: '/#/pricing',
+                    startsAt: toLocalInput(new Date().toISOString()),
+                    expiresAt: toLocalInput(new Date(Date.now() + 3 * 86_400_000).toISOString()),
+                  }),
+                },
+                {
+                  label: 'Maintenance Notice',
+                  apply: () => ({
+                    title: 'Scheduled Maintenance Notice',
+                    body: 'We will perform a brief platform upgrade soon. Browser-local tools continue working seamlessly; sign-in and billing may pause momentarily.',
+                    severity: 'maintenance' as AnnouncementSeverity,
+                    displayType: 'banner' as AnnouncementDisplayType,
+                    badgeLabel: 'Notice',
+                    ctaLabel: '',
+                    ctaUrl: '',
+                    startsAt: toLocalInput(new Date().toISOString()),
+                    expiresAt: toLocalInput(new Date(Date.now() + 24 * 3_600_000).toISOString()),
+                  }),
+                },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => setDraft((p) => ({ ...p, ...preset.apply() }))}
+                  className="px-2.5 h-7 rounded-lg cc-elevated text-[11px] font-medium cursor-pointer hover:opacity-90"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div className="sm:col-span-2">
               <label className="font-medium" style={{ color: 'var(--cc-muted)' }}>
@@ -614,10 +675,15 @@ export function ContentSeoSection({
                     <div className="space-y-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-display text-sm font-semibold">{a.title}</span>
-                        <StatusPill
-                          label={isActive ? 'Active' : 'Paused'}
-                          tone={isActive ? 'success' : 'neutral'}
-                        />
+                        {(() => {
+                          const now = Date.now();
+                          const startsMs = a.startsAt ? new Date(a.startsAt).getTime() : NaN;
+                          const expMs = a.expiresAt ? new Date(a.expiresAt).getTime() : NaN;
+                          if (!isActive) return <StatusPill label="Paused" tone="neutral" />;
+                          if (Number.isFinite(expMs) && expMs < now) return <StatusPill label="Ended" tone="neutral" />;
+                          if (Number.isFinite(startsMs) && startsMs > now) return <StatusPill label="Scheduled" tone="warning" />;
+                          return <StatusPill label="Live Now" tone="success" />;
+                        })()}
                         <StatusPill
                           label={a.severity}
                           tone={

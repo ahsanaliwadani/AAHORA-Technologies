@@ -5,13 +5,11 @@ import { HomeView } from './components/HomeView';
 import { ContactView, DeployKitView, HelpView, LegalView } from './components/InfoPages';
 import { Layout } from './components/Layout';
 import {
-  AdminComingSoonStrip,
   ComingSoonScreen,
   PreLaunchPreviewBanner,
 } from './components/ComingSoonScreen';
 import { LaunchCelebration } from './components/LaunchCelebration';
 import {
-  AdminMaintenanceStrip,
   CookieNoticeBar,
   MaintenanceScreen,
   OpeningPopupModal,
@@ -296,7 +294,6 @@ export default function App() {
   const autoLaunchRetryTimerRef = useRef<number | null>(null);
   const [adminGate, setAdminGate] = useState<{ slug: string; allowed: boolean; tab?: AdminTabId } | null>(null);
   const [adminGateChecking, setAdminGateChecking] = useState(false);
-  const [verifiedAdminSlug, setVerifiedAdminSlug] = useState<string>('admin');
   const [registrationOpen, setRegistrationOpen] = useState(true);
   const [siteSettings, setSiteSettings] = useState<PublicConfig['siteSettings']>();
   const [analyticsConfig, setAnalyticsConfig] = useState<PublicConfig['analytics']>();
@@ -368,7 +365,6 @@ export default function App() {
         if (cancelled) return;
         const ok = Boolean(res.allowed);
         setAdminGate({ slug: candidateSlug, allowed: ok, tab: candidateTab });
-        if (ok) setVerifiedAdminSlug(candidateSlug);
       })
       .catch(() => {
         if (cancelled) return;
@@ -536,9 +532,9 @@ export default function App() {
         break;
       case 'admin':
         applyPageSeo({
-          title: `Restricted | ${BRAND_NAME}`,
-          description: `Restricted area.`,
-          canonicalPath: '/admin',
+          title: `Page Not Found (404) | ${BRAND_NAME}`,
+          description: `The requested page could not be found on ${BRAND_NAME}.`,
+          canonicalPath: '/404',
           noindex: true,
         });
         break;
@@ -789,10 +785,16 @@ export default function App() {
   const isPreLaunchVisitor = comingSoonMode && !(isAdminUser && allowAdminsDuringComingSoon);
   const isToolsLockedForLaunch = isPreLaunchVisitor;
 
+  const isCheckingAdminCandidate =
+    adminGateChecking &&
+    (route.page === 'admin' ||
+      (route.page === 'not-found' &&
+        /^[a-z0-9][a-z0-9_-]{5,63}$/i.test((route.path || '').replace(/^\/+/, '').split('/')[0] || '')));
+
   const isMaintenanceBlocked =
     maintenanceMode &&
     !isVerifiedAdminRoute &&
-    !(route.page === 'admin' && adminGateChecking) &&
+    !isCheckingAdminCandidate &&
     route.page !== 'auth' &&
     !(isAdminUser && allowAdminsDuringMaint);
   const isComingSoonBlocked =
@@ -800,7 +802,7 @@ export default function App() {
     isPreLaunchVisitor &&
     !(allowVisitorPreview && preLaunchPreview) &&
     !isVerifiedAdminRoute &&
-    !(route.page === 'admin' && adminGateChecking) &&
+    !isCheckingAdminCandidate &&
     route.page !== 'auth';
 
   if (isVerifiedAdminRoute && adminGate) {
@@ -853,18 +855,8 @@ export default function App() {
     );
   }
 
-  const openAdminSettingsViaVerifiedSlug = () => {
-    window.location.hash = `#/${verifiedAdminSlug}/settings`;
-  };
-
   return (
     <>
-      {maintenanceMode && isAdminUser && !isVerifiedAdminRoute && (
-        <AdminMaintenanceStrip onOpenSettings={openAdminSettingsViaVerifiedSlug} />
-      )}
-      {!maintenanceMode && comingSoonMode && isAdminUser && !isVerifiedAdminRoute && (
-        <AdminComingSoonStrip onOpenSettings={openAdminSettingsViaVerifiedSlug} />
-      )}
       {!maintenanceMode && isPreLaunchVisitor && allowVisitorPreview && preLaunchPreview && (
         <PreLaunchPreviewBanner onBackToPoster={exitPreLaunchPreview} />
       )}
@@ -1004,7 +996,7 @@ export default function App() {
         />
       )}
       {route.page === 'deploy' && <DeployKitView />}
-      {(route.page === 'not-found' || route.page === 'admin') && !isVerifiedAdminRoute && (
+      {(route.page === 'not-found' || route.page === 'admin') && !isVerifiedAdminRoute && !isCheckingAdminCandidate && (
         <div className="max-w-xl mx-auto px-6 py-24 sm:py-28 text-center space-y-6 aa-animate-in">
           <BrandEmblem className="w-20 h-20 mx-auto" alt="AAHORA Technologies" />
           <div className="space-y-2.5">

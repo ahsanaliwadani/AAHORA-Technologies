@@ -81,6 +81,7 @@ export function UsersSection({
   const [editRole, setEditRole] = useState<'user' | 'admin'>('user');
   const [editAdminRole, setEditAdminRole] = useState<AdminRoleId>('administrator');
   const [editVerified, setEditVerified] = useState(true);
+  const [editExpiresAt, setEditExpiresAt] = useState('');
   const [noteInput, setNoteInput] = useState('');
 
   // Modals
@@ -132,6 +133,19 @@ export function UsersSection({
       setEditRole(d.user.role);
       setEditAdminRole(d.user.adminRole || 'administrator');
       setEditVerified(d.user.emailVerified !== false);
+      if (d.user.planExpiresAt) {
+        const dt = new Date(d.user.planExpiresAt);
+        if (!Number.isNaN(dt.getTime())) {
+          const pad = (n: number) => String(n).padStart(2, '0');
+          setEditExpiresAt(
+            `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`
+          );
+        } else {
+          setEditExpiresAt('');
+        }
+      } else {
+        setEditExpiresAt('');
+      }
     } catch (err) {
       onToast('error', err instanceof Error ? err.message : 'Unable to inspect user.');
       setDrawerUserId(null);
@@ -199,6 +213,7 @@ export function UsersSection({
         name: editName,
         plan: editPlan,
         billingCycle: editCycle,
+        planExpiresAt: editExpiresAt ? new Date(editExpiresAt).toISOString() : null,
         emailVerified: editVerified,
         ...(canManageRoles
           ? {
@@ -558,7 +573,24 @@ export function UsersSection({
                         tone={u.role === 'admin' ? 'accent' : 'neutral'}
                       />
                     </td>
-                    <td className="py-3 px-3 uppercase font-mono">{u.plan}</td>
+                    <td className="py-3 px-3 uppercase font-mono">
+                      <div>{u.plan}</div>
+                      {u.plan !== 'free' && u.planExpiresAt && (() => {
+                        const ms = new Date(u.planExpiresAt).getTime() - Date.now();
+                        const days = Math.ceil(ms / 86_400_000);
+                        const label = days <= 0 ? 'Expired' : `${days}d left`;
+                        return (
+                          <div
+                            className={`text-[10px] normal-case ${
+                              days <= 3 ? 'text-amber-500 font-semibold' : ''
+                            }`}
+                            style={days > 3 ? { color: 'var(--cc-muted)' } : undefined}
+                          >
+                            {label}
+                          </div>
+                        );
+                      })()}
+                    </td>
                     <td className="py-3 px-3">
                       {u.banned ? (
                         <StatusPill label="Suspended" tone="danger" />
@@ -792,6 +824,45 @@ export function UsersSection({
                             { value: 'no', label: 'Unverified' },
                           ]}
                         />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block mb-1 font-medium">Plan Expiry Date (Optional — blank = never expires)</label>
+                        <input
+                          type="datetime-local"
+                          value={editExpiresAt}
+                          onChange={(e) => setEditExpiresAt(e.target.value)}
+                          className="cc-input w-full h-9 px-3 rounded-xl font-mono text-xs"
+                        />
+                        <div className="flex flex-wrap gap-1.5 mt-1.5">
+                          {[
+                            { label: '+7d', days: 7 },
+                            { label: '+30d', days: 30 },
+                            { label: '+90d', days: 90 },
+                            { label: '+1y', days: 365 },
+                          ].map((preset) => (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={() => {
+                                const dt = new Date(Date.now() + preset.days * 86_400_000);
+                                const pad = (n: number) => String(n).padStart(2, '0');
+                                setEditExpiresAt(
+                                  `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`
+                                );
+                              }}
+                              className="px-2 py-0.5 rounded-md cc-elevated text-[10px] font-mono cursor-pointer hover:opacity-90"
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() => setEditExpiresAt('')}
+                            className="px-2 py-0.5 rounded-md cc-elevated text-[10px] cursor-pointer hover:opacity-90 text-[#A78BFA]"
+                          >
+                            Lifetime
+                          </button>
+                        </div>
                       </div>
 
                       {canManageRoles && (

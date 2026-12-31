@@ -998,6 +998,22 @@ export function UserDashboard({
               <div className="text-xs text-[var(--aa-subtle)] mt-1 tabular-nums">
                 {activePlan?.dailyOperations} ops/day · {activePlan?.maxUploadMb} MB max file · {activePlan?.batchLimit} batch files
               </div>
+              {user.plan !== 'free' && user.planExpiresAt && (() => {
+                const expMs = new Date(user.planExpiresAt).getTime();
+                const daysLeft = Math.ceil((expMs - Date.now()) / 86_400_000);
+                const urgent = daysLeft <= 3;
+                return (
+                  <div
+                    className={`text-xs mt-1.5 font-medium tabular-nums ${
+                      urgent ? 'text-amber-500' : 'text-[var(--aa-muted)]'
+                    }`}
+                  >
+                    {daysLeft <= 0
+                      ? 'Plan expired — switching to Free shortly'
+                      : `Renews / ends on ${new Date(expMs).toLocaleDateString()} (${daysLeft} day${daysLeft === 1 ? '' : 's'} remaining)`}
+                  </div>
+                );
+              })()}
             </div>
             <Button variant="primary" size="sm" onClick={() => onNavigate({ page: 'pricing' })}>
               Upgrade or manage plan

@@ -11,6 +11,7 @@ import type {
   SiteSettingsConfig,
   TicketReply,
   ToolOverrideConfig,
+  WaitlistBroadcastRecord,
   WaitlistSubscriber,
   WebhookDelivery,
 } from '../src/types/toolnova.ts';
@@ -30,6 +31,8 @@ export interface StoredUser {
   permissions?: AdminPermission[];
   plan: 'free' | 'pro' | 'business';
   billingCycle: 'monthly' | 'annual';
+  planExpiresAt?: string | null;
+  planExpiryReminderSentFor?: string | null;
   emailVerified?: boolean;
   banned?: boolean;
   banReason?: string;
@@ -281,6 +284,7 @@ export interface DataStore {
   announcements: StoredAnnouncement[];
   tickets: StoredTicket[];
   waitlist?: WaitlistSubscriber[];
+  waitlistBroadcasts?: WaitlistBroadcastRecord[];
   auditLogs: StoredAudit[];
   jobs: StoredJob[];
   adminClaimedHash: string | null;

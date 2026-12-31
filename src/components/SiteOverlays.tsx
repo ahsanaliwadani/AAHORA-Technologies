@@ -6,7 +6,6 @@ import {
   Cookie,
   ExternalLink,
   Megaphone,
-  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -215,24 +214,6 @@ export function MaintenanceScreen({
           {settings?.footerCopyright || `© ${new Date().getFullYear()} AAHORA Technologies. All rights reserved.`}
         </p>
       </div>
-    </div>
-  );
-}
-
-export function AdminMaintenanceStrip({ onOpenSettings }: { onOpenSettings: () => void }) {
-  return (
-    <div className="bg-amber-500/15 border-b border-amber-500/30 text-amber-900 dark:text-amber-300 text-xs px-4 py-2 flex flex-wrap items-center justify-center gap-3">
-      <span className="inline-flex items-center gap-1.5 font-medium">
-        <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-        Maintenance Mode is ON — Public visitors see the maintenance screen. Only admins can browse the site.
-      </span>
-      <button
-        type="button"
-        onClick={onOpenSettings}
-        className="px-2.5 py-0.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-950 dark:text-amber-200 font-semibold cursor-pointer"
-      >
-        Open Website Settings
-      </button>
     </div>
   );
 }

@@ -334,7 +334,7 @@ export function LaunchCelebration({
   const unlockedHighlights = [
     { title: 'PDF Studio', detail: 'Edit, merge & export' },
     { title: 'Local AI Tools', detail: 'Private on-device editing' },
-    { title: '80+ Utilities', detail: 'All unlocked & ready' },
+    { title: '120+ Utilities', detail: 'All unlocked & ready' },
   ];
 
   const celebrationContent = (

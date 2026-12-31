@@ -8,20 +8,28 @@ import {
   ExternalLink,
   Eye,
   KeyRound,
+  Mail,
   Maximize2,
   PartyPopper,
   Rocket,
   Search,
+  Send,
   ShieldCheck,
   Trash2,
   Users,
 } from 'lucide-react';
 import { api } from '../../lib/api';
-import type { SiteSettingsConfig, WaitlistSubscriber } from '../../types/toolnova';
+import type {
+  CouponCode,
+  SiteSettingsConfig,
+  WaitlistBroadcastRecord,
+  WaitlistSubscriber,
+} from '../../types/toolnova';
 import { ComingSoonScreen } from '../ComingSoonScreen';
 import { LaunchCelebration } from '../LaunchCelebration';
 import { safePublicImage } from '../SiteOverlays';
 import { ImageField } from './ImageField';
+import { ConfirmModal, StatusPill } from './UiPrimitives';
 
 function toLocalDatetimeInput(iso?: string | null): string {
   if (!iso) return '';
@@ -115,6 +123,24 @@ export function ComingSoonManagerTab({
   const [generatedSlug, setGeneratedSlug] = useState('');
   const [copiedSlug, setCopiedSlug] = useState(false);
 
+  // Waitlist broadcast state
+  const [broadcasts, setBroadcasts] = useState<WaitlistBroadcastRecord[]>([]);
+  const [resendConfigured, setResendConfigured] = useState(false);
+  const [uniqueSubCount, setUniqueSubCount] = useState(0);
+  const [coupons, setCoupons] = useState<CouponCode[]>([]);
+  const [bcSubject, setBcSubject] = useState('AAHORA is now live — your early access is ready!');
+  const [bcHeading, setBcHeading] = useState('We have officially launched.');
+  const [bcBody, setBcBody] = useState(
+    'Thank you for joining the AAHORA early-access waitlist.\n\nAll 120+ browser-private PDF, image, developer, and productivity tools are now live. Sign in today and claim your early-access launch offer below.'
+  );
+  const [bcCtaLabel, setBcCtaLabel] = useState('Launch AAHORA');
+  const [bcCtaUrl, setBcCtaUrl] = useState('/#/pricing');
+  const [bcCoupon, setBcCoupon] = useState('');
+  const [bcTestEmail, setBcTestEmail] = useState('');
+  const [bcPreviewHtml, setBcPreviewHtml] = useState<string | null>(null);
+  const [bcBusy, setBcBusy] = useState<'preview' | 'test' | 'send' | null>(null);
+  const [bcConfirmOpen, setBcConfirmOpen] = useState(false);
+
   const generateSecretSlug = () => {
     const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
     const bytes = new Uint8Array(12);
@@ -139,14 +165,80 @@ export function ComingSoonManagerTab({
   const loadWaitlist = useCallback(async () => {
     setLoadingList(true);
     try {
-      const res = await api.adminListWaitlist();
+      const [res, bcRes, cpRes] = await Promise.all([
+        api.adminListWaitlist(),
+        api.adminListWaitlistBroadcasts().catch(() => null),
+        api.adminListCoupons().catch(() => null),
+      ]);
       setSubscribers(res.subscribers || []);
+      if (bcRes) {
+        setBroadcasts(bcRes.broadcasts || []);
+        setResendConfigured(Boolean(bcRes.resendConfigured));
+        setUniqueSubCount(bcRes.subscriberCount || 0);
+      }
+      if (cpRes) {
+        setCoupons((cpRes.coupons || []).filter((c) => c.active));
+      }
     } catch (err) {
       onToast('error', err instanceof Error ? err.message : 'Unable to load waitlist subscribers.');
     } finally {
       setLoadingList(false);
     }
   }, [onToast]);
+
+  const buildBroadcastPayload = () => ({
+    subject: bcSubject.trim(),
+    heading: bcHeading.trim(),
+    body: bcBody.trim(),
+    ctaLabel: bcCtaLabel.trim() || 'Explore AAHORA',
+    ctaUrl: bcCtaUrl.trim() || '/#/pricing',
+    couponCode: bcCoupon || null,
+  });
+
+  const handlePreviewBroadcast = async () => {
+    setBcBusy('preview');
+    try {
+      const res = await api.adminPreviewWaitlistBroadcast(buildBroadcastPayload());
+      setBcPreviewHtml(res.html);
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Could not render preview.');
+    } finally {
+      setBcBusy(null);
+    }
+  };
+
+  const handleTestBroadcast = async () => {
+    setBcBusy('test');
+    try {
+      const payload = {
+        ...buildBroadcastPayload(),
+        ...(bcTestEmail.trim() ? { toEmail: bcTestEmail.trim() } : {}),
+      };
+      const res = await api.adminTestWaitlistBroadcast(payload);
+      onToast('success', `Test launch email sent to ${res.toEmail}.`);
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Test send failed.');
+    } finally {
+      setBcBusy(null);
+    }
+  };
+
+  const handleSendBroadcast = async () => {
+    setBcConfirmOpen(false);
+    setBcBusy('send');
+    try {
+      const res = await api.adminSendWaitlistBroadcast(buildBroadcastPayload());
+      setBroadcasts((prev) => [res.broadcast, ...prev]);
+      onToast(
+        res.broadcast.failedCount === 0 ? 'success' : 'info',
+        `Broadcast sent to ${res.broadcast.sentCount}/${res.broadcast.totalRecipients} subscriber(s).`
+      );
+    } catch (err) {
+      onToast('error', err instanceof Error ? err.message : 'Broadcast send failed.');
+    } finally {
+      setBcBusy(null);
+    }
+  };
 
   useEffect(() => {
     void loadWaitlist();
@@ -523,7 +615,7 @@ export function ComingSoonManagerTab({
 
               <p className="text-[11px] leading-relaxed" style={{ color: 'var(--cc-muted)' }}>
                 {draft.comingSoonMessage?.trim() ||
-                  'We are putting the finishing touches on AAHORA — bringing 80+ PDF, developer, image, SEO, and productivity tools together under one roof.'}
+                  'We are putting the finishing touches on AAHORA — bringing 120+ PDF, developer, image, SEO, and productivity tools together under one roof.'}
               </p>
 
               {posterImg && (
@@ -680,6 +772,239 @@ export function ComingSoonManagerTab({
           </table>
         </div>
       </div>
+
+      {/* Launch Waitlist Email Broadcast */}
+      <div className="cc-card rounded-2xl p-5 sm:p-6 space-y-5 text-xs">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="font-display text-sm font-bold flex items-center gap-2">
+              <Mail className="w-4 h-4 text-[#F09BCB]" /> Launch Waitlist Email Broadcast
+            </div>
+            <p className="text-[11px] mt-0.5 max-w-2xl leading-relaxed" style={{ color: 'var(--cc-muted)' }}>
+              Send a branded launch email (with optional free-trial or promo coupon code) to all deduplicated waitlist subscribers. Preview safely before sending.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <StatusPill
+              label={`${uniqueSubCount || subscribers.length} recipient${(uniqueSubCount || subscribers.length) === 1 ? '' : 's'}`}
+              tone="accent"
+            />
+            <StatusPill
+              label={resendConfigured ? 'Resend Ready' : 'Resend Not Configured'}
+              tone={resendConfigured ? 'success' : 'warning'}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-6 space-y-3">
+            <div>
+              <label className="text-[11px] font-medium" style={{ color: 'var(--cc-muted)' }}>
+                Email Subject
+              </label>
+              <input
+                value={bcSubject}
+                onChange={(e) => setBcSubject(e.target.value)}
+                className="cc-input w-full mt-1 h-9 px-3 rounded-xl text-xs"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-medium" style={{ color: 'var(--cc-muted)' }}>
+                Email Headline
+              </label>
+              <input
+                value={bcHeading}
+                onChange={(e) => setBcHeading(e.target.value)}
+                className="cc-input w-full mt-1 h-9 px-3 rounded-xl text-xs"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-medium" style={{ color: 'var(--cc-muted)' }}>
+                Message Body
+              </label>
+              <textarea
+                value={bcBody}
+                onChange={(e) => setBcBody(e.target.value)}
+                className="cc-input w-full mt-1 h-28 p-3 rounded-xl text-xs leading-relaxed"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-[11px] font-medium" style={{ color: 'var(--cc-muted)' }}>
+                  Attach Active Coupon (Optional)
+                </label>
+                <select
+                  value={bcCoupon}
+                  onChange={(e) => setBcCoupon(e.target.value)}
+                  className="cc-input w-full mt-1 h-9 px-3 rounded-xl text-xs"
+                >
+                  <option value="">No coupon attached</option>
+                  {coupons.map((c) => (
+                    <option key={c.id} value={c.code}>
+                      {c.code} (
+                      {c.type === 'percentage' && c.value >= 100
+                        ? `100% Free ${c.trialDurationDays ? `${c.trialDurationDays}d` : 'Trial'}`
+                        : c.type === 'percentage'
+                          ? `${c.value}% Off`
+                          : `$${c.value} Off`}
+                      )
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] font-medium" style={{ color: 'var(--cc-muted)' }}>
+                  CTA Button Label
+                </label>
+                <input
+                  value={bcCtaLabel}
+                  onChange={(e) => setBcCtaLabel(e.target.value)}
+                  className="cc-input w-full mt-1 h-9 px-3 rounded-xl text-xs"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-[11px] font-medium" style={{ color: 'var(--cc-muted)' }}>
+                  CTA Target URL
+                </label>
+                <input
+                  value={bcCtaUrl}
+                  onChange={(e) => setBcCtaUrl(e.target.value)}
+                  placeholder="/#/pricing"
+                  className="cc-input w-full mt-1 h-9 px-3 rounded-xl font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-medium" style={{ color: 'var(--cc-muted)' }}>
+                  Test Recipient (blank = your admin email)
+                </label>
+                <input
+                  type="email"
+                  value={bcTestEmail}
+                  onChange={(e) => setBcTestEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="cc-input w-full mt-1 h-9 px-3 rounded-xl text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                disabled={bcBusy !== null}
+                onClick={() => void handlePreviewBroadcast()}
+                className="cc-btn-secondary inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-60"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                {bcBusy === 'preview' ? 'Rendering...' : 'Render Preview'}
+              </button>
+              <button
+                type="button"
+                disabled={bcBusy !== null || !resendConfigured}
+                onClick={() => void handleTestBroadcast()}
+                className="cc-btn-secondary inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-50"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                {bcBusy === 'test' ? 'Sending Test...' : 'Send Test Email'}
+              </button>
+              <button
+                type="button"
+                disabled={bcBusy !== null || !resendConfigured || subscribers.length === 0}
+                onClick={() => setBcConfirmOpen(true)}
+                className="cc-btn-primary inline-flex items-center gap-1.5 px-4 h-9 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                <Send className="w-3.5 h-3.5" />
+                {bcBusy === 'send' ? 'Broadcasting...' : `Send to Waitlist (${uniqueSubCount || subscribers.length})`}
+              </button>
+            </div>
+            {!resendConfigured && (
+              <p className="text-[11px] text-amber-400">
+                Sending is disabled until <span className="font-mono">RESEND_API_KEY</span> and{' '}
+                <span className="font-mono">RESEND_FROM_EMAIL</span> are configured on the server.
+              </p>
+            )}
+          </div>
+
+          <div className="lg:col-span-6 space-y-2">
+            <div className="text-[11px] font-medium" style={{ color: 'var(--cc-muted)' }}>
+              Sandboxed Email Preview
+            </div>
+            {bcPreviewHtml ? (
+              <iframe
+                title="Waitlist Broadcast Email Preview"
+                srcDoc={bcPreviewHtml}
+                sandbox=""
+                className="w-full h-[380px] rounded-xl border bg-[#090811]"
+                style={{ borderColor: 'var(--cc-border)' }}
+              />
+            ) : (
+              <div
+                className="h-[380px] rounded-xl border border-dashed flex flex-col items-center justify-center p-6 text-center gap-2"
+                style={{ borderColor: 'var(--cc-border)', color: 'var(--cc-muted)' }}
+              >
+                <Eye className="w-6 h-6 opacity-50" />
+                <div className="text-xs font-medium">Click "Render Preview" to inspect the exact HTML email.</div>
+                <div className="text-[11px]">Rendered inside a sandboxed iframe with escaped content.</div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Broadcast History */}
+        <div className="pt-2 space-y-2">
+          <div className="text-xs font-semibold">Recent Broadcast History ({broadcasts.length})</div>
+          {broadcasts.length === 0 ? (
+            <div className="text-[11px] py-3" style={{ color: 'var(--cc-muted)' }}>
+              No launch broadcasts sent yet.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b text-[11px]" style={{ borderColor: 'var(--cc-border)', color: 'var(--cc-muted)' }}>
+                    <th className="py-2 pr-3 font-medium">Subject</th>
+                    <th className="py-2 px-3 font-medium">Coupon</th>
+                    <th className="py-2 px-3 font-medium">Delivery</th>
+                    <th className="py-2 px-3 font-medium">Status</th>
+                    <th className="py-2 pl-3 text-right font-medium">Sent</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y" style={{ borderColor: 'var(--cc-border)' }}>
+                  {broadcasts.map((b) => (
+                    <tr key={b.id}>
+                      <td className="py-2.5 pr-3 font-medium">{b.subject}</td>
+                      <td className="py-2.5 px-3 font-mono text-[#A78BFA]">{b.couponCode || '—'}</td>
+                      <td className="py-2.5 px-3 font-mono tabular-nums">
+                        {b.sentCount}/{b.totalRecipients}
+                        {b.failedCount > 0 ? ` (${b.failedCount} failed)` : ''}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <StatusPill
+                          label={b.status}
+                          tone={b.status === 'completed' ? 'success' : b.status === 'partial' ? 'warning' : 'danger'}
+                        />
+                      </td>
+                      <td className="py-2.5 pl-3 text-right tabular-nums" style={{ color: 'var(--cc-muted)' }}>
+                        {new Date(b.createdAt).toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <ConfirmModal
+        open={bcConfirmOpen}
+        title="Send Waitlist Broadcast"
+        description={`Send "${bcSubject}" to ${uniqueSubCount || subscribers.length} unique waitlist subscriber(s)${bcCoupon ? ` with coupon ${bcCoupon}` : ''}? This sends real emails immediately.`}
+        confirmLabel="Send Broadcast Now"
+        onCancel={() => setBcConfirmOpen(false)}
+        onConfirm={() => void handleSendBroadcast()}
+      />
 
       {/* Private Admin Portal URL Hardening Helper */}
       <div className="cc-card rounded-2xl p-5 sm:p-6 space-y-3.5">

@@ -13,9 +13,13 @@ import type {
   CouponCode,
   IpAccessRule,
   ToolCategoryId,
+  WaitlistBroadcastRecord,
   WebhookDelivery,
 } from '../src/types/toolnova.ts';
-import { buildSupportReplyEmailHtml } from './emailTemplates.ts';
+import {
+  buildSupportReplyEmailHtml,
+  buildWaitlistBroadcastEmailHtml,
+} from './emailTemplates.ts';
 import {
   isSafeRedirectTarget,
   isValidIpOrCidr,
@@ -69,6 +73,7 @@ export interface AdminRouterContext {
   deliverWebhookSingle: (webhook: StoredWebhook, event: string, payload: Record<string, unknown>) => Promise<WebhookDelivery>;
   reprocessUnmatchedGmailEvents: () => { rescanned: number; upgradedTids: number; autoMatched: number };
   rebuildPaymentIndices: () => void;
+  runPlanExpiryCheck: () => Promise<{ downgraded: number; reminded: number; emailsSent: number }>;
 }
 
 const VALID_ROLES: AdminRoleId[] = [
@@ -648,6 +653,7 @@ export function createAdminRouter(ctx: AdminRouterContext) {
         name: z.string().trim().min(2).max(80).optional(),
         plan: z.enum(['free', 'pro', 'business']).optional(),
         billingCycle: z.enum(['monthly', 'annual']).optional(),
+        planExpiresAt: z.string().trim().max(40).nullable().optional(),
         role: z.enum(['user', 'admin']).optional(),
         adminRole: z.enum(VALID_ROLES as [AdminRoleId, ...AdminRoleId[]]).optional(),
         permissions: z.array(z.enum(ALL_PERMS_ENUM)).optional(),
@@ -707,6 +713,23 @@ export function createAdminRouter(ctx: AdminRouterContext) {
       if (data.name !== undefined) target.name = data.name;
       if (data.plan !== undefined) target.plan = data.plan;
       if (data.billingCycle !== undefined) target.billingCycle = data.billingCycle;
+      if (data.planExpiresAt !== undefined) {
+        if (data.planExpiresAt === null || data.planExpiresAt === '') {
+          target.planExpiresAt = null;
+          target.planExpiryReminderSentFor = null;
+        } else {
+          const parsedExp = new Date(data.planExpiresAt).getTime();
+          if (!Number.isFinite(parsedExp)) {
+            res.status(400).json({ error: 'Invalid plan expiration date.' });
+            return;
+          }
+          const isoExp = new Date(parsedExp).toISOString();
+          if (target.planExpiresAt !== isoExp) {
+            target.planExpiresAt = isoExp;
+            target.planExpiryReminderSentFor = null;
+          }
+        }
+      }
       if (data.role !== undefined) {
         target.role = data.role;
         if (data.role === 'admin' && !target.adminRole) target.adminRole = 'administrator';
@@ -1246,6 +1269,7 @@ export function createAdminRouter(ctx: AdminRouterContext) {
         maxUses: z.number().int().min(1).max(100000).default(100),
         perUserLimit: z.number().int().min(1).max(50).default(1),
         planRestriction: z.enum(['all', 'pro', 'business']).default('all'),
+        trialDurationDays: z.number().int().min(1).max(3650).nullable().optional(),
         expiresAt: z.string().nullable().optional(),
         active: z.boolean().default(true),
       })
@@ -1284,6 +1308,7 @@ export function createAdminRouter(ctx: AdminRouterContext) {
       usedCount: 0,
       perUserLimit: parsed.data.perUserLimit,
       planRestriction: parsed.data.planRestriction,
+      trialDurationDays: parsed.data.trialDurationDays !== undefined ? parsed.data.trialDurationDays : undefined,
       expiresAt: parsed.data.expiresAt || null,
       active: parsed.data.active,
       createdAt: new Date().toISOString(),
@@ -1305,6 +1330,7 @@ export function createAdminRouter(ctx: AdminRouterContext) {
       .object({
         active: z.boolean().optional(),
         maxUses: z.number().int().min(1).max(100000).optional(),
+        trialDurationDays: z.number().int().min(1).max(3650).nullable().optional(),
         expiresAt: z.string().nullable().optional(),
       })
       .safeParse(req.body);
@@ -1329,6 +1355,24 @@ export function createAdminRouter(ctx: AdminRouterContext) {
     addAudit(req.user!.email, 'coupon.delete', removed.code);
     saveStore(store);
     res.json({ ok: true });
+  });
+
+  // === PLAN EXPIRY CHECK & REMINDERS ===
+  router.post('/billing/run-expiry-check', requirePermission('billing.manage', 'settings.manage'), async (req: AuthedRequest, res) => {
+    const result = await ctx.runPlanExpiryCheck();
+    const nowMs = Date.now();
+    const threeDaysMs = 72 * 3_600_000;
+    const expiringSoonCount = store.users.filter((u) => {
+      if (u.plan === 'free' || !u.planExpiresAt) return false;
+      const ms = new Date(u.planExpiresAt).getTime();
+      return Number.isFinite(ms) && ms > nowMs && ms - nowMs <= threeDaysMs;
+    }).length;
+    addAudit(
+      req.user!.email,
+      'billing.expiry_check',
+      `downgraded=${result.downgraded},reminded=${result.reminded},emails=${result.emailsSent}`
+    );
+    res.json({ ...result, expiringSoonCount });
   });
 
   // === SEO CENTER & ANNOUNCEMENTS ===
@@ -1969,6 +2013,8 @@ export function createAdminRouter(ctx: AdminRouterContext) {
         siteTitle: z.string().trim().min(2).max(40).optional(),
         tagline: z.string().trim().max(120).optional(),
         maintenanceMode: z.boolean().optional(),
+        maintenanceStartAt: z.string().trim().max(40).nullable().optional(),
+        maintenanceEndAt: z.string().trim().max(40).nullable().optional(),
         maintenanceTitle: z.string().trim().max(140).optional(),
         maintenanceMessage: z.string().trim().max(700).optional(),
         maintenanceEta: z.string().trim().max(40).nullable().optional(),
@@ -2039,6 +2085,33 @@ export function createAdminRouter(ctx: AdminRouterContext) {
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid settings.' });
       return;
     }
+    if (parsed.data.maintenanceStartAt) {
+      const sMs = new Date(parsed.data.maintenanceStartAt).getTime();
+      if (!Number.isFinite(sMs)) {
+        res.status(400).json({ error: 'Invalid maintenance start time.' });
+        return;
+      }
+    }
+    if (parsed.data.maintenanceEndAt) {
+      const eMs = new Date(parsed.data.maintenanceEndAt).getTime();
+      if (!Number.isFinite(eMs)) {
+        res.status(400).json({ error: 'Invalid maintenance end time.' });
+        return;
+      }
+    }
+    const nextStart =
+      parsed.data.maintenanceStartAt !== undefined
+        ? parsed.data.maintenanceStartAt
+        : store.siteSettings.maintenanceStartAt;
+    const nextEnd =
+      parsed.data.maintenanceEndAt !== undefined
+        ? parsed.data.maintenanceEndAt
+        : store.siteSettings.maintenanceEndAt;
+    if (nextStart && nextEnd && new Date(nextEnd).getTime() <= new Date(nextStart).getTime()) {
+      res.status(400).json({ error: 'Maintenance end time must be after the start time.' });
+      return;
+    }
+
     const wasComingSoon = Boolean(store.siteSettings.comingSoonMode);
     Object.assign(store.siteSettings, parsed.data);
     if (parsed.data.comingSoonMode === true && !wasComingSoon) {
@@ -2071,6 +2144,204 @@ export function createAdminRouter(ctx: AdminRouterContext) {
     addAudit(req.user!.email, 'waitlist.delete', removed.email);
     saveStore(store);
     res.json({ ok: true, deletedEmail: removed.email });
+  });
+
+  const broadcastSchema = z.object({
+    subject: z.string().trim().min(3).max(160),
+    heading: z.string().trim().min(3).max(140),
+    body: z.string().trim().min(10).max(4000),
+    ctaLabel: z.string().trim().min(1).max(60).optional(),
+    ctaUrl: z.string().trim().max(300).optional(),
+    couponCode: z.string().trim().max(40).nullable().optional(),
+  });
+
+  function resolveBroadcastEmail(input: z.infer<typeof broadcastSchema>) {
+    const cfg = getResendConfig();
+    const baseUrl = (cfg.appUrl || 'https://aahora.ahsanali.bond').replace(/\/+$/, '');
+    let safeCtaUrl = `${baseUrl}/#/pricing`;
+    if (input.ctaUrl && input.ctaUrl.trim()) {
+      const trimmed = input.ctaUrl.trim();
+      if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+        safeCtaUrl = `${baseUrl}${trimmed}`;
+      } else if (/^https?:\/\//i.test(trimmed)) {
+        safeCtaUrl = trimmed;
+      }
+    }
+    let couponLabel: string | undefined;
+    let normalizedCoupon = input.couponCode ? input.couponCode.trim().toUpperCase() : '';
+    if (normalizedCoupon) {
+      const found = store.coupons.find((c) => c.code === normalizedCoupon);
+      if (found) {
+        if (found.type === 'percentage' && found.value >= 100) {
+          const dLabel = found.trialDurationDays ? `${found.trialDurationDays}-Day` : 'Free';
+          couponLabel = `100% Free ${dLabel} Launch Trial`;
+        } else if (found.type === 'percentage') {
+          couponLabel = `${found.value}% Off Launch Coupon`;
+        } else {
+          couponLabel = `$${found.value} Off Launch Coupon`;
+        }
+      } else {
+        normalizedCoupon = '';
+      }
+    }
+    const html = buildWaitlistBroadcastEmailHtml({
+      subject: input.subject,
+      heading: input.heading,
+      body: input.body,
+      ctaLabel: input.ctaLabel || 'Explore AAHORA',
+      ctaUrl: safeCtaUrl,
+      couponCode: normalizedCoupon || undefined,
+      couponLabel,
+      appUrl: baseUrl,
+    });
+    const text = [
+      input.heading,
+      '',
+      input.body,
+      ...(normalizedCoupon ? ['', `Promo Code: ${normalizedCoupon}${couponLabel ? ` (${couponLabel})` : ''}`] : []),
+      '',
+      `${input.ctaLabel || 'Explore AAHORA'}: ${safeCtaUrl}`,
+    ].join('\n');
+    return { html, text, normalizedCoupon: normalizedCoupon || null, safeCtaUrl };
+  }
+
+  router.get('/waitlist/broadcasts', requirePermission('settings.manage'), (_req: AuthedRequest, res) => {
+    const broadcasts = Array.isArray(store.waitlistBroadcasts) ? store.waitlistBroadcasts : [];
+    const seen = new Set<string>();
+    for (const sub of store.waitlist || []) {
+      const em = String(sub.email || '').trim().toLowerCase();
+      if (em) seen.add(em);
+    }
+    res.json({
+      broadcasts,
+      resendConfigured: getResendConfig().configured,
+      subscriberCount: seen.size,
+    });
+  });
+
+  router.post('/waitlist/broadcast/preview', requirePermission('settings.manage'), (req: AuthedRequest, res) => {
+    const parsed = broadcastSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid broadcast content.' });
+      return;
+    }
+    const { html, normalizedCoupon } = resolveBroadcastEmail(parsed.data);
+    res.json({ html, couponCode: normalizedCoupon });
+  });
+
+  router.post('/waitlist/broadcast/test', requirePermission('settings.manage'), async (req: AuthedRequest, res) => {
+    const parsed = broadcastSchema
+      .extend({ toEmail: z.string().trim().email().max(180).optional() })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid test email payload.' });
+      return;
+    }
+    const cfg = getResendConfig();
+    if (!cfg.configured) {
+      res.status(400).json({ error: 'Resend email is not configured on the server (set RESEND_API_KEY and RESEND_FROM_EMAIL).' });
+      return;
+    }
+    const targetEmail = parsed.data.toEmail || req.user!.email;
+    const { html, text } = resolveBroadcastEmail(parsed.data);
+    const sent = await sendResendEmail({
+      to: targetEmail,
+      subject: `[TEST] ${parsed.data.subject}`,
+      html,
+      text,
+    });
+    if (!sent.ok) {
+      res.status(502).json({ error: sent.error || 'Failed to send test email.' });
+      return;
+    }
+    addAudit(req.user!.email, 'waitlist.broadcast_test', targetEmail);
+    res.json({ ok: true, toEmail: targetEmail });
+  });
+
+  router.post('/waitlist/broadcast/send', requirePermission('settings.manage'), async (req: AuthedRequest, res) => {
+    const parsed = broadcastSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid broadcast content.' });
+      return;
+    }
+    const cfg = getResendConfig();
+    if (!cfg.configured) {
+      res.status(400).json({ error: 'Resend email is not configured on the server. Add RESEND_API_KEY and RESEND_FROM_EMAIL before broadcasting.' });
+      return;
+    }
+    const uniqueEmails: string[] = [];
+    const seen = new Set<string>();
+    let skippedCount = 0;
+    for (const sub of store.waitlist || []) {
+      const em = String(sub.email || '').trim().toLowerCase();
+      if (!em || !em.includes('@') || seen.has(em) || uniqueEmails.length >= 500) {
+        skippedCount += 1;
+        continue;
+      }
+      seen.add(em);
+      uniqueEmails.push(em);
+    }
+    if (!uniqueEmails.length) {
+      res.status(400).json({ error: 'No waitlist subscribers found to email.' });
+      return;
+    }
+
+    const { html, text, normalizedCoupon } = resolveBroadcastEmail(parsed.data);
+    let sentCount = 0;
+    let failedCount = 0;
+    for (let i = 0; i < uniqueEmails.length; i += 1) {
+      const em = uniqueEmails[i];
+      const result = await sendResendEmail({
+        to: em,
+        subject: parsed.data.subject,
+        html,
+        text,
+      });
+      if (result.ok) sentCount += 1;
+      else failedCount += 1;
+      if (i + 1 < uniqueEmails.length) {
+        await new Promise((r) => setTimeout(r, 120));
+      }
+    }
+
+    const status: WaitlistBroadcastRecord['status'] =
+      sentCount > 0 && failedCount === 0
+        ? 'completed'
+        : sentCount > 0 && failedCount > 0
+          ? 'partial'
+          : 'failed';
+
+    const record: WaitlistBroadcastRecord = {
+      id: crypto.randomUUID(),
+      subject: parsed.data.subject,
+      heading: parsed.data.heading,
+      body: parsed.data.body,
+      couponCode: normalizedCoupon || undefined,
+      totalRecipients: uniqueEmails.length,
+      sentCount,
+      failedCount,
+      skippedCount,
+      status,
+      sentBy: req.user!.email,
+      createdAt: new Date().toISOString(),
+    };
+    if (!Array.isArray(store.waitlistBroadcasts)) store.waitlistBroadcasts = [];
+    store.waitlistBroadcasts.unshift(record);
+    if (store.waitlistBroadcasts.length > 50) store.waitlistBroadcasts.length = 50;
+
+    addAudit(
+      req.user!.email,
+      'waitlist.broadcast_send',
+      `sent=${sentCount},failed=${failedCount},total=${uniqueEmails.length}${normalizedCoupon ? `,coupon=${normalizedCoupon}` : ''}`
+    );
+    addNotification(
+      'system',
+      'Waitlist Broadcast Completed',
+      `Sent "${record.subject}" to ${sentCount}/${uniqueEmails.length} waitlist subscribers.`,
+      'settings'
+    );
+    saveStore(store);
+    res.json({ broadcast: record });
   });
 
   router.post('/resend-test', requirePermission('settings.manage'), async (req: AuthedRequest, res) => {

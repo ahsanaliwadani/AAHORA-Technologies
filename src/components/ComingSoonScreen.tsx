@@ -7,7 +7,6 @@ import {
   ExternalLink,
   Eye,
   Moon,
-  Rocket,
   Sun,
   X,
 } from 'lucide-react';
@@ -130,7 +129,7 @@ export function ComingSoonScreen({
   const title = settings?.comingSoonTitle?.trim() || 'Something extraordinary is launching soon.';
   const message =
     settings?.comingSoonMessage?.trim() ||
-    'We are putting the finishing touches on AAHORA — a refined workspace bringing 80+ PDF, developer, image, SEO, and productivity tools together under one roof.';
+    'We are putting the finishing touches on AAHORA — a refined workspace bringing 120+ PDF, developer, image, SEO, and productivity tools together under one roof.';
   const posterImg = safePublicImage(settings?.comingSoonImageUrl);
   const showWaitlist = settings?.comingSoonShowWaitlist !== false;
   const allowPreview = settings?.comingSoonAllowPreview !== false;
@@ -545,24 +544,6 @@ export function PreLaunchPreviewBanner({
       >
         <ArrowLeft className="w-3 h-3" />
         Launch Countdown &amp; Waitlist
-      </button>
-    </div>
-  );
-}
-
-export function AdminComingSoonStrip({ onOpenSettings }: { onOpenSettings: () => void }) {
-  return (
-    <div className="bg-[#7654F6]/15 border-b border-[#7654F6]/30 text-[#3B26A6] dark:text-[#DDD6FE] text-xs px-4 py-2 flex flex-wrap items-center justify-center gap-3">
-      <span className="inline-flex items-center gap-1.5 font-medium">
-        <Rocket className="w-3.5 h-3.5 shrink-0" />
-        Coming Soon mode is ON — Public visitors see the launch poster. Only admins can run tools and manage the site.
-      </span>
-      <button
-        type="button"
-        onClick={onOpenSettings}
-        className="px-2.5 py-0.5 rounded-lg bg-[#7654F6]/20 hover:bg-[#7654F6]/30 text-[#2E1A8A] dark:text-white font-semibold cursor-pointer"
-      >
-        Manage Coming Soon
       </button>
     </div>
   );

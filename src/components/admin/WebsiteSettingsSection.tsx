@@ -166,12 +166,19 @@ export function WebsiteSettingsSection({
               label={
                 draft.maintenanceMode
                   ? 'Maintenance ON'
-                  : draft.comingSoonMode
-                    ? 'Coming Soon ON'
-                    : 'Site Live'
+                  : draft.maintenanceStartAt &&
+                      new Date(draft.maintenanceStartAt).getTime() <= Date.now() &&
+                      (!draft.maintenanceEndAt || Date.now() < new Date(draft.maintenanceEndAt).getTime())
+                    ? 'Maintenance (Scheduled)'
+                    : draft.comingSoonMode
+                      ? 'Coming Soon ON'
+                      : 'Site Live'
               }
               tone={
-                draft.maintenanceMode
+                draft.maintenanceMode ||
+                (draft.maintenanceStartAt &&
+                  new Date(draft.maintenanceStartAt).getTime() <= Date.now() &&
+                  (!draft.maintenanceEndAt || Date.now() < new Date(draft.maintenanceEndAt).getTime()))
                   ? 'warning'
                   : draft.comingSoonMode
                     ? 'accent'
@@ -329,6 +336,96 @@ export function WebsiteSettingsSection({
                   }}
                   className="cc-input w-full mt-1 h-9.5 px-3 rounded-xl font-mono"
                 />
+              </div>
+
+              <div className="sm:col-span-2 cc-elevated rounded-xl p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold">Scheduled Maintenance Window</div>
+                    <div className="text-[11px]" style={{ color: 'var(--cc-muted)' }}>
+                      Auto-enables maintenance at the start time and brings the site live automatically at the end time.
+                    </div>
+                  </div>
+                  {draft.maintenanceStartAt && (() => {
+                    const now = Date.now();
+                    const s = new Date(draft.maintenanceStartAt).getTime();
+                    const e = draft.maintenanceEndAt ? new Date(draft.maintenanceEndAt).getTime() : Infinity;
+                    const label = now < s ? 'Scheduled' : now < e ? 'Active Now' : 'Ended';
+                    const tone = now < s ? 'accent' : now < e ? 'warning' : 'neutral';
+                    return <StatusPill label={label} tone={tone} />;
+                  })()}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px]" style={{ color: 'var(--cc-muted)' }}>
+                      Start Time
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={toLocalDatetimeInput(draft.maintenanceStartAt)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setDraft((p) => ({
+                          ...p,
+                          maintenanceStartAt: val ? new Date(val).toISOString() : null,
+                        }));
+                      }}
+                      className="cc-input w-full mt-1 h-9 px-3 rounded-xl font-mono text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px]" style={{ color: 'var(--cc-muted)' }}>
+                      End Time (Auto-Resume)
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={toLocalDatetimeInput(draft.maintenanceEndAt)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setDraft((p) => ({
+                          ...p,
+                          maintenanceEndAt: val ? new Date(val).toISOString() : null,
+                          ...(val ? { maintenanceEta: new Date(val).toISOString() } : {}),
+                        }));
+                      }}
+                      className="cc-input w-full mt-1 h-9 px-3 rounded-xl font-mono text-xs"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: 'Now + 1h', hours: 1 },
+                    { label: 'Now + 2h', hours: 2 },
+                    { label: 'Now + 6h', hours: 6 },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        const start = new Date();
+                        const end = new Date(start.getTime() + preset.hours * 3_600_000);
+                        setDraft((p) => ({
+                          ...p,
+                          maintenanceStartAt: start.toISOString(),
+                          maintenanceEndAt: end.toISOString(),
+                          maintenanceEta: end.toISOString(),
+                        }));
+                      }}
+                      className="px-2.5 py-1 rounded-lg cc-card text-[10px] font-mono cursor-pointer hover:opacity-90"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((p) => ({ ...p, maintenanceStartAt: null, maintenanceEndAt: null }))
+                    }
+                    className="px-2.5 py-1 rounded-lg cc-card text-[10px] cursor-pointer hover:opacity-90 text-rose-400"
+                  >
+                    Clear Window
+                  </button>
+                </div>
               </div>
 
               <div>

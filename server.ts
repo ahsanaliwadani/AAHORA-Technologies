@@ -27,6 +27,8 @@ import {
 import {
   buildOtpEmailHtml,
   buildPaymentVerifiedEmailHtml,
+  buildPlanExpiredEmailHtml,
+  buildPlanExpiryReminderEmailHtml,
   buildSystemTestEmailHtml,
 } from './server/emailTemplates.ts';
 import {
@@ -201,6 +203,7 @@ function createInitialStore(): DataStore {
     ],
     tickets: [],
     waitlist: [],
+    waitlistBroadcasts: [],
     auditLogs: [],
     jobs: [],
     adminClaimedHash: null,
@@ -324,6 +327,7 @@ function loadStore(): DataStore {
       loginHistory: Array.isArray(parsed.loginHistory) ? parsed.loginHistory : [],
       backups: Array.isArray(parsed.backups) ? parsed.backups : [],
       waitlist: Array.isArray(parsed.waitlist) ? parsed.waitlist : [],
+      waitlistBroadcasts: Array.isArray(parsed.waitlistBroadcasts) ? parsed.waitlistBroadcasts : [],
       announcements,
       siteSettings: mergedSettings,
     };
@@ -631,6 +635,104 @@ function checkAndAutoLaunchIfDue(): boolean {
   return true;
 }
 
+function isMaintenanceCurrentlyActive(
+  settings = store.siteSettings,
+  nowMs = Date.now()
+): { active: boolean; scheduledActive: boolean } {
+  const startMs = settings.maintenanceStartAt ? new Date(settings.maintenanceStartAt).getTime() : NaN;
+  const endMs = settings.maintenanceEndAt ? new Date(settings.maintenanceEndAt).getTime() : NaN;
+  const hasValidStart = Number.isFinite(startMs);
+  const hasValidEnd = Number.isFinite(endMs);
+  const scheduledActive = hasValidStart && startMs <= nowMs && (!hasValidEnd || nowMs < endMs);
+  return {
+    active: Boolean(settings.maintenanceMode) || scheduledActive,
+    scheduledActive,
+  };
+}
+
+let expiryCheckRunning = false;
+async function checkPlanExpiriesAndReminders(): Promise<{
+  downgraded: number;
+  reminded: number;
+  emailsSent: number;
+}> {
+  if (expiryCheckRunning) return { downgraded: 0, reminded: 0, emailsSent: 0 };
+  expiryCheckRunning = true;
+  let downgraded = 0;
+  let reminded = 0;
+  let emailsSent = 0;
+  let dirty = false;
+  try {
+    const nowMs = Date.now();
+    const threeDaysMs = 72 * 3_600_000;
+    const cfg = getResendConfig();
+
+    for (const user of store.users) {
+      if (user.plan === 'free' || !user.planExpiresAt) continue;
+      const expMs = new Date(user.planExpiresAt).getTime();
+      if (!Number.isFinite(expMs)) continue;
+
+      if (expMs <= nowMs) {
+        const previousPlan = user.plan;
+        user.plan = 'free';
+        user.planExpiresAt = null;
+        user.planExpiryReminderSentFor = null;
+        dirty = true;
+        downgraded += 1;
+        addAudit('system', 'plan.auto_downgrade', `${user.email}:${previousPlan}->free`);
+        addNotification(
+          'subscription',
+          'Plan Expired & Downgraded',
+          `${user.email} (${previousPlan.toUpperCase()}) expired and moved to Free.`,
+          'users'
+        );
+        if (cfg.configured) {
+          const sent = await sendResendEmail({
+            to: user.email,
+            subject: `Your AAHORA ${previousPlan.toUpperCase()} plan has ended`,
+            html: buildPlanExpiredEmailHtml({
+              userName: user.name,
+              previousPlan,
+              appUrl: cfg.appUrl,
+            }),
+            text: `Hi ${user.name}, your AAHORA ${previousPlan.toUpperCase()} plan has ended and your account moved back to the Free tier. Your saved projects remain safe.`,
+          });
+          if (sent.ok) emailsSent += 1;
+        }
+      } else if (expMs - nowMs <= threeDaysMs && user.planExpiryReminderSentFor !== user.planExpiresAt) {
+        const daysLeft = Math.max(1, Math.ceil((expMs - nowMs) / 86_400_000));
+        user.planExpiryReminderSentFor = user.planExpiresAt;
+        dirty = true;
+        reminded += 1;
+        addAudit('system', 'plan.expiry_reminder', `${user.email}:${user.plan}:${daysLeft}d`);
+        if (cfg.configured) {
+          const sent = await sendResendEmail({
+            to: user.email,
+            subject: `Reminder: Your AAHORA ${user.plan.toUpperCase()} plan expires in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`,
+            html: buildPlanExpiryReminderEmailHtml({
+              userName: user.name,
+              planName: user.plan,
+              billingCycle: user.billingCycle || 'monthly',
+              expiresAt: user.planExpiresAt,
+              daysLeft,
+              appUrl: cfg.appUrl,
+            }),
+            text: `Hi ${user.name}, your AAHORA ${user.plan.toUpperCase()} plan expires on ${new Date(user.planExpiresAt).toLocaleString('en-US')}. Renew before it ends to avoid interruption.`,
+          });
+          if (sent.ok) emailsSent += 1;
+        }
+      }
+    }
+
+    if (dirty) {
+      saveStore(store);
+    }
+  } finally {
+    expiryCheckRunning = false;
+  }
+  return { downgraded, reminded, emailsSent };
+}
+
 function requireLaunchedOrAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
   checkAndAutoLaunchIfDue();
   if (store.siteSettings.comingSoonMode && req.user?.role !== 'admin') {
@@ -882,8 +984,31 @@ function activatePaidOrder(
 
   const user = store.users.find((u) => u.id === order.userId);
   if (user) {
+    const nowMs = Date.now();
+    const existingExpMs = user.planExpiresAt ? new Date(user.planExpiresAt).getTime() : NaN;
+    const samePlanActive =
+      user.plan === order.plan && Number.isFinite(existingExpMs) && existingExpMs > nowMs;
+
     user.plan = order.plan;
     user.billingCycle = order.billingCycle;
+    user.planExpiryReminderSentFor = null;
+
+    if (verifiedBy === 'coupon') {
+      const couponObj = order.couponCode
+        ? store.coupons.find((cp) => cp.code === order.couponCode)
+        : undefined;
+      if (couponObj && couponObj.trialDurationDays === null) {
+        user.planExpiresAt = null;
+      } else {
+        const trialDays = couponObj?.trialDurationDays ?? 30;
+        user.planExpiresAt = new Date(nowMs + trialDays * 86_400_000).toISOString();
+      }
+    } else {
+      const durationDays = order.billingCycle === 'annual' ? 365 : 30;
+      const baseMs = samePlanActive ? existingExpMs : nowMs;
+      user.planExpiresAt = new Date(baseMs + durationDays * 86_400_000).toISOString();
+    }
+
     const cfg = getResendConfig();
     if (cfg.configured) {
       const isFreeCoupon = verifiedBy === 'coupon';
@@ -1098,20 +1223,25 @@ async function startServer() {
       })
       .slice(0, 12);
 
+    const maintStatus = isMaintenanceCurrentlyActive(store.siteSettings, nowMs);
+
     res.json({
       plans: store.plans,
       disabledTools: store.disabledTools,
       toolOverrides: store.toolOverrides,
       announcements: activeAnnouncements,
       siteTitle: store.siteSettings.siteTitle,
-      maintenanceMode: store.siteSettings.maintenanceMode,
+      maintenanceMode: maintStatus.active,
       comingSoonMode: Boolean(store.siteSettings.comingSoonMode),
       autoLaunchedAt: store.siteSettings.comingSoonAutoLaunchedAt || null,
       serverNow: new Date().toISOString(),
       siteSettings: {
         siteTitle: store.siteSettings.siteTitle,
         tagline: store.siteSettings.tagline,
-        maintenanceMode: store.siteSettings.maintenanceMode,
+        maintenanceMode: maintStatus.active,
+        maintenanceScheduledActive: maintStatus.scheduledActive,
+        maintenanceStartAt: store.siteSettings.maintenanceStartAt || null,
+        maintenanceEndAt: store.siteSettings.maintenanceEndAt || null,
         maintenanceTitle: store.siteSettings.maintenanceTitle,
         maintenanceMessage: store.siteSettings.maintenanceMessage,
         maintenanceEta: store.siteSettings.maintenanceEta,
@@ -1909,6 +2039,7 @@ async function startServer() {
       deliverWebhookSingle,
       reprocessUnmatchedGmailEvents,
       rebuildPaymentIndices,
+      runPlanExpiryCheck: checkPlanExpiriesAndReminders,
     })
   );
 
@@ -2624,10 +2755,11 @@ async function startServer() {
   app.get('/api/v1/status', requireDeveloperApiKey('status:read'), (req: Request & { apiKeyRecord?: StoredApiKey }, res) => {
     checkAndAutoLaunchIfDue();
     saveStore(store);
+    const maintStatus = isMaintenanceCurrentlyActive(store.siteSettings);
     res.json({
       ok: true,
       service: 'AAHORA Public API v1',
-      maintenanceMode: store.siteSettings.maintenanceMode,
+      maintenanceMode: maintStatus.active,
       comingSoonMode: Boolean(store.siteSettings.comingSoonMode),
       activeTools: TOOL_REGISTRY.length - store.disabledTools.length,
       keyPrefix: req.apiKeyRecord?.prefix,
@@ -2904,6 +3036,11 @@ async function startServer() {
   checkAndAutoLaunchIfDue();
   const autoLaunchInterval = setInterval(checkAndAutoLaunchIfDue, 10_000);
   autoLaunchInterval.unref?.();
+
+  const initialExpiryTimer = setTimeout(() => void checkPlanExpiriesAndReminders(), 5_000);
+  initialExpiryTimer.unref?.();
+  const expiryInterval = setInterval(() => void checkPlanExpiriesAndReminders(), 5 * 60_000);
+  expiryInterval.unref?.();
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`AAHORA server running on http://0.0.0.0:${PORT}`);

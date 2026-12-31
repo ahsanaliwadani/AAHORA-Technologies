@@ -120,6 +120,8 @@ export function BillingSection({
   const [couponPerUser, setCouponPerUser] = useState('1');
   const [couponPlan, setCouponPlan] = useState<'all' | 'pro' | 'business'>('all');
   const [couponExpires, setCouponExpires] = useState('');
+  const [couponTrialDays, setCouponTrialDays] = useState('30');
+  const [checkingExpiry, setCheckingExpiry] = useState(false);
   const [creatingCoupon, setCreatingCoupon] = useState(false);
   const [deleteCouponTarget, setDeleteCouponTarget] = useState<CouponCode | null>(null);
 
@@ -348,11 +350,18 @@ export function BillingSection({
                 maxUses: Number(couponMaxUses) || 50,
                 perUserLimit: Number(couponPerUser) || 1,
                 planRestriction: couponPlan,
+                trialDurationDays:
+                  couponType === 'percentage' && Number(couponValue) >= 100
+                    ? couponTrialDays === 'lifetime'
+                      ? null
+                      : Number(couponTrialDays) || 30
+                    : undefined,
                 expiresAt: couponExpires ? new Date(couponExpires).toISOString() : null,
                 active: true,
               });
               setCouponCode('');
               setCouponExpires('');
+              setCouponTrialDays('30');
               onChanged();
               onToast('success', `Coupon ${couponCode.trim().toUpperCase()} created.`);
             } catch (err) {
@@ -495,6 +504,29 @@ export function BillingSection({
                   className="cc-input mt-1 h-9 px-3 rounded-xl text-xs block"
                 />
               </div>
+              {couponType === 'percentage' && Number(couponValue) >= 100 && (
+                <div>
+                  <label className="text-[11px]" style={{ color: 'var(--cc-muted)' }}>
+                    Free Trial Duration
+                  </label>
+                  <SelectMenu
+                    variant="cc"
+                    size="sm"
+                    className="mt-1 min-w-[140px]"
+                    ariaLabel="Free Trial Duration"
+                    value={couponTrialDays}
+                    onChange={setCouponTrialDays}
+                    options={[
+                      { value: '7', label: '7 Days' },
+                      { value: '14', label: '14 Days' },
+                      { value: '30', label: '30 Days (Default)' },
+                      { value: '90', label: '90 Days' },
+                      { value: '365', label: '365 Days (1 Year)' },
+                      { value: 'lifetime', label: 'No Expiry (Lifetime)' },
+                    ]}
+                  />
+                </div>
+              )}
             </div>
             <button
               type="submit"
@@ -534,7 +566,8 @@ export function BillingSection({
                       <td className="py-3 px-4 font-mono tabular-nums">
                         {c.type === 'percentage' && c.value >= 100 ? (
                           <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                            100% FREE TRIAL
+                            100% FREE ·{' '}
+                            {c.trialDurationDays === null ? 'Lifetime' : `${c.trialDurationDays ?? 30}d Trial`}
                           </span>
                         ) : c.type === 'percentage' ? (
                           `${c.value}% OFF`
@@ -625,6 +658,39 @@ export function BillingSection({
           className="cc-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" /> Export Orders CSV
+        </button>
+      </div>
+
+      {/* Plan Expiry & Auto-Reminder Runner */}
+      <div className="cc-card rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="text-sm font-semibold">Plan Expiry &amp; Auto-Renewal Reminders</div>
+          <p className="text-xs mt-0.5" style={{ color: 'var(--cc-muted)' }}>
+            Automatically downgrades expired trials or paid plans to Free and sends a 3-day reminder email via Resend. Runs every 5 minutes automatically.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={checkingExpiry}
+          onClick={async () => {
+            setCheckingExpiry(true);
+            try {
+              const res = await api.adminRunExpiryCheck();
+              onChanged();
+              onToast(
+                'success',
+                `Expiry check complete: ${res.downgraded} downgraded, ${res.reminded} reminded (${res.emailsSent} email(s) sent). ${res.expiringSoonCount} expiring within 3 days.`
+              );
+            } catch (err) {
+              onToast('error', err instanceof Error ? err.message : 'Expiry check failed.');
+            } finally {
+              setCheckingExpiry(false);
+            }
+          }}
+          className="cc-btn-secondary inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-60 shrink-0"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${checkingExpiry ? 'animate-spin' : ''}`} />
+          {checkingExpiry ? 'Checking...' : 'Run Expiry Check'}
         </button>
       </div>
 
