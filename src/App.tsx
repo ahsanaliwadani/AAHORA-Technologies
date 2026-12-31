@@ -292,8 +292,17 @@ export default function App() {
   const celebrationKeyRef = useRef<string | null>(null);
   const autoLaunchInFlightRef = useRef(false);
   const autoLaunchRetryTimerRef = useRef<number | null>(null);
+  const verifiedAdminSlugsRef = useRef<Set<string>>(new Set());
   const [adminGate, setAdminGate] = useState<{ slug: string; allowed: boolean; tab?: AdminTabId } | null>(null);
-  const [adminGateChecking, setAdminGateChecking] = useState(false);
+  const [adminGateChecking, setAdminGateChecking] = useState<boolean>(() => {
+    const initial = parseRouteFromLocation();
+    if (initial.page === 'admin') return true;
+    if (initial.page === 'not-found' && initial.path) {
+      const cleaned = initial.path.replace(/^\/+/, '').split('/')[0] || '';
+      return /^[a-z0-9][a-z0-9_-]{5,63}$/i.test(cleaned);
+    }
+    return false;
+  });
   const [registrationOpen, setRegistrationOpen] = useState(true);
   const [siteSettings, setSiteSettings] = useState<PublicConfig['siteSettings']>();
   const [analyticsConfig, setAnalyticsConfig] = useState<PublicConfig['analytics']>();
@@ -345,8 +354,9 @@ export default function App() {
       candidateSlug = 'admin';
       candidateTab = route.tab;
     } else if (route.page === 'not-found' && route.path) {
-      const cleaned = route.path.replace(/^\/+/, '').split('/')[0] || '';
-      const maybeTab = route.path.replace(/^\/+/, '').split('/')[1] as AdminTabId | undefined;
+      const parts = route.path.replace(/^\/+/, '').split('/');
+      const cleaned = parts[0] || '';
+      const maybeTab = parts[1] as AdminTabId | undefined;
       if (/^[a-z0-9][a-z0-9_-]{5,63}$/i.test(cleaned)) {
         candidateSlug = cleaned;
         candidateTab = maybeTab;
@@ -357,6 +367,12 @@ export default function App() {
       setAdminGateChecking(false);
       return;
     }
+    // Never re-call /api/admin/gate-check when switching tabs inside an already-verified slug
+    if (verifiedAdminSlugsRef.current.has(candidateSlug)) {
+      setAdminGate({ slug: candidateSlug, allowed: true, tab: candidateTab });
+      setAdminGateChecking(false);
+      return;
+    }
     let cancelled = false;
     setAdminGateChecking(true);
     api
@@ -364,10 +380,18 @@ export default function App() {
       .then((res) => {
         if (cancelled) return;
         const ok = Boolean(res.allowed);
+        if (ok) {
+          verifiedAdminSlugsRef.current.add(candidateSlug);
+        }
         setAdminGate({ slug: candidateSlug, allowed: ok, tab: candidateTab });
       })
-      .catch(() => {
+      .catch((err: Error & { status?: number }) => {
         if (cancelled) return;
+        // Preserve already-verified state on transient 429/network errors
+        if (err?.status !== 404 && verifiedAdminSlugsRef.current.has(candidateSlug)) {
+          setAdminGate({ slug: candidateSlug, allowed: true, tab: candidateTab });
+          return;
+        }
         setAdminGate({ slug: candidateSlug, allowed: false });
       })
       .finally(() => {

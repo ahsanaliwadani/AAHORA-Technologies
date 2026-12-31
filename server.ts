@@ -567,7 +567,7 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
 // Rate limiters
 const authLimiter = createRateLimiter(60_000, 20);
 const adminLimiter = createRateLimiter(15 * 60_000, 5);
-const adminGateLimiter = createRateLimiter(15 * 60_000, 15);
+const adminGateLimiter = createRateLimiter(15 * 60_000, 120);
 const networkLimiter = createRateLimiter(60_000, 30);
 
 // Per-IP & per-email failed admin secret lockouts (5 failures -> 30 min lock, bounded at 5,000 keys)
@@ -598,7 +598,11 @@ function recordBoundedFail(
 }
 
 function getEnvAdminPanelPath(): string {
-  const raw = (process.env.ADMIN_PANEL_PATH || '').trim().replace(/^\/+|\/+$/g, '');
+  const raw = (process.env.ADMIN_PANEL_PATH || '')
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .replace(/^#\/?/, '')
+    .replace(/^\/+|\/+$/g, '');
   if (!raw) return '';
   if (!/^[a-z0-9][a-z0-9_-]{5,63}$/i.test(raw)) return '';
   if (raw.toLowerCase() === 'admin') return '';
@@ -1858,7 +1862,8 @@ async function startServer() {
 
   // Stealth secret-slug check (never leaks ADMIN_PANEL_PATH to the browser)
   app.post('/api/admin/gate-check', limitMiddleware(adminGateLimiter), (req, res) => {
-    const slug = typeof req.body?.slug === 'string' ? req.body.slug : '';
+    const rawSlug = typeof req.body?.slug === 'string' ? req.body.slug : '';
+    const slug = rawSlug.trim().replace(/^#\/?/, '').replace(/^\/+|\/+$/g, '').split('/')[0] || '';
     const allowed = isAdminGateSlugValid(slug);
     if (!allowed) {
       res.status(404).json({ allowed: false });
