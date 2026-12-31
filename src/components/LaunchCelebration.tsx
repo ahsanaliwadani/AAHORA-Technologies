@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowRight, Check, PartyPopper, Rocket, Sparkles, X } from 'lucide-react';
 import { BrandEmblem } from './BrandLogo';
 
@@ -314,13 +315,18 @@ export function LaunchCelebration({
 
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         (onClose || onEnter)();
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, onClose, onEnter]);
 
   if (!open) return null;
@@ -331,12 +337,12 @@ export function LaunchCelebration({
     { title: '80+ Utilities', detail: 'All unlocked & ready' },
   ];
 
-  return (
+  const celebrationContent = (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`${siteTitle} is officially live`}
-      className="fixed inset-0 z-[150] flex items-center justify-center px-4 sm:px-6 py-8 overflow-y-auto"
+      className="fixed inset-0 z-[220] flex items-center justify-center px-4 sm:px-6 py-8 overflow-y-auto"
     >
       {/* Atmospheric Celebratory Backdrop */}
       <div
@@ -457,4 +463,9 @@ export function LaunchCelebration({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(celebrationContent, document.body);
+  }
+  return celebrationContent;
 }

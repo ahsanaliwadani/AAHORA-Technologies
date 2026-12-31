@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -95,12 +96,17 @@ export function ComingSoonScreen({
   }, [showCountdown, serverClockOffsetMs]);
 
   useEffect(() => {
-    if (!previewMode || !onClosePreview) return;
+    if (!previewMode) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClosePreview();
+      if (e.key === 'Escape') onClosePreview?.();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [previewMode, onClosePreview]);
 
   const countdown = useMemo(
@@ -178,11 +184,11 @@ export function ComingSoonScreen({
     }
   };
 
-  return (
+  const screenContent = (
     <div
       className={`${
-        previewMode ? 'fixed inset-0 z-[120] overflow-y-auto' : 'min-h-screen'
-      } w-full bg-[#FAF9FD] dark:bg-[#090811] text-[#0F0D1A] dark:text-[#F8F7FF] relative flex flex-col`}
+        previewMode ? 'fixed inset-0 z-[200] overflow-y-auto' : 'relative min-h-screen'
+      } w-full bg-[#FAF9FD] dark:bg-[#090811] text-[#0F0D1A] dark:text-[#F8F7FF] flex flex-col`}
       role={previewMode ? 'dialog' : undefined}
       aria-modal={previewMode ? true : undefined}
       aria-label={previewMode ? 'Coming Soon full preview' : undefined}
@@ -514,6 +520,11 @@ export function ComingSoonScreen({
       </footer>
     </div>
   );
+
+  if (previewMode && typeof document !== 'undefined') {
+    return createPortal(screenContent, document.body);
+  }
+  return screenContent;
 }
 
 export function PreLaunchPreviewBanner({
