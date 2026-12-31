@@ -867,7 +867,7 @@ function createOrderReferenceCode(): string {
 
 function activatePaidOrder(
   order: StoredPaymentOrder,
-  verifiedBy: 'gmail_apps_script' | 'admin',
+  verifiedBy: 'gmail_apps_script' | 'admin' | 'coupon',
   gmailEventId?: string
 ): StoredUser | undefined {
   const now = new Date().toISOString();
@@ -876,7 +876,9 @@ function activatePaidOrder(
   order.verifiedAt = now;
   order.updatedAt = now;
   if (gmailEventId) order.matchedGmailEventId = gmailEventId;
-  recordClaimedTid(store, paymentIndices, order.tid, getOrderTidLast11(order));
+  if (verifiedBy !== 'coupon') {
+    recordClaimedTid(store, paymentIndices, order.tid, getOrderTidLast11(order));
+  }
 
   const user = store.users.find((u) => u.id === order.userId);
   if (user) {
@@ -884,11 +886,16 @@ function activatePaidOrder(
     user.billingCycle = order.billingCycle;
     const cfg = getResendConfig();
     if (cfg.configured) {
+      const isFreeCoupon = verifiedBy === 'coupon';
       void sendResendEmail({
         to: user.email,
-        subject: `AAHORA ${order.plan.toUpperCase()} Plan Activated (${order.referenceCode})`,
+        subject: isFreeCoupon
+          ? `AAHORA ${order.plan.toUpperCase()} Free Trial Activated (${order.referenceCode})`
+          : `AAHORA ${order.plan.toUpperCase()} Plan Activated (${order.referenceCode})`,
         html: buildPaymentVerifiedEmailHtml(order, cfg.appUrl),
-        text: `Hi ${user.name}, your payment (Ref: ${order.referenceCode}, Amount: Rs. ${order.amountPkr}) has been verified. AAHORA ${order.plan.toUpperCase()} (${order.billingCycle}) is now active.`,
+        text: isFreeCoupon
+          ? `Hi ${user.name}, your 100% free coupon ${order.couponCode || ''} was applied (Ref: ${order.referenceCode}, Total: Rs. 0). AAHORA ${order.plan.toUpperCase()} (${order.billingCycle}) is now active.`
+          : `Hi ${user.name}, your payment (Ref: ${order.referenceCode}, Amount: Rs. ${order.amountPkr}) has been verified. AAHORA ${order.plan.toUpperCase()} (${order.billingCycle}) is now active.`,
       });
     }
   }
@@ -2026,7 +2033,115 @@ async function startServer() {
     res.json({ orders });
   });
 
-  // Create a server-priced payment order for NayaPay / Raast QR checkout (with optional promotional coupon)
+  function evaluateCouponForOrder(
+    rawCouponInput: string,
+    userId: string,
+    plan: 'pro' | 'business',
+    baseUsd: number
+  ):
+    | { ok: false; error: string }
+    | {
+        ok: true;
+        code: string;
+        type: 'percentage' | 'fixed_usd';
+        value: number;
+        planRestriction: 'all' | 'pro' | 'business';
+        discountUsd: number;
+        amountUsd: number;
+        amountPkr: number;
+        isFree: boolean;
+      } {
+    const rawCoupon = rawCouponInput.trim().toUpperCase();
+    const coupon = store.coupons.find((c) => c.code === rawCoupon);
+    if (!coupon || !coupon.active) {
+      return { ok: false, error: 'Coupon code is invalid or inactive.' };
+    }
+    if (coupon.expiresAt && new Date(coupon.expiresAt).getTime() <= Date.now()) {
+      return { ok: false, error: 'This coupon code has expired.' };
+    }
+    if (coupon.usedCount >= coupon.maxUses) {
+      return { ok: false, error: 'This coupon has reached its redemption limit.' };
+    }
+    if (coupon.planRestriction !== 'all' && coupon.planRestriction !== plan) {
+      return {
+        ok: false,
+        error: `Coupon ${coupon.code} is only valid for ${coupon.planRestriction.toUpperCase()} plans.`,
+      };
+    }
+    const userRedemptions = store.paymentOrders.filter(
+      (o) => o.userId === userId && o.status === 'verified' && o.couponCode === coupon.code
+    ).length;
+    if (userRedemptions >= coupon.perUserLimit) {
+      return { ok: false, error: 'You have already used this coupon code.' };
+    }
+    const rawDiscount =
+      coupon.type === 'percentage'
+        ? Number(((baseUsd * coupon.value) / 100).toFixed(2))
+        : Number(coupon.value.toFixed(2));
+    const discountUsd = Number(Math.min(rawDiscount, baseUsd).toFixed(2));
+    const remainingUsd = Number((baseUsd - discountUsd).toFixed(2));
+    const isFree = remainingUsd <= 0;
+    const amountUsd = isFree ? 0 : Number(Math.max(0.5, remainingUsd).toFixed(2));
+    const amountPkr = isFree ? 0 : Math.max(1, Math.round(amountUsd * store.paymentSettings.pkrPerUsd));
+
+    return {
+      ok: true,
+      code: coupon.code,
+      type: coupon.type,
+      value: coupon.value,
+      planRestriction: coupon.planRestriction,
+      discountUsd: isFree ? baseUsd : discountUsd,
+      amountUsd,
+      amountPkr,
+      isFree,
+    };
+  }
+
+  // Preview/validate a promotional coupon (including 100% free launch-trial codes)
+  app.post('/api/payments/check-coupon', requireAuth, limitMiddleware(authLimiter), (req: AuthedRequest, res) => {
+    const parsed = z
+      .object({
+        couponCode: z.string().trim().min(1).max(32),
+        plan: z.enum(['pro', 'business']).default('pro'),
+        billingCycle: z.enum(['monthly', 'annual']).default('monthly'),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Enter a valid promo code.' });
+      return;
+    }
+    const planDef = store.plans.find((p) => p.id === parsed.data.plan);
+    if (!planDef) {
+      res.status(404).json({ error: 'Plan not found.' });
+      return;
+    }
+    const baseUsd =
+      parsed.data.billingCycle === 'monthly' ? planDef.priceMonthly : planDef.priceAnnual;
+    const result = evaluateCouponForOrder(
+      parsed.data.couponCode,
+      req.user!.id,
+      parsed.data.plan,
+      baseUsd
+    );
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json({
+      valid: true,
+      code: result.code,
+      type: result.type,
+      value: result.value,
+      planRestriction: result.planRestriction,
+      isFree: result.isFree,
+      originalUsd: baseUsd,
+      discountUsd: result.discountUsd,
+      finalUsd: result.amountUsd,
+      finalPkr: result.amountPkr,
+    });
+  });
+
+  // Create a server-priced payment order for NayaPay / Raast QR checkout (or instant free-trial coupon activation)
   app.post('/api/payments/create-intent', requireAuth, limitMiddleware(authLimiter), (req: AuthedRequest, res) => {
     const parsed = z
       .object({
@@ -2050,42 +2165,79 @@ async function startServer() {
 
     let appliedCouponCode: string | undefined;
     let discountUsd = 0;
+    let isFreeCouponActivation = false;
+    let amountUsd = baseUsd;
+    let amountPkr = Math.max(1, Math.round(amountUsd * store.paymentSettings.pkrPerUsd));
+
     const rawCoupon = (parsed.data.couponCode || '').trim().toUpperCase();
     if (rawCoupon) {
-      const coupon = store.coupons.find((c) => c.code === rawCoupon);
-      if (!coupon || !coupon.active) {
-        res.status(400).json({ error: 'Coupon code is invalid or inactive.' });
+      const evaluated = evaluateCouponForOrder(rawCoupon, req.user!.id, parsed.data.plan, baseUsd);
+      if (!evaluated.ok) {
+        res.status(400).json({ error: evaluated.error });
         return;
       }
-      if (coupon.expiresAt && new Date(coupon.expiresAt).getTime() <= Date.now()) {
-        res.status(400).json({ error: 'This coupon code has expired.' });
-        return;
-      }
-      if (coupon.usedCount >= coupon.maxUses) {
-        res.status(400).json({ error: 'This coupon has reached its redemption limit.' });
-        return;
-      }
-      if (coupon.planRestriction !== 'all' && coupon.planRestriction !== parsed.data.plan) {
-        res.status(400).json({ error: `Coupon ${coupon.code} is only valid for ${coupon.planRestriction.toUpperCase()} plans.` });
-        return;
-      }
-      const userRedemptions = store.paymentOrders.filter(
-        (o) => o.userId === req.user!.id && o.status === 'verified' && o.couponCode === coupon.code
-      ).length;
-      if (userRedemptions >= coupon.perUserLimit) {
-        res.status(400).json({ error: 'You have already used this coupon code.' });
-        return;
-      }
-      discountUsd =
-        coupon.type === 'percentage'
-          ? Number(((baseUsd * coupon.value) / 100).toFixed(2))
-          : Number(coupon.value.toFixed(2));
-      discountUsd = Math.min(discountUsd, Math.max(0, baseUsd - 0.5));
-      appliedCouponCode = coupon.code;
+      appliedCouponCode = evaluated.code;
+      discountUsd = evaluated.discountUsd;
+      amountUsd = evaluated.amountUsd;
+      amountPkr = evaluated.amountPkr;
+      isFreeCouponActivation = evaluated.isFree;
     }
 
-    const amountUsd = Number(Math.max(0.5, baseUsd - discountUsd).toFixed(2));
-    const amountPkr = Math.max(1, Math.round(amountUsd * store.paymentSettings.pkrPerUsd));
+    const paymentAccount = {
+      accountName: store.paymentSettings.accountName,
+      accountNumber: store.paymentSettings.accountNumber,
+      nayapayId: store.paymentSettings.nayapayId,
+      iban: store.paymentSettings.iban || NAYAPAY_BENEFICIARY_IBAN,
+      pkrPerUsd: store.paymentSettings.pkrPerUsd,
+      qrUrl: store.paymentSettings.qrUrl,
+    };
+
+    // Instant activation for 100% free launch-trial coupons (no bank transfer or TID required)
+    if (isFreeCouponActivation && appliedCouponCode) {
+      if (req.user!.plan === parsed.data.plan && req.user!.billingCycle === parsed.data.billingCycle) {
+        res.status(400).json({ error: `You are already on the ${parsed.data.plan.toUpperCase()} (${parsed.data.billingCycle}) plan.` });
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      const refCode = createOrderReferenceCode();
+      const order: StoredPaymentOrder = {
+        id: crypto.randomUUID(),
+        referenceCode: refCode,
+        userId: req.user!.id,
+        userEmail: req.user!.email,
+        userName: req.user!.name,
+        plan: parsed.data.plan,
+        billingCycle: parsed.data.billingCycle,
+        amountUsd: 0,
+        amountPkr: 0,
+        couponCode: appliedCouponCode,
+        discountUsd,
+        tid: `FREE-TRIAL-${refCode.replace(/^AAH-/, '')}`,
+        senderAccount: 'Promotional Free Trial',
+        paymentNote: `100% Free Launch Coupon (${appliedCouponCode})`,
+        status: 'awaiting_payment',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        expiresAt: nowIso,
+      };
+      store.paymentOrders.unshift(order);
+      if (store.paymentOrders.length > 500) store.paymentOrders.length = 500;
+      const updatedUser = activatePaidOrder(order, 'coupon');
+      addAudit(
+        req.user!.email,
+        'payment.free_coupon_activated',
+        `${order.referenceCode}:${order.plan}:${appliedCouponCode}`
+      );
+      saveStore(store);
+
+      res.status(201).json({
+        order: sanitizeOrderForUser(order),
+        activated: true,
+        user: sanitizeUser(updatedUser || req.user!),
+        paymentAccount,
+      });
+      return;
+    }
 
     // Reuse an existing active awaiting_payment order for same user+plan+cycle+amount+coupon if recent (< 12h)
     const now = Date.now();

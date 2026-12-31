@@ -236,13 +236,22 @@ export function buildPaymentVerifiedEmailHtml(order: StoredPaymentOrder, appUrl:
         </tr>`
       : '';
 
+  const isFreeCoupon = order.verifiedBy === 'coupon' || (order.amountPkr === 0 && Boolean(order.couponCode));
+  const receiptLabel = isFreeCoupon ? 'Free Trial Receipt' : 'Payment Receipt';
+  const statusLabel = isFreeCoupon ? '&#10003; Free Trial Active' : '&#10003; Verified &amp; Active';
+  const dateLabel = isFreeCoupon ? 'Activated On' : 'Verified On';
+  const totalLabel = isFreeCoupon ? 'Total Due' : 'Total Paid';
+  const totalDisplay = isFreeCoupon
+    ? `Rs. 0 <span style="font-size:11px;font-weight:600;color:#34D399;">(100% Free)</span>`
+    : `Rs. ${order.amountPkr.toLocaleString()} <span style="font-size:11px;font-weight:500;color:#A7A2B8;">($${order.amountUsd.toFixed(2)})</span>`;
+
   const bodyHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0C0A15" style="background-color:#0C0A15;border:1px solid rgba(52,211,153,0.28);border-radius:12px;overflow:hidden;">
       <tr>
         <td style="padding:18px 20px;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
             <tr>
-              <td style="padding:0 0 12px;border-bottom:1px solid rgba(255,255,255,0.08);font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#34D399;">Payment Receipt</td>
-              <td align="right" style="padding:0 0 12px;border-bottom:1px solid rgba(255,255,255,0.08);font-size:11px;font-weight:600;color:#34D399;">&#10003; Verified &amp; Active</td>
+              <td style="padding:0 0 12px;border-bottom:1px solid rgba(255,255,255,0.08);font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#34D399;">${receiptLabel}</td>
+              <td align="right" style="padding:0 0 12px;border-bottom:1px solid rgba(255,255,255,0.08);font-size:11px;font-weight:600;color:#34D399;">${statusLabel}</td>
             </tr>
             <tr>
               <td style="padding:10px 0 9px;border-bottom:1px solid rgba(255,255,255,0.06);color:#A7A2B8;font-size:13px;">Subscription Plan</td>
@@ -253,17 +262,17 @@ export function buildPaymentVerifiedEmailHtml(order: StoredPaymentOrder, appUrl:
               <td align="right" style="padding:9px 0;border-bottom:1px solid rgba(255,255,255,0.06);color:#F8F7FF;font-size:12px;font-family:'JetBrains Mono',Consolas,monospace;">${safeRef}</td>
             </tr>
             <tr>
-              <td style="padding:9px 0;border-bottom:1px solid rgba(255,255,255,0.06);color:#A7A2B8;font-size:13px;">Transaction ID</td>
+              <td style="padding:9px 0;border-bottom:1px solid rgba(255,255,255,0.06);color:#A7A2B8;font-size:13px;">${isFreeCoupon ? 'Activation Code' : 'Transaction ID'}</td>
               <td align="right" style="padding:9px 0;border-bottom:1px solid rgba(255,255,255,0.06);color:#F8F7FF;font-size:12px;font-family:'JetBrains Mono',Consolas,monospace;word-break:break-all;">${safeTid}</td>
             </tr>
             <tr>
-              <td style="padding:9px 0;border-bottom:1px solid rgba(255,255,255,0.06);color:#A7A2B8;font-size:13px;">Verified On</td>
+              <td style="padding:9px 0;border-bottom:1px solid rgba(255,255,255,0.06);color:#A7A2B8;font-size:13px;">${dateLabel}</td>
               <td align="right" style="padding:9px 0;border-bottom:1px solid rgba(255,255,255,0.06);color:#F8F7FF;font-size:13px;">${safeDate}</td>
             </tr>
             ${discountRow}
             <tr>
-              <td style="padding:12px 0 2px;color:#F8F7FF;font-size:14px;font-weight:600;">Total Paid</td>
-              <td align="right" style="padding:12px 0 2px;color:#A78BFA;font-size:16px;font-weight:700;font-family:'JetBrains Mono',Consolas,monospace;">Rs. ${order.amountPkr.toLocaleString()} <span style="font-size:11px;font-weight:500;color:#A7A2B8;">($${order.amountUsd.toFixed(2)})</span></td>
+              <td style="padding:12px 0 2px;color:#F8F7FF;font-size:14px;font-weight:600;">${totalLabel}</td>
+              <td align="right" style="padding:12px 0 2px;color:#A78BFA;font-size:16px;font-weight:700;font-family:'JetBrains Mono',Consolas,monospace;">${totalDisplay}</td>
             </tr>
           </table>
         </td>
@@ -271,11 +280,15 @@ export function buildPaymentVerifiedEmailHtml(order: StoredPaymentOrder, appUrl:
     </table>`;
 
   return buildAahoraEmailLayout({
-    preheader: `Payment verified! Your AAHORA ${order.plan.toUpperCase()} plan (${order.referenceCode}) is now active.`,
-    eyebrow: 'Payment Confirmed',
+    preheader: isFreeCoupon
+      ? `Your free coupon worked! AAHORA ${order.plan.toUpperCase()} (${order.referenceCode}) is now active.`
+      : `Payment verified! Your AAHORA ${order.plan.toUpperCase()} plan (${order.referenceCode}) is now active.`,
+    eyebrow: isFreeCoupon ? 'Launch Coupon Activated' : 'Payment Confirmed',
     eyebrowColor: '#34D399',
     title: `AAHORA ${order.plan.toUpperCase()} Plan Activated`,
-    lead: `Hi ${order.userName}, thank you for upgrading! Your payment has been confirmed and all ${order.plan.toUpperCase()} features and higher limits are unlocked immediately on your account.`,
+    lead: isFreeCoupon
+      ? `Hi ${order.userName}, your 100% free promotional coupon has been applied! All ${order.plan.toUpperCase()} features and higher limits are unlocked immediately on your account at zero cost.`
+      : `Hi ${order.userName}, thank you for upgrading! Your payment has been confirmed and all ${order.plan.toUpperCase()} features and higher limits are unlocked immediately on your account.`,
     bodyHtml,
     ctaLabel: 'Open My Dashboard',
     ctaUrl: `${baseUrl}/#/dashboard/billing`,

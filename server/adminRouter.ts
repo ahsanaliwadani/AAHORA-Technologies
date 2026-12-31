@@ -46,7 +46,7 @@ export interface AdminRouterContext {
   sanitizeUser: (u: StoredUser) => Omit<StoredUser, 'passwordHash'>;
   activatePaidOrder: (
     order: StoredPaymentOrder,
-    verifiedBy: 'gmail_apps_script' | 'admin',
+    verifiedBy: 'gmail_apps_script' | 'admin' | 'coupon',
     gmailEventId?: string
   ) => StoredUser | undefined;
   sendResendEmail: (payload: {
@@ -1254,9 +1254,20 @@ export function createAdminRouter(ctx: AdminRouterContext) {
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid coupon configuration.' });
       return;
     }
-    if (parsed.data.type === 'percentage' && parsed.data.value > 95) {
-      res.status(400).json({ error: 'Percentage discount cannot exceed 95%.' });
+    if (parsed.data.type === 'percentage' && parsed.data.value > 100) {
+      res.status(400).json({ error: 'Percentage discount cannot exceed 100%.' });
       return;
+    }
+    if (parsed.data.type === 'fixed_usd' && parsed.data.value > 10000) {
+      res.status(400).json({ error: 'Fixed USD discount cannot exceed $10,000.' });
+      return;
+    }
+    if (parsed.data.expiresAt) {
+      const expMs = new Date(parsed.data.expiresAt).getTime();
+      if (!Number.isFinite(expMs)) {
+        res.status(400).json({ error: 'Invalid expiration date.' });
+        return;
+      }
     }
     const normalizedCode = parsed.data.code.toUpperCase();
     if (store.coupons.some((c) => c.code === normalizedCode)) {

@@ -179,7 +179,7 @@ export interface StoredPaymentOrder {
   paymentNote: string;
   status: 'awaiting_payment' | 'submitted' | 'verified' | 'rejected' | 'expired' | 'refunded';
   matchedGmailEventId?: string;
-  verifiedBy?: 'gmail_apps_script' | 'admin';
+  verifiedBy?: 'gmail_apps_script' | 'admin' | 'coupon';
   verifiedAt?: string;
   rejectionReason?: string;
   refundReason?: string;

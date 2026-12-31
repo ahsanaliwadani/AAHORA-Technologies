@@ -331,7 +331,7 @@ export function BillingSection({
         <div>
           <h1 className="font-display text-xl sm:text-2xl font-bold">Promotional Coupons</h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--cc-muted)' }}>
-            Create percentage or USD discount codes verified automatically during NayaPay checkout.
+            Create percentage (up to 100% free trial) or USD discount codes verified automatically at checkout.
           </p>
         </div>
 
@@ -363,8 +363,22 @@ export function BillingSection({
           }}
           className="cc-card rounded-2xl p-5 space-y-4 text-xs"
         >
-          <div className="flex items-center gap-2 font-display text-sm font-bold">
-            <Tag className="w-4 h-4 text-[#A78BFA]" /> Create Coupon Code
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-display text-sm font-bold">
+              <Tag className="w-4 h-4 text-[#A78BFA]" /> Create Coupon Code
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setCouponType('percentage');
+                setCouponValue('100');
+                setCouponPerUser('1');
+                if (!couponCode.trim()) setCouponCode('LAUNCHFREE');
+              }}
+              className="cc-btn-secondary inline-flex items-center gap-1.5 px-3 h-7.5 rounded-lg text-[11px] font-semibold cursor-pointer text-emerald-600 dark:text-emerald-400"
+            >
+              100% Free Launch Trial Preset
+            </button>
           </div>
 
           <div className="cc-divider" />
@@ -408,11 +422,17 @@ export function BillingSection({
                 type="number"
                 step="0.01"
                 min={1}
+                max={couponType === 'percentage' ? 100 : 10000}
                 required
                 value={couponValue}
                 onChange={(e) => setCouponValue(e.target.value)}
                 className="cc-input w-full mt-1 h-9 px-3 rounded-xl font-mono text-xs"
               />
+              {couponType === 'percentage' && Number(couponValue) === 100 && (
+                <div className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1 font-medium">
+                  Activates plan instantly free — no payment required.
+                </div>
+              )}
             </div>
             <div>
               <label className="text-[11px]" style={{ color: 'var(--cc-muted)' }}>
@@ -512,7 +532,15 @@ export function BillingSection({
                     <tr key={c.id}>
                       <td className="py-3 px-4 font-mono font-bold text-[#A78BFA]">{c.code}</td>
                       <td className="py-3 px-4 font-mono tabular-nums">
-                        {c.type === 'percentage' ? `${c.value}% OFF` : `$${c.value} USD OFF`}
+                        {c.type === 'percentage' && c.value >= 100 ? (
+                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                            100% FREE TRIAL
+                          </span>
+                        ) : c.type === 'percentage' ? (
+                          `${c.value}% OFF`
+                        ) : (
+                          `$${c.value} USD OFF`
+                        )}
                       </td>
                       <td className="py-3 px-4 uppercase">{c.planRestriction}</td>
                       <td className="py-3 px-4 font-mono tabular-nums">
@@ -856,10 +884,21 @@ export function BillingSection({
                     )}
                   </td>
                   <td className="py-2.5 px-4 font-mono tabular-nums text-[#A78BFA]">
-                    Rs. {o.amountPkr.toLocaleString()}
-                    <div className="text-[10px]" style={{ color: 'var(--cc-muted)' }}>
-                      ${o.amountUsd} USD
-                    </div>
+                    {o.amountPkr === 0 && o.verifiedBy === 'coupon' ? (
+                      <>
+                        <span className="text-emerald-500 font-semibold">FREE</span>
+                        <div className="text-[10px]" style={{ color: 'var(--cc-muted)' }}>
+                          $0.00 trial
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        Rs. {o.amountPkr.toLocaleString()}
+                        <div className="text-[10px]" style={{ color: 'var(--cc-muted)' }}>
+                          ${o.amountUsd} USD
+                        </div>
+                      </>
+                    )}
                   </td>
                   <td className="py-2.5 px-4 font-mono">
                     {o.tid || '—'}

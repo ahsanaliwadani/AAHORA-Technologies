@@ -132,7 +132,7 @@ export interface PaymentOrder {
   paymentNote: string;
   status: PaymentOrderStatus;
   matchedGmailEventId?: string;
-  verifiedBy?: 'gmail_apps_script' | 'gateway' | 'admin';
+  verifiedBy?: 'gmail_apps_script' | 'gateway' | 'admin' | 'coupon';
   verifiedAt?: string;
   rejectionReason?: string;
   refundReason?: string;

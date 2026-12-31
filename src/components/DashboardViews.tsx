@@ -63,10 +63,88 @@ export function PricingView({
   const [checkoutOrder, setCheckoutOrder] = useState<PaymentOrder | null>(null);
   const [paymentAccount, setPaymentAccount] = useState<PaymentSettings | null>(null);
   const [couponInput, setCouponInput] = useState('');
+  const [checkingCoupon, setCheckingCoupon] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    isFree: boolean;
+    discountUsd: number;
+    finalUsd: number;
+    finalPkr: number;
+    planRestriction: 'all' | 'pro' | 'business';
+    billingCycle: 'monthly' | 'annual';
+    value: number;
+    type: 'percentage' | 'fixed_usd';
+  } | null>(null);
+  const [couponError, setCouponError] = useState('');
+  const [msgTone, setMsgTone] = useState<'info' | 'success' | 'error'>('info');
 
   useEffect(() => {
     api.getPaymentConfig().then(setPaymentAccount).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    setAppliedCoupon(null);
+    setCouponError('');
+  }, [cycle]);
+
+  const handleApplyCoupon = async (targetPlan: 'pro' | 'business' = 'pro') => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) {
+      setAppliedCoupon(null);
+      setCouponError('');
+      return;
+    }
+    if (!user) {
+      onNavigate({ page: 'auth', mode: 'register' });
+      return;
+    }
+    setCheckingCoupon(true);
+    setCouponError('');
+    setMsg('');
+    try {
+      const check = await api.checkCoupon(targetPlan, cycle, code);
+      setAppliedCoupon({
+        code: check.code,
+        isFree: check.isFree,
+        discountUsd: check.discountUsd,
+        finalUsd: check.finalUsd,
+        finalPkr: check.finalPkr,
+        planRestriction: check.planRestriction,
+        billingCycle: cycle,
+        value: check.value,
+        type: check.type,
+      });
+    } catch (err) {
+      // If code is restricted to business, automatically verify against business so users get smooth feedback
+      if (targetPlan === 'pro' && err instanceof Error && err.message.includes('BUSINESS')) {
+        try {
+          const bCheck = await api.checkCoupon('business', cycle, code);
+          setAppliedCoupon({
+            code: bCheck.code,
+            isFree: bCheck.isFree,
+            discountUsd: bCheck.discountUsd,
+            finalUsd: bCheck.finalUsd,
+            finalPkr: bCheck.finalPkr,
+            planRestriction: bCheck.planRestriction,
+            billingCycle: cycle,
+            value: bCheck.value,
+            type: bCheck.type,
+          });
+          setCheckingCoupon(false);
+          return;
+        } catch (bErr) {
+          setAppliedCoupon(null);
+          setCouponError(bErr instanceof Error ? bErr.message : 'Invalid promo code.');
+          setCheckingCoupon(false);
+          return;
+        }
+      }
+      setAppliedCoupon(null);
+      setCouponError(err instanceof Error ? err.message : 'Invalid promo code.');
+    } finally {
+      setCheckingCoupon(false);
+    }
+  };
 
   const selectPlan = async (planId: PlanTier) => {
     if (!user) {
@@ -75,17 +153,30 @@ export function PricingView({
     }
     setBusy(planId);
     setMsg('');
+    setCouponError('');
     try {
       if (planId === 'free') {
         const res = await api.changeSubscription('free', cycle);
         onUserUpdate(res.user);
+        setMsgTone('info');
         setMsg(res.note);
       } else {
         const res = await api.createPaymentIntent(planId, cycle, couponInput.trim() || undefined);
-        setCheckoutOrder(res.order);
-        setPaymentAccount(res.paymentAccount);
+        if (res.activated && res.user) {
+          onUserUpdate(res.user);
+          setAppliedCoupon(null);
+          setCouponInput('');
+          setMsgTone('success');
+          setMsg(
+            `Coupon ${res.order.couponCode || ''} applied! Your AAHORA ${planId.toUpperCase()} (${cycle}) free trial is now active — no payment required.`
+          );
+        } else {
+          setCheckoutOrder(res.order);
+          setPaymentAccount(res.paymentAccount);
+        }
       }
     } catch (err) {
+      setMsgTone('error');
       setMsg(err instanceof Error ? err.message : 'Unable to start checkout.');
     } finally {
       setBusy('');
@@ -114,18 +205,62 @@ export function PricingView({
               { id: 'annual', label: 'Annual · 2 months free' },
             ]}
           />
-          <input
-            value={couponInput}
-            onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-            placeholder="Promo code"
-            maxLength={32}
-            className="aa-field h-9.5 px-3.5 rounded-lg text-xs font-mono uppercase w-40"
-          />
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleApplyCoupon('pro');
+            }}
+            className="flex items-center gap-1.5"
+          >
+            <input
+              value={couponInput}
+              onChange={(e) => {
+                setCouponInput(e.target.value.toUpperCase());
+                setAppliedCoupon(null);
+                setCouponError('');
+              }}
+              placeholder="Promo code"
+              maxLength={32}
+              className="aa-field h-9.5 px-3.5 rounded-lg text-xs font-mono uppercase w-40"
+            />
+            <Button
+              type="submit"
+              variant="secondary"
+              size="sm"
+              loading={checkingCoupon}
+              disabled={!couponInput.trim()}
+            >
+              Apply
+            </Button>
+          </form>
         </div>
+
+        {couponError && (
+          <p className="mt-3 text-xs text-rose-500 font-medium">{couponError}</p>
+        )}
+        {appliedCoupon && (
+          <p className="mt-3 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+            {appliedCoupon.isFree
+              ? `${appliedCoupon.code} applied — 100% Free Trial ($0.00 / Rs. 0). Select your plan below to activate instantly.`
+              : `${appliedCoupon.code} applied — ${
+                  appliedCoupon.type === 'percentage'
+                    ? `${appliedCoupon.value}% OFF`
+                    : `$${appliedCoupon.value} USD OFF`
+                } (Rs. ${appliedCoupon.finalPkr.toLocaleString()} due after discount).`}
+          </p>
+        )}
       </div>
 
       {msg && (
-        <div className="max-w-2xl mx-auto px-4 py-3 rounded-lg border border-[var(--aa-primary)]/30 bg-[var(--aa-primary)]/10 text-xs text-[var(--aa-text)] text-center">
+        <div
+          className={`max-w-2xl mx-auto px-4 py-3 rounded-lg border text-xs text-center ${
+            msgTone === 'success'
+              ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-medium'
+              : msgTone === 'error'
+                ? 'border-rose-500/35 bg-rose-500/10 text-rose-600 dark:text-rose-300'
+                : 'border-[var(--aa-primary)]/30 bg-[var(--aa-primary)]/10 text-[var(--aa-text)]'
+          }`}
+        >
           {msg}
         </div>
       )}
@@ -199,16 +334,19 @@ export function PricingView({
               <Button
                 variant={highlight ? 'primary' : 'secondary'}
                 size="lg"
-                disabled={isCurrent}
+                disabled={isCurrent && user?.billingCycle === cycle}
                 loading={busy === p.id}
                 onClick={() => selectPlan(p.id)}
                 className="mt-8 w-full"
               >
-                {isCurrent
+                {isCurrent && user?.billingCycle === cycle
                   ? 'Current plan'
                   : p.id === 'free'
                     ? 'Switch to Free'
-                    : `Pay & activate ${p.name}`}
+                    : appliedCoupon?.isFree &&
+                        (appliedCoupon.planRestriction === 'all' || appliedCoupon.planRestriction === p.id)
+                      ? `Activate ${p.name} Free Trial`
+                      : `Pay & activate ${p.name}`}
               </Button>
             </div>
           );

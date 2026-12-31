@@ -678,13 +678,34 @@ export const api = {
 
   getPaymentConfig: () => request<PaymentSettings>('/api/payments/config'),
   getMyPayments: () => request<{ orders: PaymentOrder[] }>('/api/payments/my'),
+  checkCoupon: (plan: 'pro' | 'business', billingCycle: 'monthly' | 'annual', couponCode: string) =>
+    request<{
+      valid: boolean;
+      code: string;
+      type: 'percentage' | 'fixed_usd';
+      value: number;
+      planRestriction: 'all' | 'pro' | 'business';
+      isFree: boolean;
+      originalUsd: number;
+      discountUsd: number;
+      finalUsd: number;
+      finalPkr: number;
+    }>('/api/payments/check-coupon', {
+      method: 'POST',
+      body: JSON.stringify({ plan, billingCycle, couponCode }),
+    }),
   createPaymentIntent: (
     plan: 'pro' | 'business',
     billingCycle: 'monthly' | 'annual',
     couponCode?: string,
     paymentMethod?: PaymentOrder['paymentMethod']
   ) =>
-    request<{ order: PaymentOrder; paymentAccount: PaymentSettings }>('/api/payments/create-intent', {
+    request<{
+      order: PaymentOrder;
+      paymentAccount: PaymentSettings;
+      activated?: boolean;
+      user?: UserProfile;
+    }>('/api/payments/create-intent', {
       method: 'POST',
       body: JSON.stringify({
         plan,
