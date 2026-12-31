@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -56,6 +56,8 @@ interface ComingSoonScreenProps {
   settings?: Partial<SiteSettingsConfig>;
   onNavigate?: (r: AppRoute) => void;
   onPreviewWebsite?: () => void;
+  onAutoLaunch?: (launchAtIso: string) => void;
+  serverClockOffsetMs?: number;
   theme?: 'dark' | 'light';
   onToggleTheme?: () => void;
   previewMode?: boolean;
@@ -66,24 +68,31 @@ export function ComingSoonScreen({
   settings,
   onNavigate,
   onPreviewWebsite,
+  onAutoLaunch,
+  serverClockOffsetMs = 0,
   theme,
   onToggleTheme,
   previewMode = false,
   onClosePreview,
 }: ComingSoonScreenProps) {
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(() => Date.now() + serverClockOffsetMs);
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
+  const autoLaunchedForRef = useRef<string | null>(null);
 
   const launchAtIso = settings?.comingSoonLaunchAt || null;
-  const showCountdown = settings?.comingSoonShowCountdown !== false && Boolean(launchAtIso);
+  const showCountdown = Boolean(launchAtIso) && (settings?.comingSoonShowCountdown !== false || Boolean(onAutoLaunch));
+
+  useEffect(() => {
+    setNowMs(Date.now() + serverClockOffsetMs);
+  }, [serverClockOffsetMs]);
 
   useEffect(() => {
     if (!showCountdown) return;
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    const id = window.setInterval(() => setNowMs(Date.now() + serverClockOffsetMs), 500);
     return () => window.clearInterval(id);
-  }, [showCountdown]);
+  }, [showCountdown, serverClockOffsetMs]);
 
   useEffect(() => {
     if (!previewMode || !onClosePreview) return;
@@ -98,6 +107,18 @@ export function ComingSoonScreen({
     () => (showCountdown ? computeCountdown(launchAtIso, nowMs) : null),
     [showCountdown, launchAtIso, nowMs]
   );
+
+  const renderCountdown = Boolean(countdown) && settings?.comingSoonShowCountdown !== false;
+  const isFinalCountdown = Boolean(
+    countdown && !countdown.expired && countdown.days === 0 && countdown.hours === 0 && countdown.mins === 0 && countdown.secs <= 10
+  );
+
+  useEffect(() => {
+    if (previewMode || !onAutoLaunch || !launchAtIso || !countdown?.expired) return;
+    if (autoLaunchedForRef.current === launchAtIso) return;
+    autoLaunchedForRef.current = launchAtIso;
+    onAutoLaunch(launchAtIso);
+  }, [previewMode, onAutoLaunch, launchAtIso, countdown?.expired]);
 
   const badge = settings?.comingSoonBadge?.trim() || 'Pre-Launch Edition';
   const title = settings?.comingSoonTitle?.trim() || 'Something extraordinary is launching soon.';
@@ -280,19 +301,36 @@ export function ComingSoonScreen({
         )}
 
         {/* Signature Live Countdown Timer */}
-        {countdown && (
+        {renderCountdown && countdown && (
           <section
             aria-label="Launch countdown timer"
             className="mt-10 sm:mt-11 w-full max-w-2xl"
           >
             {countdown.expired ? (
-              <div className="py-5 border-y border-black/[0.08] dark:border-white/[0.1]">
-                <p className="font-display text-xl sm:text-2xl font-semibold text-[#5B3FE0] dark:text-[#C4B5FD]">
-                  Launch window has arrived — opening shortly.
+              <div className="py-6 border-y border-[#7654F6]/30 dark:border-[#A78BFA]/35 space-y-2">
+                <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#5B3FE0] dark:text-[#A78BFA]">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+                  Going Live
+                </div>
+                <p className="font-display text-xl sm:text-2xl font-semibold text-[#0F0D1A] dark:text-[#F8F7FF]">
+                  {previewMode
+                    ? 'Launch window reached — visitors auto-launch with full celebration.'
+                    : 'Launching live right now...'}
                 </p>
               </div>
             ) : (
-              <div className="py-6 sm:py-7 border-y border-black/[0.09] dark:border-white/[0.11]">
+              <div
+                className={`py-6 sm:py-7 border-y transition-colors duration-300 ${
+                  isFinalCountdown
+                    ? 'border-[#7654F6]/55 dark:border-[#F09BCB]/55'
+                    : 'border-black/[0.09] dark:border-white/[0.11]'
+                }`}
+              >
+                {isFinalCountdown && (
+                  <p className="mb-4 text-xs font-semibold uppercase tracking-widest text-[#7654F6] dark:text-[#F09BCB] animate-pulse">
+                    Final countdown — launching live automatically
+                  </p>
+                )}
                 <div className="grid grid-cols-4 divide-x divide-black/[0.08] dark:divide-white/[0.1]">
                   {[
                     { label: 'Days', value: countdown.days },
@@ -302,7 +340,11 @@ export function ComingSoonScreen({
                   ].map((unit) => (
                     <div key={unit.label} className="px-2 sm:px-5">
                       <div
-                        className="font-mono font-bold tabular-nums tracking-tight text-[#0F0D1A] dark:text-[#F8F7FF] leading-none"
+                        className={`font-mono font-bold tabular-nums tracking-tight leading-none transition-colors duration-300 ${
+                          isFinalCountdown
+                            ? 'text-[#7654F6] dark:text-[#F09BCB]'
+                            : 'text-[#0F0D1A] dark:text-[#F8F7FF]'
+                        }`}
                         style={{ fontSize: 'clamp(1.85rem, 5vw, 3.6rem)' }}
                       >
                         {String(unit.value).padStart(2, '0')}

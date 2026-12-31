@@ -644,7 +644,7 @@ test('Generated Apps Script enforces NayaPay DKIM verification, TID rules, subje
   assert.equal(postedPayloads.length, 2, 'checkPaymentEmails skips when lock is held');
   lockBusy = false;
 
-  const { extractTransactionIdFromText } = await import('../src/lib/paymentHelpers.ts');
+  const { extractTransactionIdFromText, tidDigitsMatchInSequence } = await import('../src/lib/paymentHelpers.ts');
   assert.equal(
     extractTransactionIdFromText(boldPlainBody, ['03346920422', 'PK09NAYA1234503346920422']),
     'TMICFBPK281227060811215038'
@@ -658,6 +658,51 @@ test('Generated Apps Script enforces NayaPay DKIM verification, TID rules, subje
   );
   assert.equal(extractTransactionIdFromText(instantBody, ['03346920422']), 'TMICFBPK281227060811215038');
   assert.equal(extractTransactionIdFromText('Rs. 1,387\n9988776655443322', ['03346920422']), '');
+
+  // Regression tests: spaced, 3-chunk wrapped, prefix-split, trailing punctuation, date-line anti-corruption, and HTML entities
+  const spacedRes = vm.runInContext(
+    `extractPaymentFields_('You got Rs. 1,387 from Ahsan 🎉', 'Amount Received Rs. 1,387\\nTransaction ID\\nTMICFBPK 281227060811215038\\n28 Dec 2026\\n03:10 PM', '')`,
+    ctx
+  ) as { tid: string; tidLast11: string };
+  assert.equal(spacedRes.tid, 'TMICFBPK281227060811215038');
+  assert.equal(spacedRes.tidLast11, '60811215038');
+
+  const threeChunkRes = vm.runInContext(
+    `extractPaymentFields_('You got Rs. 1,387 from Ahsan 🎉', 'Amount Received Rs. 1,387\\nTransaction ID\\nTMICFBPK281227\\n060811\\n215038\\n29-12-2026', '')`,
+    ctx
+  ) as { tid: string; tidLast11: string };
+  assert.equal(threeChunkRes.tid, 'TMICFBPK281227060811215038');
+  assert.equal(threeChunkRes.tidLast11, '60811215038');
+
+  const prefixSplitRes = vm.runInContext(
+    `extractPaymentFields_('You got Rs. 1,387 from Ahsan 🎉', 'Amount Received Rs. 1,387\\nTransaction ID:\\nTMICFBPK\\n281227060811215038\\n28Dec2026', '')`,
+    ctx
+  ) as { tid: string; tidLast11: string };
+  assert.equal(prefixSplitRes.tid, 'TMICFBPK281227060811215038');
+  assert.equal(prefixSplitRes.tidLast11, '60811215038');
+
+  const entityHtmlRes = vm.runInContext(
+    `extractPaymentFields_('Cha-Ching!', '', '<table><tr><td>Amount Received</td><td>Rs. 1,387</td></tr><tr><td>Transaction ID</td><td>TMICFBPK281227&#8204;060811&#x200d;215038.</td></tr></table>')`,
+    ctx
+  ) as { tid: string; tidLast11: string };
+  assert.equal(entityHtmlRes.tid, 'TMICFBPK281227060811215038');
+  assert.equal(entityHtmlRes.tidLast11, '60811215038');
+
+  assert.equal(
+    extractTransactionIdFromText('Transaction ID\nTMICFBPK281227060811215038\n29-12-2026\n03:10 PM', ['03346920422']),
+    'TMICFBPK281227060811215038'
+  );
+  assert.equal(
+    extractTransactionIdFromText('Transaction ID\nTMICFBPK\n281227060811215038\n28Dec2026', ['03346920422']),
+    'TMICFBPK281227060811215038'
+  );
+
+  // Sequence matching: last 11 digits, different prefix, contiguous 11+ digit slice, reject short/mismatch
+  assert.equal(tidDigitsMatchInSequence('60811215038', 'TMICFBPK281227060811215038'), true);
+  assert.equal(tidDigitsMatchInSequence('RA-281227060811215038', 'TMICFBPK281227060811215038'), true);
+  assert.equal(tidDigitsMatchInSequence('281227060811', 'TMICFBPK281227060811215038'), true);
+  assert.equal(tidDigitsMatchInSequence('0608112150', 'TMICFBPK281227060811215038'), false);
+  assert.equal(tidDigitsMatchInSequence('99999999999', 'TMICFBPK281227060811215038'), false);
 });
 
 test('AI Background Remover registry & matte refinement operations work accurately', async () => {

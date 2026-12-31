@@ -214,7 +214,12 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getGoogleAuthStatus: () =>
-    request<{ configured: boolean; authenticated: boolean; user: UserProfile | null }>('/auth/google/status'),
+    request<{
+      configured: boolean;
+      authenticated: boolean;
+      isAdminSession?: boolean;
+      user: UserProfile | null;
+    }>('/auth/google/status'),
   startGoogleAuthPopupUrl: (params: { mode?: 'login' | 'register'; redirect?: string }) => {
     const qs = new URLSearchParams({ format: 'json' });
     if (params.mode) qs.set('mode', params.mode);
@@ -247,7 +252,7 @@ export const api = {
       headers: gateKey ? { 'X-Admin-Gate': gateKey } : {},
     }),
   adminClaim: (passcode: string, email: string, gateKey?: string) =>
-    request<{ token: string; user: UserProfile }>('/api/admin/claim', {
+    request<{ token: string; isAdminSession?: boolean; user: UserProfile }>('/api/admin/claim', {
       method: 'POST',
       headers: gateKey ? { 'X-Admin-Gate': gateKey } : {},
       body: JSON.stringify({ passcode, email, gateKey }),

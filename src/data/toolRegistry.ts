@@ -119,7 +119,50 @@ export const TOOL_REGISTRY: ToolDefinition[] = [
   tool('pdf-to-jpg', 'PDF to JPG', 'pdf', 'Convert', 'Render every PDF page as crisp JPG images downloadable individually or as a ZIP.', 'FileImage', { popular: true }),
   tool('pdf-to-png', 'PDF to PNG', 'pdf', 'Convert', 'Export PDF pages as lossless PNG images at configurable DPI scale.', 'Image'),
   tool('jpg-to-pdf', 'Images to PDF', 'pdf', 'Convert', 'Convert JPG, PNG, and WebP images into a multi-page PDF with page size and margin controls.', 'FilePlus2', { popular: true }),
-  tool('watermark-pdf', 'Add PDF Watermark', 'pdf', 'Edit', 'Stamp diagonal or centered text watermarks with custom opacity, size, and color.', 'Stamp'),
+  tool(
+    'watermark-pdf',
+    'Add PDF Watermark',
+    'pdf',
+    'Edit',
+    'Stamp customizable text or PNG/JPG logo watermarks across multi-page PDFs with live preview, diagonal tiling, rotation, opacity, and page-range targeting.',
+    'Stamp',
+    {
+      popular: true,
+      isNew: true,
+      keywords: [
+        'pdf watermark',
+        'watermark pdf',
+        'logo watermark pdf',
+        'text watermark pdf',
+        'confidential stamp pdf',
+        'tiled watermark',
+        'multi-page pdf watermark',
+      ],
+      howTo: [
+        'Upload a single or multi-page PDF document from your device.',
+        'Choose Text or Image/Logo watermark mode, then tune presets, font, color, opacity, rotation, placement, and page scope.',
+        'Inspect the live multi-page preview and download the watermarked PDF instantly.',
+      ],
+    }
+  ),
+  tool(
+    'pdf-signer',
+    'Direct PDF Signer',
+    'pdf',
+    'Office & Docs',
+    'Upload any multi-page PDF, create a typed, drawn, or uploaded signature with optional date stamp, drag it into position on any page, and export a signed PDF.',
+    'PenTool',
+    {
+      popular: true,
+      isNew: true,
+      keywords: ['sign pdf', 'pdf signer', 'electronic signature', 'draw signature on pdf', 'add signature pdf', 'date stamp pdf'],
+      howTo: [
+        'Upload the PDF document you need to sign.',
+        'Create a signature by typing in cursive, drawing with mouse/touch, or uploading a PNG image.',
+        'Drag the signature onto the target page, adjust size or add a date stamp, and download the signed PDF.',
+      ],
+    }
+  ),
   tool('pdf-page-numbers', 'PDF Page Numbers', 'pdf', 'Edit', 'Insert sequential page numbering with prefix and position alignment across pages.', 'Hash'),
   tool('pdf-metadata', 'PDF Metadata Editor', 'pdf', 'Inspect', 'View and edit PDF Title, Author, Subject, Keywords, and document properties.', 'FileCog'),
   tool('pdf-crop', 'Crop PDF Margins', 'pdf', 'Edit', 'Trim uniform or custom point margins from all pages of a PDF document.', 'Crop'),
@@ -155,6 +198,8 @@ export const TOOL_REGISTRY: ToolDefinition[] = [
   tool('lorem-ipsum', 'Lorem Ipsum Generator', 'developer', 'Utilities', 'Generate clean placeholder paragraphs, sentences, or words for layouts.', 'AlignLeft'),
   tool('api-builder', 'API Request Builder', 'developer', 'Utilities', 'Send custom HTTP requests with methods, headers, and JSON bodies.', 'Send', { processing: 'server', isNew: true }),
   tool('http-status-ref', 'HTTP Status Reference', 'developer', 'Reference', 'Searchable reference of HTTP 1xx–5xx status codes, meanings, and usage notes.', 'BookOpen'),
+  tool('css-gradient-shadow', 'CSS Shadow & Gradient Studio', 'developer', 'Design', 'Design layered box shadows and smooth linear, radial, or conic gradients with live preview and instant CSS copy.', 'Sparkles', { isNew: true, keywords: ['css gradient', 'box shadow', 'shadow generator', 'gradient maker', 'ui design'] }),
+  tool('color-contrast-wcag', 'WCAG Color Contrast Checker', 'developer', 'Design', 'Audit foreground and background color pairs against WCAG AA and AAA accessibility ratios with live UI samples and quick contrast fixes.', 'Contrast', { isNew: true, keywords: ['wcag contrast', 'color contrast checker', 'accessibility checker', 'aa aaa contrast', 'a11y colors'] }),
 
   // === IMAGE TOOLS (FileForge) ===
   tool(
@@ -193,6 +238,13 @@ export const TOOL_REGISTRY: ToolDefinition[] = [
   tool('svg-to-png', 'SVG to PNG Converter', 'image', 'Convert', 'Rasterize SVG vector markup or files into high-DPI transparent PNGs.', 'FileImage'),
   tool('image-metadata', 'Image Format Analyzer', 'image', 'Inspect', 'Inspect dimensions, aspect ratio, color depth, MIME type, and file weight.', 'Info'),
   tool('image-color-picker', 'Image Color Picker', 'image', 'Inspect', 'Click anywhere on an uploaded image to sample exact HEX, RGB, and HSL values.', 'Pipette'),
+  tool('image-editor-pro', 'Photo Filter & Editor Studio', 'image', 'Edit', 'Edit photos in real time with brightness, contrast, saturation, blur, sepia, presets, rotation, text overlay, and before/after preview.', 'SlidersHorizontal', { popular: true, isNew: true, keywords: ['photo editor', 'image editor', 'filters', 'brightness contrast', 'photo retouch'] }),
+  tool('image-watermark', 'Image Watermark Studio', 'image', 'Edit', 'Stamp custom text or logo watermarks with opacity, rotation, corner placement, or diagonal tiling directly in your browser.', 'Stamp', { isNew: true, keywords: ['watermark photo', 'logo stamp', 'copyright watermark', 'image stamp'] }),
+  tool('name-signature-maker', 'Signature Generator & Pad', 'image', 'Office & Docs', 'Generate handwritten cursive signatures from any name or draw smoothly with mouse or touch, then export transparent PNG or SVG.', 'PenTool', { popular: true, isNew: true, keywords: ['signature generator', 'name signature', 'cursive signature', 'digital signature pad', 'transparent png signature', 'svg signature'] }),
+  tool('passport-photo-sheet', 'Passport Photo Sheet Maker', 'image', 'Photo Studio', 'Create exact-millimeter passport photos (Pakistan CNIC, US, UK, EU, India, Saudi, UAE) tiled on printable 4x6, 5x7, or A4 sheets with cut lines.', 'UserSquare2', { popular: true, isNew: true, keywords: ['passport photo', 'cnic photo', 'visa photo', 'photo sheet', 'a4 passport photos', 'id photo maker'] }),
+  tool('id-card-maker', 'ID & Visiting Card Maker', 'image', 'Office & Docs', 'Design print-ready business visiting cards and student or staff ID badges with custom photo, logo, vCard QR code, front/back preview, and PDF export.', 'CreditCard', { popular: true, isNew: true, keywords: ['visiting card maker', 'business card maker', 'id card maker', 'badge generator', 'vcard qr card'] }),
+  tool('meme-poster-maker', 'Meme & Quote Poster Maker', 'image', 'Creator Studio', 'Create crisp social memes, viral graphics, and styled quote posters with custom fonts, outline strokes, aspect ratios, and instant PNG download.', 'Image', { popular: true, isNew: true, keywords: ['meme generator', 'quote poster maker', 'social graphic', 'caption image', 'instagram quote card'] }),
+  tool('video-frame-extractor', 'Video Frame & Storyboard Extractor', 'image', 'Audio & Video', 'Scrub any local video file frame-by-frame to capture high-resolution PNG or JPG snapshots and export contact-sheet storyboards without uploading.', 'Film', { isNew: true, keywords: ['video frame extractor', 'video to image', 'storyboard maker', 'extract screenshot from video', 'contact sheet'] }),
 
   // === TEXT TOOLS ===
   tool('word-counter', 'Word & Character Counter', 'text', 'Analyze', 'Live word, character, sentence, paragraph, line count, and reading time estimates.', 'AlignLeft', { popular: true }),
@@ -206,6 +258,8 @@ export const TOOL_REGISTRY: ToolDefinition[] = [
   tool('html-to-markdown', 'HTML to Markdown', 'text', 'Convert', 'Strip HTML markup back into clean structured Markdown syntax.', 'FileText'),
   tool('slug-generator', 'URL Slug Generator', 'text', 'Transform', 'Generate clean SEO-friendly URL slugs with custom separator rules.', 'Link2'),
   tool('text-extractor', 'Email & URL Extractor', 'text', 'Analyze', 'Extract emails, URLs, numbers, or hashtags cleanly from raw text.', 'Search'),
+  tool('stylish-bio-fonts', 'Stylish Name & Bio Fonts', 'text', 'Fonts & Bio', 'Transform any name, gaming tag, or social bio into 22+ copy-ready Unicode font styles including cursive, bold, gothic, boxed, and small caps.', 'Sparkles', { popular: true, isNew: true, keywords: ['stylish fonts', 'bio fonts', 'instagram fonts', 'fancy text', 'unicode text generator', 'gaming name fonts'] }),
+  tool('text-to-speech', 'Text to Speech Reader', 'text', 'Audio', 'Listen to pasted articles, notes, or scripts aloud using built-in browser speech voices with pitch, speed, pause, and live highlighting controls.', 'Volume2', { isNew: true, keywords: ['text to speech', 'tts reader', 'read aloud', 'voice reader', 'speech synthesizer'] }),
 
   // === FILE CONVERTERS ===
   tool('txt-to-pdf', 'TXT to PDF Converter', 'converter', 'Documents', 'Format plain text documents into clean paginated PDF files with typography settings.', 'FileText'),
@@ -256,6 +310,14 @@ export const TOOL_REGISTRY: ToolDefinition[] = [
   tool('color-palette', 'Color Palette Generator', 'productivity', 'Design', 'Generate harmonious monochromatic, analogous, complementary, and triadic palettes.', 'Palette'),
   tool('utm-builder', 'UTM Campaign Builder', 'productivity', 'Marketing', 'Build clean tracked marketing URLs with utm_source, medium, campaign, term, and content.', 'Tag'),
   tool('invoice-number', 'Invoice Number Generator', 'productivity', 'Business', 'Generate sequential, prefix-formatted invoice IDs for billing workflows.', 'Receipt'),
+  tool('invoice-pdf-generator', 'Invoice PDF Generator', 'productivity', 'Business', 'Build clean multi-currency invoices with logo, dynamic line items, tax, discount, live preview, and instant PDF download.', 'Receipt', { popular: true, isNew: true, keywords: ['invoice generator', 'invoice pdf', 'billing receipt', 'pkr usd invoice', 'freelance invoice'] }),
+  tool('resume-builder', 'Resume & CV PDF Builder', 'productivity', 'Office & Docs', 'Create an ATS-friendly resume or CV with curated clean layouts, autosave, live preview, and instant formatted PDF export.', 'FileUser', { popular: true, isNew: true, keywords: ['resume builder', 'cv maker', 'ats resume', 'pdf resume', 'job application cv'] }),
+  tool('screen-camera-recorder', 'Screen, Camera & Voice Recorder', 'productivity', 'Audio & Video', 'Record your screen with mic audio, capture webcam photos and clips, or record voice audio with live waveform — 100% locally in your browser.', 'Video', { popular: true, isNew: true, keywords: ['screen recorder', 'webcam recorder', 'camera booth', 'voice recorder', 'audio recorder', 'webm recorder'] }),
+  tool('emi-calculator', 'EMI & Loan Calculator', 'productivity', 'Finance', 'Calculate monthly EMI payments, total interest, visual principal-vs-interest breakdown, and downloadable amortization schedule.', 'Calculator', { isNew: true, keywords: ['emi calculator', 'loan calculator', 'mortgage payment', 'interest calculator', 'amortization'] }),
+  tool('pomodoro-timer', 'Pomodoro Focus Timer', 'productivity', 'Time', 'Stay focused with configurable work and break intervals, chime alerts, ambient noise mixer, and live session tracking.', 'Timer', { isNew: true, keywords: ['pomodoro timer', 'focus timer', 'study timer', 'ambient noise', 'white noise', 'brown noise'] }),
+  tool('age-calculator', 'Age & Birthday Calculator', 'productivity', 'Time', 'Calculate exact age in years, months, days, and total hours lived with next birthday countdown, weekday born, and milestone dates.', 'Cake', { isNew: true, keywords: ['age calculator', 'birthday countdown', 'exact age', 'days alive calculator', 'date of birth'] }),
+  tool('typing-test', 'Typing Speed Test (WPM)', 'productivity', 'Skills', 'Measure typing speed in WPM and accuracy percentage in real time across timed drills with live character feedback and personal best tracking.', 'Keyboard', { popular: true, isNew: true, keywords: ['typing test', 'wpm test', 'typing speed', 'accuracy drill', 'words per minute'] }),
+  tool('spin-wheel', 'Spin Wheel Decision Picker', 'productivity', 'Utilities', 'Build custom color-coded prize or choice wheels with smooth physics spin, sound toggle, winner history, and quick item presets.', 'Disc', { isNew: true, keywords: ['spin wheel', 'random picker', 'decision wheel', 'prize spinner', 'wheel of names'] }),
 ];
 
 export const TOOL_BY_ID: Record<string, ToolDefinition> = Object.fromEntries(

@@ -120,6 +120,36 @@ export function extractDigitRunsLast11(text: string, excludeRawValues: string[] 
 }
 
 /**
+ * Extracts full unique numeric digit sequences (11+ digits, allowing internal spaces/hyphens)
+ * while excluding known receiver phone/IBAN numbers to prevent false matches.
+ */
+export function extractDigitRuns(text: string, excludeRawValues: string[] = []): string[] {
+  const excludedTails = new Set<string>();
+  for (const val of excludeRawValues) {
+    const tail = extractDigitsLast11(val);
+    if (tail) excludedTails.add(tail);
+    const stripped = (val || '').replace(/\D/g, '');
+    if (stripped.length >= 10) {
+      excludedTails.add(stripped.slice(-10));
+      if (stripped.startsWith('0') && stripped.length === 11) {
+        excludedTails.add(stripped);
+      }
+    }
+  }
+
+  const results = new Set<string>();
+  const matches = (text || '').match(/\d(?:[\d\s-]{9,46}\d)/g) || [];
+  for (const m of matches) {
+    const digits = m.replace(/\D/g, '');
+    if (digits.length < 11) continue;
+    const tail11 = digits.slice(-11);
+    if (excludedTails.has(tail11) || excludedTails.has(digits.slice(-10))) continue;
+    results.add(digits);
+  }
+  return Array.from(results);
+}
+
+/**
  * Checks whether a user-submitted TID matches a candidate TID from a payment alert.
  * Priority: exact trailing 11 numeric digits when both have >= 11 digits.
  */
@@ -129,6 +159,24 @@ export function tidMatchesByLast11(submittedTid: string, candidateTid: string): 
   if (subLast11 && candLast11) {
     return subLast11 === candLast11;
   }
+  return false;
+}
+
+/**
+ * Checks whether two TIDs share an exact contiguous numeric digit sequence of 11+ digits:
+ * - exact last 11 digits match, OR
+ * - one digit sequence (11+ digits) is contained verbatim inside the other, OR
+ * - either TID's trailing 11 digits appear in exact sequence inside the other TID's digits.
+ */
+export function tidDigitsMatchInSequence(submittedTid: string, candidateTid: string): boolean {
+  const subDigits = (submittedTid || '').replace(/\D/g, '');
+  const candDigits = (candidateTid || '').replace(/\D/g, '');
+  if (subDigits.length < 11 || candDigits.length < 11) return false;
+  const subLast11 = subDigits.slice(-11);
+  const candLast11 = candDigits.slice(-11);
+  if (subLast11 === candLast11) return true;
+  if (candDigits.includes(subDigits) || subDigits.includes(candDigits)) return true;
+  if (candDigits.includes(subLast11) || subDigits.includes(candLast11)) return true;
   return false;
 }
 
@@ -172,10 +220,22 @@ function isExcludedPaymentCandidate(candidate: string, excluded: Set<string>): b
   return false;
 }
 
+function isPaymentNoiseContinuation(chunk: string): boolean {
+  const up = (chunk || '').toUpperCase().replace(/[^A-Z0-9\-:]/g, '');
+  if (!up) return true;
+  if (/^PK\d{2}/.test(up) || /^AAH/.test(up)) return true;
+  if (/^(?:RS|PKR|AM|PM)/.test(up)) return true;
+  if (/\b(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\b/.test(up)) return true;
+  if (/^\d{1,2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\d{2,4}$/.test(up)) return true;
+  if (/^\d{1,2}:\d{2}/.test(up)) return true;
+  if (/^\d{1,2}-\d{1,2}-\d{4}$/.test(up) || /^\d{4}-\d{1,2}-\d{1,2}$/.test(up)) return true;
+  return false;
+}
+
 /**
  * Extracts the primary bank / wallet Transaction ID (e.g. TMICFBPK281227060811215038,
- * wrapped multi-line TMICFBPK2812270607926\n80374, NP-..., RAAST..., or numeric TIDs)
- * while strictly ignoring Raast ID / IBAN fields and receiver account numbers.
+ * wrapped multi-line TMICFBPK2812270607926\n80374, spaced TIDs, or NP-... / RAAST... IDs)
+ * while strictly ignoring Raast ID / IBAN fields, receiver account numbers, and date/time lines.
  */
 export function extractTransactionIdFromText(text: string, excludeRawValues: string[] = []): string {
   const clean = normalizePaymentAlertText(text);
@@ -183,39 +243,82 @@ export function extractTransactionIdFromText(text: string, excludeRawValues: str
 
   // Tier 1: Explicit label match (word boundary + non-consuming lookahead)
   const labelRe =
-    /\b(?:Transaction\s*(?:ID|No\.?|Number|Ref(?:erence)?)|Trx\s*(?:ID|No\.?)|Txn\s*(?:ID|No\.?)|Transfer\s*ID|Payment\s*ID|TID|RRN|STAN|Ref(?:erence)?\s*(?:ID|No\.?|Number|#))(?![\s/]*IBAN)[\s:*#_|\-\]\[]{0,16}(?=([\s\S]{1,200}))/gi;
+    /\b(?:Transaction\s*(?:ID|No\.?|Number|Ref(?:erence)?)|Trx\s*(?:ID|No\.?)|Txn\s*(?:ID|No\.?)|Transfer\s*ID|Payment\s*ID|TID|RRN|STAN|Ref(?:erence)?\s*(?:ID|No\.?|Number|#))(?![\s/]*IBAN)[\s:*#_|\-\]\[]{0,24}(?=([\s\S]{1,220}))/gi;
 
   let m: RegExpExecArray | null;
   while ((m = labelRe.exec(clean)) !== null) {
     const windowText = (m[1] || '')
       .split(
-        /\b(?:ADDITIONAL\s+INFORMATION|AMOUNT\s+DETAILS|TRANSACTION\s+DETAILS|SOURCE\s+ACC|SOURCE\s+BANK|RAAST\s+ID|DESTINATION|CHANNEL|VIEW\s+YOUR|SERVICE\s+FEE|TOTAL\s+AMOUNT|AMOUNT\s+RECEIVED|DATE|STATUS)\b/i
+        /\b(?:ADDITIONAL\s+INFORMATION|AMOUNT\s+DETAILS|TRANSACTION\s+DETAILS|SOURCE\s+ACC|SOURCE\s+BANK|RAAST\s+ID|DESTINATION|CHANNEL|VIEW\s+YOUR|SERVICE\s+FEE|TOTAL\s+AMOUNT|AMOUNT\s+RECEIVED|AMOUNT|RS\.?|PKR|DATE|TIME|STATUS|FROM|SENDER|NOTE|FEE)\b/i
       )[0]
       .trim();
     if (!windowText) continue;
 
     const lines = windowText
       .split(/\r?\n/)
-      .map((ln) => ln.replace(/^[\s:*#_\-\[\]()|]+|[\s:*#_\-\[\]()|]+$/g, '').trim())
+      .map((ln) => ln.replace(/^[\s:*#_\-\[\]()|.,;]+|[\s:*#_\-\[\]()|.,;]+$/g, '').trim())
       .filter(Boolean);
 
     let candidate = '';
+    let waitingForDigitsAfterPrefix = false;
+
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       if (!candidate) {
-        // Direct single token (e.g., TMICFBPK281227060811215038 or NP-2026...)
-        const firstTokenMatch = line.match(/^([A-Z0-9][A-Z0-9\-]{5,42})(?:\s|$)/i);
-        if (firstTokenMatch && /\d{4,}/.test(firstTokenMatch[1])) {
-          const tok = firstTokenMatch[1].toUpperCase();
-          if (!isExcludedPaymentCandidate(tok, excluded)) {
-            candidate = tok;
-            // If line ended cleanly at token boundary, check subsequent wrapped fragment on next line
-            if (line.length === tok.length) continue;
-            break;
+        const lineParts = line
+          .split(/\s+/)
+          .map((p) => p.replace(/^[^A-Za-z0-9\-]+|[^A-Za-z0-9\-]+$/g, '').toUpperCase())
+          .filter(Boolean);
+
+        if (lineParts.length > 0) {
+          const firstPart = lineParts[0];
+          if (/^[A-Z]{2,14}$/.test(firstPart)) {
+            let merged = firstPart;
+            let gotDigits = false;
+            for (let pi = 1; pi < lineParts.length; pi++) {
+              const lp = lineParts[pi].replace(/-/g, '');
+              if (/^\d{2,28}$/.test(lp) && !isPaymentNoiseContinuation(lineParts[pi]) && merged.length + lp.length <= 48) {
+                merged += lp;
+                gotDigits = true;
+              } else {
+                break;
+              }
+            }
+            if (gotDigits && /\d{6,}/.test(merged) && !isExcludedPaymentCandidate(merged, excluded)) {
+              candidate = merged;
+              if (lineParts.length === 1) continue;
+              break;
+            }
+            if (!gotDigits && lineParts.length === 1) {
+              candidate = firstPart;
+              waitingForDigitsAfterPrefix = true;
+              continue;
+            }
+          }
+
+          const firstTok = firstPart.replace(/-/g, '');
+          if (/^[A-Z0-9]{6,44}$/.test(firstTok) && /\d{4,}/.test(firstTok) && !isPaymentNoiseContinuation(firstPart)) {
+            let built = firstTok;
+            let consumedAll = true;
+            for (let pj = 1; pj < lineParts.length; pj++) {
+              const np = lineParts[pj].replace(/-/g, '');
+              if (/^\d{2,24}$/.test(np) && !isPaymentNoiseContinuation(lineParts[pj]) && built.length + np.length <= 48) {
+                built += np;
+              } else {
+                consumedAll = false;
+                break;
+              }
+            }
+            if (!isExcludedPaymentCandidate(built, excluded)) {
+              candidate = built;
+              if (consumedAll) continue;
+              break;
+            }
           }
         }
+
         // Space-separated numeric TID on one line (e.g., 2026 1228 98765432109)
-        if (/^[\d\-\s]{11,38}$/.test(line)) {
+        if (/^[\d\-\s]{11,40}$/.test(line)) {
           const compact = line.replace(/[\s\-]+/g, '');
           if (compact.length >= 11 && !isExcludedPaymentCandidate(compact, excluded)) {
             candidate = compact;
@@ -223,12 +326,19 @@ export function extractTransactionIdFromText(text: string, excludeRawValues: str
           }
         }
       } else {
-        // Append wrapped numeric/digit-bearing continuation (e.g., NayaPay "80374" on next line)
-        const nextChunk = line.replace(/\s+/g, '').toUpperCase();
-        if (
-          (/^\d{2,18}$/.test(nextChunk) || (/^[A-Z0-9\-]{2,18}$/.test(nextChunk) && /\d/.test(nextChunk))) &&
-          candidate.length + nextChunk.length <= 44
-        ) {
+        // Append only wrapped numeric digit continuations (never dates/times/amounts/IBANs)
+        const nextChunk = line.replace(/\s+/g, '').replace(/-/g, '').toUpperCase();
+        if (waitingForDigitsAfterPrefix) {
+          if (/^\d{6,30}$/.test(nextChunk) && !isPaymentNoiseContinuation(line)) {
+            candidate += nextChunk;
+            waitingForDigitsAfterPrefix = false;
+            continue;
+          }
+          candidate = '';
+          waitingForDigitsAfterPrefix = false;
+          continue;
+        }
+        if (/^\d{2,20}$/.test(nextChunk) && !isPaymentNoiseContinuation(line) && candidate.length + nextChunk.length <= 48) {
           candidate += nextChunk;
         } else {
           break;
@@ -236,18 +346,27 @@ export function extractTransactionIdFromText(text: string, excludeRawValues: str
       }
     }
 
-    if (candidate && !isExcludedPaymentCandidate(candidate, excluded)) {
+    if (waitingForDigitsAfterPrefix) {
+      candidate = '';
+    }
+    if (candidate && /\d{4,}/.test(candidate) && !isExcludedPaymentCandidate(candidate, excluded)) {
       return candidate;
     }
   }
 
   // Tier 2: High-confidence NayaPay / Raast prefixed IDs anywhere in text
-  // Matches e.g. TMICFBPK281227060811215038 or wrapped TMICFBPK2812270607926\n80374
-  const prefixedRe = /\b([A-Z]{4,12}\d{8,24})(?:[\r\n\s]{1,4}(\d{2,14}))?\b/g;
+  // Supports up to 3 wrapped numeric fragments across whitespace/newlines.
+  const prefixedRe = /\b([A-Z]{3,14}\d{6,26})(?:[\r\n\s\-]{1,4}(\d{2,18}))?(?:[\r\n\s\-]{1,4}(\d{2,18}))?\b/g;
   const upperClean = clean.toUpperCase();
   while ((m = prefixedRe.exec(upperClean)) !== null) {
-    const combined = `${m[1]}${m[2] || ''}`;
-    if (!isExcludedPaymentCandidate(combined, excluded) && combined.length <= 44) {
+    let combined = m[1];
+    if (m[2] && !isPaymentNoiseContinuation(m[2]) && combined.length + m[2].length <= 48) {
+      combined += m[2];
+      if (m[3] && !isPaymentNoiseContinuation(m[3]) && combined.length + m[3].length <= 48) {
+        combined += m[3];
+      }
+    }
+    if (!isExcludedPaymentCandidate(combined, excluded) && combined.length <= 48) {
       return combined;
     }
   }

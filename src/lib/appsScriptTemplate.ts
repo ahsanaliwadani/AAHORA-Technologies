@@ -135,11 +135,19 @@ function htmlToCleanText_(html) {
       .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')
       .replace(/<head[\\s\\S]*?<\\/head>/gi, ' ')
       .replace(/<wbr\\s*\\/?>/gi, '')
-      .replace(/&(?:zwnj|zwj|shy|#8203|#x200b|#65279);/gi, '')
+      .replace(/&(?:zwnj|zwj|shy|#8203|#8204|#8205|#173|#x200b|#x200c|#x200d|#65279|#xfeff|#xad);/gi, '')
       .replace(/<\\/?(?:p|div|tr|td|th|li|h[1-6]|table|section|article|header|footer)[^>]*>/gi, '\\n')
       .replace(/<br\\s*\\/?>/gi, '\\n')
       .replace(/<[^>]+>/g, '')
-      .replace(/&(?:nbsp|#160);/gi, ' ')
+      .replace(/&(?:nbsp|#160|#xa0);/gi, ' ')
+      .replace(/&#(\\d{1,5});/g, function (_, dec) {
+        const code = parseInt(dec, 10);
+        return code >= 32 && code <= 65535 ? String.fromCharCode(code) : '';
+      })
+      .replace(/&#x([0-9a-fA-F]{1,4});/g, function (_, hex) {
+        const code = parseInt(hex, 16);
+        return code >= 32 && code <= 65535 ? String.fromCharCode(code) : '';
+      })
       .replace(/&amp;/gi, '&')
       .replace(/&lt;/gi, '<')
       .replace(/&gt;/gi, '>')
@@ -164,6 +172,18 @@ function isExcludedCandidate_(candidate) {
   return false;
 }
 
+function isNoiseContinuation_(chunk) {
+  const up = String(chunk || '').toUpperCase().replace(/[^A-Z0-9\\-:]/g, '');
+  if (!up) return true;
+  if (/^PK\\d{2}/.test(up) || /^AAH/.test(up)) return true;
+  if (/^(?:RS|PKR|AM|PM)/.test(up)) return true;
+  if (/\\b(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\\b/.test(up)) return true;
+  if (/^\\d{1,2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\\d{2,4}$/.test(up)) return true;
+  if (/^\\d{1,2}:\\d{2}/.test(up)) return true;
+  if (/^\\d{1,2}-\\d{1,2}-\\d{4}$/.test(up) || /^\\d{4}-\\d{1,2}-\\d{1,2}$/.test(up)) return true;
+  return false;
+}
+
 /**
  * Extracts labelled or prefixed NayaPay Transaction IDs.
  * Returns empty string if no labelled or prefixed TID is present (sent for manual review).
@@ -173,36 +193,82 @@ function extractTidFromText_(haystack) {
 
   // Tier 1: Explicit Transaction ID label (word boundary + non-consuming lookahead)
   const labelRe =
-    /\\b(?:Transaction\\s*(?:ID|No\\.?|Number|Ref(?:erence)?)|Trx\\s*(?:ID|No\\.?)|Txn\\s*(?:ID|No\\.?)|Transfer\\s*ID|Payment\\s*ID|TID|RRN|STAN|Ref(?:erence)?\\s*(?:ID|No\\.?|Number|#))(?![\\s\\/]*IBAN)[\\s:*#_|\\-\\]\\[]{0,16}(?=([\\s\\S]{1,200}))/gi;
+    /\\b(?:Transaction\\s*(?:ID|No\\.?|Number|Ref(?:erence)?)|Trx\\s*(?:ID|No\\.?)|Txn\\s*(?:ID|No\\.?)|Transfer\\s*ID|Payment\\s*ID|TID|RRN|STAN|Ref(?:erence)?\\s*(?:ID|No\\.?|Number|#))(?![\\s\\/]*IBAN)[\\s:*#_|\\-\\]\\[]{0,24}(?=([\\s\\S]{1,220}))/gi;
 
   var m;
   while ((m = labelRe.exec(clean)) !== null) {
     const windowText = (m[1] || '')
-      .split(/\\b(?:ADDITIONAL\\s+INFORMATION|AMOUNT\\s+DETAILS|TRANSACTION\\s+DETAILS|SOURCE\\s+ACC|SOURCE\\s+BANK|RAAST\\s+ID|DESTINATION|CHANNEL|VIEW\\s+YOUR|SERVICE\\s+FEE|TOTAL\\s+AMOUNT|AMOUNT\\s+RECEIVED|DATE|STATUS)\\b/i)[0]
+      .split(/\\b(?:ADDITIONAL\\s+INFORMATION|AMOUNT\\s+DETAILS|TRANSACTION\\s+DETAILS|SOURCE\\s+ACC|SOURCE\\s+BANK|RAAST\\s+ID|DESTINATION|CHANNEL|VIEW\\s+YOUR|SERVICE\\s+FEE|TOTAL\\s+AMOUNT|AMOUNT\\s+RECEIVED|AMOUNT|RS\\.?|PKR|DATE|TIME|STATUS|FROM|SENDER|NOTE|FEE)\\b/i)[0]
       .trim();
     if (!windowText) continue;
 
     const blockLines = windowText
       .split(/\\r?\\n/)
       .map(function (s) {
-        return s.replace(/^[\\s:*#_\\-\\[\\]()|]+|[\\s:*#_\\-\\[\\]()|]+$/g, '').trim();
+        return s.replace(/^[\\s:*#_\\-\\[\\]()|.,;]+|[\\s:*#_\\-\\[\\]()|.,;]+$/g, '').trim();
       })
       .filter(Boolean);
 
     var candidate = '';
+    var waitingForDigitsAfterPrefix = false;
+
     for (var bi = 0; bi < blockLines.length; bi++) {
       var line = blockLines[bi];
       if (!candidate) {
-        var firstTok = line.match(/^([A-Z0-9][A-Z0-9\\-]{5,42})(?:\\s|$)/i);
-        if (firstTok && /\\d{4,}/.test(firstTok[1])) {
-          var tok = firstTok[1].toUpperCase();
-          if (!isExcludedCandidate_(tok)) {
-            candidate = tok;
-            if (line.length === tok.length) continue;
-            break;
+        // Handle same-line spaced/hyphenated TID parts (e.g. "TMICFBPK 281227060811215038" or "TMICFBPK281227 060811215038")
+        var lineParts = line.split(/\\s+/).map(function (p) {
+          return p.replace(/^[^A-Za-z0-9\\-]+|[^A-Za-z0-9\\-]+$/g, '').toUpperCase();
+        }).filter(Boolean);
+
+        if (lineParts.length > 0) {
+          var firstPart = lineParts[0];
+          if (/^[A-Z]{2,14}$/.test(firstPart)) {
+            // Pure letter prefix on this line; check next token(s) on same or next line
+            var merged = firstPart;
+            var gotDigits = false;
+            for (var pi = 1; pi < lineParts.length; pi++) {
+              var lp = lineParts[pi].replace(/\\-/g, '');
+              if (/^\\d{2,28}$/.test(lp) && !isNoiseContinuation_(lineParts[pi]) && merged.length + lp.length <= 48) {
+                merged += lp;
+                gotDigits = true;
+              } else {
+                break;
+              }
+            }
+            if (gotDigits && /\\d{6,}/.test(merged) && !isExcludedCandidate_(merged)) {
+              candidate = merged;
+              if (lineParts.length === 1) continue;
+              break;
+            }
+            if (!gotDigits && lineParts.length === 1) {
+              candidate = firstPart;
+              waitingForDigitsAfterPrefix = true;
+              continue;
+            }
+          }
+
+          var firstTok = firstPart.replace(/\\-/g, '');
+          if (/^[A-Z0-9]{6,44}$/.test(firstTok) && /\\d{4,}/.test(firstTok) && !isNoiseContinuation_(firstPart)) {
+            var built = firstTok;
+            var consumedAll = true;
+            for (var pj = 1; pj < lineParts.length; pj++) {
+              var np = lineParts[pj].replace(/\\-/g, '');
+              if (/^\\d{2,24}$/.test(np) && !isNoiseContinuation_(lineParts[pj]) && built.length + np.length <= 48) {
+                built += np;
+              } else {
+                consumedAll = false;
+                break;
+              }
+            }
+            if (!isExcludedCandidate_(built)) {
+              candidate = built;
+              if (consumedAll) continue;
+              break;
+            }
           }
         }
-        if (/^[\\d\\-\\s]{11,38}$/.test(line)) {
+
+        if (/^[\\d\\-\\s]{11,40}$/.test(line)) {
           var compact = line.replace(/[\\s\\-]+/g, '');
           if (compact.length >= 11 && !isExcludedCandidate_(compact)) {
             candidate = compact;
@@ -210,11 +276,19 @@ function extractTidFromText_(haystack) {
           }
         }
       } else {
-        var nextChunk = line.replace(/\\s+/g, '').toUpperCase();
-        if (
-          (/^\\d{2,18}$/.test(nextChunk) || (/^[A-Z0-9\\-]{2,18}$/.test(nextChunk) && /\\d/.test(nextChunk))) &&
-          candidate.length + nextChunk.length <= 44
-        ) {
+        // Only merge wrapped numeric digit continuations onto the TID (never dates/times/amounts/IBANs!)
+        var nextChunk = line.replace(/\\s+/g, '').replace(/\\-/g, '').toUpperCase();
+        if (waitingForDigitsAfterPrefix) {
+          if (/^\\d{6,30}$/.test(nextChunk) && !isNoiseContinuation_(line)) {
+            candidate += nextChunk;
+            waitingForDigitsAfterPrefix = false;
+            continue;
+          }
+          candidate = '';
+          waitingForDigitsAfterPrefix = false;
+          continue;
+        }
+        if (/^\\d{2,20}$/.test(nextChunk) && !isNoiseContinuation_(line) && candidate.length + nextChunk.length <= 48) {
           candidate += nextChunk;
         } else {
           break;
@@ -222,17 +296,27 @@ function extractTidFromText_(haystack) {
       }
     }
 
-    if (candidate && !isExcludedCandidate_(candidate)) {
+    if (waitingForDigitsAfterPrefix) {
+      candidate = '';
+    }
+    if (candidate && /\\d{4,}/.test(candidate) && !isExcludedCandidate_(candidate)) {
       return candidate;
     }
   }
 
   // Tier 2: Direct NayaPay / Raast prefixed alphanumeric ID anywhere (e.g. TMICFBPK281227060811215038)
-  const prefixedRe = /\\b([A-Z]{4,12}\\d{8,24})(?:[\\r\\n\\s]{1,4}(\\d{2,14}))?\\b/g;
+  // Supports up to 3 wrapped numeric fragments across whitespace/newlines.
+  const prefixedRe = /\\b([A-Z]{3,14}\\d{6,26})(?:[\\r\\n\\s\\-]{1,4}(\\d{2,18}))?(?:[\\r\\n\\s\\-]{1,4}(\\d{2,18}))?\\b/g;
   const upperClean = clean.toUpperCase();
   while ((m = prefixedRe.exec(upperClean)) !== null) {
-    var combined = m[1] + (m[2] || '');
-    if (!isExcludedCandidate_(combined) && combined.length <= 44) {
+    var combined = m[1];
+    if (m[2] && !isNoiseContinuation_(m[2]) && combined.length + m[2].length <= 48) {
+      combined += m[2];
+      if (m[3] && !isNoiseContinuation_(m[3]) && combined.length + m[3].length <= 48) {
+        combined += m[3];
+      }
+    }
+    if (!isExcludedCandidate_(combined) && combined.length <= 48) {
       return combined;
     }
   }
@@ -243,6 +327,12 @@ function extractTidFromText_(haystack) {
 function pickBestTid_(tidA, tidB) {
   if (!tidA) return tidB || '';
   if (!tidB) return tidA || '';
+  const digitsA = String(tidA).replace(/\\D/g, '').length;
+  const digitsB = String(tidB).replace(/\\D/g, '').length;
+  // Prefer complete (11+ digit) TIDs over truncated fragments
+  if (digitsB >= 11 && digitsA < 11) return tidB;
+  if (digitsA >= 11 && digitsB < 11) return tidA;
+  if (digitsB !== digitsA) return digitsB > digitsA ? tidB : tidA;
   const aHasLetters = /[A-Z]/i.test(tidA);
   const bHasLetters = /[A-Z]/i.test(tidB);
   if (bHasLetters && !aHasLetters) return tidB;

@@ -10,7 +10,7 @@ import type {
   StudioTextEdit,
   StudioToolMode,
 } from '../types/toolnova';
-import { base64ToBytes, bytesToBase64, hexToPdfRgb } from './pdfOperations';
+import { base64ToBytes, bytesToBase64, hexToPdfRgb, stampWatermarkOnPdfDoc } from './pdfOperations';
 
 const DB_NAME = 'toolnova-pdf-studio';
 const STORE_DOCS = 'documents';
@@ -990,22 +990,6 @@ export const useStudioStore = create<StudioState>((set, get) => {
           }
         }
 
-        // Document-level watermark
-        if (doc.watermark.enabled && doc.watermark.text.trim()) {
-          const wText = doc.watermark.text.trim();
-          const wSize = doc.watermark.fontSize || 48;
-          const tw = fontCache.HelveticaBold.widthOfTextAtSize(wText, wSize);
-          pdfPage.drawText(wText, {
-            x: Math.max(20, (pageW - tw * 0.7) / 2),
-            y: pageH / 2 - 20,
-            size: wSize,
-            font: fontCache.HelveticaBold,
-            color: hexToPdfRgb(doc.watermark.color || '#7654F6'),
-            opacity: Math.max(0.05, Math.min(1, doc.watermark.opacity)),
-            rotate: degrees(35),
-          });
-        }
-
         // Document-level page numbering
         if (doc.pageNumbers.enabled) {
           const label = `${doc.pageNumbers.prefix}${idx + 1} / ${targetPages.length}`;
@@ -1014,6 +998,30 @@ export const useStudioStore = create<StudioState>((set, get) => {
           const x = doc.pageNumbers.position === 'bottom-center' ? (pageW - tw) / 2 : pageW - tw - 30;
           const y = doc.pageNumbers.position === 'top-right' ? pageH - 28 : 22;
           pdfPage.drawText(label, { x, y, size: fs, font: fontCache.Helvetica, color: rgb(0.3, 0.34, 0.42) });
+        }
+      }
+
+      // Document-level advanced watermark (text or image, positioned or tiled, multi-page scope)
+      if (doc.watermark.enabled) {
+        const wmMode = doc.watermark.mode || 'text';
+        const hasPayload =
+          wmMode === 'image' ? Boolean(doc.watermark.imageDataUrl) : Boolean(doc.watermark.text.trim());
+        if (hasPayload) {
+          await stampWatermarkOnPdfDoc(outDoc, {
+            mode: wmMode,
+            text: doc.watermark.text,
+            opacity: doc.watermark.opacity,
+            fontSize: doc.watermark.fontSize || 48,
+            color: doc.watermark.color || '#7654F6',
+            angle: doc.watermark.angle ?? 35,
+            position: doc.watermark.position || 'center',
+            fontFamily: doc.watermark.fontFamily || 'Helvetica',
+            imageDataUrl: doc.watermark.imageDataUrl || null,
+            imageScale: doc.watermark.imageScale ?? 0.35,
+            pageScope: doc.watermark.pageScope || 'all',
+            pageRange: doc.watermark.pageRange || '',
+            tileDensity: doc.watermark.tileDensity ?? 3,
+          });
         }
       }
 

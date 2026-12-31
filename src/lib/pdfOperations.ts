@@ -119,22 +119,175 @@ export async function watermarkPdf(
   buf: ArrayBuffer,
   options: { text: string; opacity: number; fontSize: number; color: string; angle: number }
 ): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(buf);
-  const font = await doc.embedFont(StandardFonts.HelveticaBold);
-  const color = hexToPdfRgb(options.color);
-  for (const page of doc.getPages()) {
-    const { width, height } = page.getSize();
-    const textWidth = font.widthOfTextAtSize(options.text, options.fontSize);
-    page.drawText(options.text, {
-      x: Math.max(20, (width - textWidth * Math.cos((options.angle * Math.PI) / 180)) / 2),
-      y: height / 2,
-      size: options.fontSize,
-      font,
-      color,
-      opacity: Math.max(0.05, Math.min(1, options.opacity)),
-      rotate: degrees(options.angle),
-    });
+  return watermarkPdfAdvanced(buf, {
+    mode: 'text',
+    text: options.text,
+    opacity: options.opacity,
+    fontSize: options.fontSize,
+    color: options.color,
+    angle: options.angle,
+    position: 'center',
+    fontFamily: 'Helvetica',
+    pageScope: 'all',
+  });
+}
+
+export interface PdfWatermarkOptions {
+  mode: 'text' | 'image';
+  text: string;
+  opacity: number;
+  fontSize: number;
+  color: string;
+  angle: number;
+  position: 'center' | 'tiled' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+  fontFamily?: 'Helvetica' | 'Times' | 'Courier';
+  imageDataUrl?: string | null;
+  imageScale?: number; // 0.1 - 0.95 fraction of page width
+  pageScope?: 'all' | 'odd' | 'even' | 'first' | 'custom';
+  pageRange?: string;
+  tileDensity?: number; // 2 - 4 columns
+}
+
+export function shouldWatermarkPage(
+  pageIndexZeroBased: number,
+  totalPages: number,
+  scope: PdfWatermarkOptions['pageScope'] = 'all',
+  customRange = ''
+): boolean {
+  if (scope === 'odd') return (pageIndexZeroBased + 1) % 2 === 1;
+  if (scope === 'even') return (pageIndexZeroBased + 1) % 2 === 0;
+  if (scope === 'first') return pageIndexZeroBased === 0;
+  if (scope === 'custom') {
+    const idxs = parsePageRange(customRange, totalPages);
+    return idxs.includes(pageIndexZeroBased);
   }
+  return true;
+}
+
+export async function stampWatermarkOnPdfDoc(
+  doc: PDFDocument,
+  options: PdfWatermarkOptions,
+  targetPageIndices?: number[]
+): Promise<void> {
+  const pages = doc.getPages();
+  const total = pages.length;
+  if (!total) return;
+
+  const opacity = Math.max(0.05, Math.min(1, options.opacity ?? 0.25));
+  const angle = options.angle ?? 35;
+  const rad = (angle * Math.PI) / 180;
+  const position = options.position || 'center';
+
+  const pickPages = pages.map((page, idx) => ({ page, idx })).filter(({ idx }) => {
+    if (targetPageIndices && !targetPageIndices.includes(idx)) return false;
+    return shouldWatermarkPage(idx, total, options.pageScope, options.pageRange);
+  });
+  if (!pickPages.length) return;
+
+  if (options.mode === 'image' && options.imageDataUrl) {
+    const isJpeg =
+      options.imageDataUrl.startsWith('data:image/jpeg') ||
+      options.imageDataUrl.startsWith('data:image/jpg');
+    const b64 = options.imageDataUrl.split(',')[1];
+    if (!b64) return;
+    const imgBytes = base64ToBytes(b64);
+    const embedded = isJpeg ? await doc.embedJpg(imgBytes) : await doc.embedPng(imgBytes);
+    const aspect = embedded.height > 0 ? embedded.width / embedded.height : 1;
+    const scaleFrac = Math.max(0.08, Math.min(0.95, options.imageScale ?? 0.35));
+
+    for (const { page } of pickPages) {
+      const { width, height } = page.getSize();
+      const baseW = position === 'tiled' ? width * Math.min(scaleFrac, 0.28) : width * scaleFrac;
+      const drawW = Math.max(24, baseW);
+      const drawH = drawW / Math.max(0.1, aspect);
+
+      const drawAt = (cx: number, cy: number) => {
+        // Rotate around center of image
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        const x = cx - (drawW / 2) * cos + (drawH / 2) * sin;
+        const y = cy - (drawW / 2) * sin - (drawH / 2) * cos;
+        page.drawImage(embedded, { x, y, width: drawW, height: drawH, opacity, rotate: degrees(angle) });
+      };
+
+      if (position === 'tiled') {
+        const cols = Math.max(2, Math.min(4, Math.round(options.tileDensity ?? 3)));
+        const rows = Math.max(2, Math.min(5, Math.round(cols * (height / width))));
+        for (let r = 0; r < rows; r += 1) {
+          for (let c = 0; c < cols; c += 1) {
+            drawAt(((c + 0.5) / cols) * width, ((r + 0.5) / rows) * height);
+          }
+        }
+      } else if (position === 'top-left') {
+        drawAt(drawW / 2 + 28, height - drawH / 2 - 28);
+      } else if (position === 'top-right') {
+        drawAt(width - drawW / 2 - 28, height - drawH / 2 - 28);
+      } else if (position === 'bottom-left') {
+        drawAt(drawW / 2 + 28, drawH / 2 + 28);
+      } else if (position === 'bottom-right') {
+        drawAt(width - drawW / 2 - 28, drawH / 2 + 28);
+      } else {
+        drawAt(width / 2, height / 2);
+      }
+    }
+    return;
+  }
+
+  // Text watermark mode
+  const cleanText = (options.text || '').replace(/[^\x20-\x7E\xA0-\xFF]/g, '').trim();
+  if (!cleanText) return;
+  const fontEnum =
+    options.fontFamily === 'Times'
+      ? StandardFonts.TimesRomanBold
+      : options.fontFamily === 'Courier'
+        ? StandardFonts.CourierBold
+        : StandardFonts.HelveticaBold;
+  const font = await doc.embedFont(fontEnum);
+  const color = hexToPdfRgb(options.color || '#7654F6');
+
+  for (const { page } of pickPages) {
+    const { width, height } = page.getSize();
+    const size = Math.max(10, Math.min(160, options.fontSize || 48));
+    const drawSize = position === 'tiled' ? Math.max(12, Math.min(size, 42)) : size;
+    const tw = font.widthOfTextAtSize(cleanText, drawSize);
+    const th = drawSize * 0.72;
+
+    const drawAt = (cx: number, cy: number) => {
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const x = cx - (tw / 2) * cos + (th / 2) * sin;
+      const y = cy - (tw / 2) * sin - (th / 2) * cos;
+      page.drawText(cleanText, { x, y, size: drawSize, font, color, opacity, rotate: degrees(angle) });
+    };
+
+    if (position === 'tiled') {
+      const cols = Math.max(2, Math.min(4, Math.round(options.tileDensity ?? 3)));
+      const rows = Math.max(2, Math.min(5, Math.round(cols * (height / width))));
+      for (let r = 0; r < rows; r += 1) {
+        for (let c = 0; c < cols; c += 1) {
+          drawAt(((c + 0.5) / cols) * width, ((r + 0.5) / rows) * height);
+        }
+      }
+    } else if (position === 'top-left') {
+      drawAt(tw / 2 + 32, height - drawSize - 24);
+    } else if (position === 'top-right') {
+      drawAt(width - tw / 2 - 32, height - drawSize - 24);
+    } else if (position === 'bottom-left') {
+      drawAt(tw / 2 + 32, drawSize + 24);
+    } else if (position === 'bottom-right') {
+      drawAt(width - tw / 2 - 32, drawSize + 24);
+    } else {
+      drawAt(width / 2, height / 2);
+    }
+  }
+}
+
+export async function watermarkPdfAdvanced(
+  buf: ArrayBuffer,
+  options: PdfWatermarkOptions
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(buf);
+  await stampWatermarkOnPdfDoc(doc, options);
   return doc.save({ useObjectStreams: true });
 }
 

@@ -9,6 +9,7 @@ import {
   Eye,
   KeyRound,
   Maximize2,
+  PartyPopper,
   Rocket,
   Search,
   ShieldCheck,
@@ -18,6 +19,7 @@ import {
 import { api } from '../../lib/api';
 import type { SiteSettingsConfig, WaitlistSubscriber } from '../../types/toolnova';
 import { ComingSoonScreen } from '../ComingSoonScreen';
+import { LaunchCelebration } from '../LaunchCelebration';
 import { safePublicImage } from '../SiteOverlays';
 import { ImageField } from './ImageField';
 
@@ -105,6 +107,7 @@ export function ComingSoonManagerTab({
 }: ComingSoonManagerTabProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [fullPreviewOpen, setFullPreviewOpen] = useState(false);
+  const [celebrationPreviewOpen, setCelebrationPreviewOpen] = useState(false);
   const [subscribers, setSubscribers] = useState<WaitlistSubscriber[]>([]);
   const [loadingList, setLoadingList] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -328,6 +331,16 @@ export function ComingSoonManagerTab({
                 className="cc-input w-full mt-1 h-9.5 px-3 rounded-xl font-mono"
               />
               <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = new Date(Date.now() + 3_600_000);
+                    setDraft((p) => ({ ...p, comingSoonLaunchAt: target.toISOString() }));
+                  }}
+                  className="px-2 py-0.5 rounded-md cc-elevated text-[10px] font-mono cursor-pointer hover:opacity-80"
+                >
+                  +1h
+                </button>
                 {[
                   { label: '+7d', days: 7 },
                   { label: '+14d', days: 14 },
@@ -352,6 +365,14 @@ export function ComingSoonManagerTab({
                   </button>
                 )}
               </div>
+              <p className="text-[10.5px] mt-1.5 leading-relaxed" style={{ color: 'var(--cc-muted)' }}>
+                When this countdown reaches zero, the website automatically launches live and plays a full celebration for visitors.
+              </p>
+              {draft.comingSoonMode && previewCountdown?.expired && (
+                <p className="text-[10.5px] mt-1 text-amber-600 dark:text-amber-400 font-medium">
+                  This launch time has already passed — saving with Coming Soon ON will auto-launch the site live. Pick a future date to keep Coming Soon active.
+                </p>
+              )}
             </div>
 
             <div className="sm:col-span-2">
@@ -458,18 +479,28 @@ export function ComingSoonManagerTab({
         {/* Live Poster Preview */}
         <div className="xl:col-span-5 space-y-4">
           <div className="cc-card rounded-2xl p-5 space-y-3.5 sticky top-20">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-display text-sm font-bold inline-flex items-center gap-2">
                 <Eye className="w-4 h-4 text-[#A78BFA]" /> Live Poster Preview
               </span>
-              <button
-                type="button"
-                onClick={() => setFullPreviewOpen(true)}
-                className="cc-elevated inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg text-[11px] font-medium cursor-pointer hover:opacity-90"
-              >
-                <Maximize2 className="w-3 h-3" />
-                Fullscreen
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCelebrationPreviewOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg bg-[#7654F6]/15 border border-[#7654F6]/35 text-[#5B3FE0] dark:text-[#C4B5FD] text-[11px] font-medium cursor-pointer hover:bg-[#7654F6]/25 transition-colors"
+                >
+                  <PartyPopper className="w-3 h-3" />
+                  Celebrate
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFullPreviewOpen(true)}
+                  className="cc-elevated inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg text-[11px] font-medium cursor-pointer hover:opacity-90"
+                >
+                  <Maximize2 className="w-3 h-3" />
+                  Fullscreen
+                </button>
+              </div>
             </div>
 
             <div
@@ -701,6 +732,14 @@ export function ComingSoonManagerTab({
           onClosePreview={() => setFullPreviewOpen(false)}
         />
       )}
+
+      <LaunchCelebration
+        open={celebrationPreviewOpen}
+        previewMode
+        siteTitle={draft.siteTitle || 'AAHORA'}
+        onEnter={() => setCelebrationPreviewOpen(false)}
+        onClose={() => setCelebrationPreviewOpen(false)}
+      />
     </div>
   );
 }

@@ -214,6 +214,7 @@ function createInitialStore(): DataStore {
       comingSoonMessage:
         'We are putting the finishing touches on AAHORA — a refined workspace bringing 80+ PDF, developer, image, SEO, and productivity tools together under one roof.',
       comingSoonLaunchAt: null,
+      comingSoonAutoLaunchedAt: null,
       comingSoonShowCountdown: true,
       comingSoonShowWaitlist: true,
       comingSoonWaitlistButtonLabel: 'Notify Me',
@@ -614,7 +615,24 @@ function isAdminGateSlugValid(candidate: string): boolean {
   return safeSecretEqual(cleaned, 'admin');
 }
 
+function checkAndAutoLaunchIfDue(): boolean {
+  if (!store.siteSettings.comingSoonMode) return false;
+  const launchIso = store.siteSettings.comingSoonLaunchAt;
+  if (!launchIso) return false;
+  const targetMs = new Date(launchIso).getTime();
+  if (!Number.isFinite(targetMs) || targetMs > Date.now()) return false;
+
+  const launchedAt = new Date().toISOString();
+  store.siteSettings.comingSoonMode = false;
+  store.siteSettings.comingSoonAutoLaunchedAt = launchedAt;
+  addAudit('system', 'site.auto_launch', `launchAt=${launchIso}`);
+  saveStore(store);
+  console.log(`AAHORA auto-launched live at ${launchedAt} (target was ${launchIso})`);
+  return true;
+}
+
 function requireLaunchedOrAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
+  checkAndAutoLaunchIfDue();
   if (store.siteSettings.comingSoonMode && req.user?.role !== 'admin') {
     res.status(423).json({
       error: 'This tool unlocks on launch day. Join the launch list on the Coming Soon page to get notified.',
@@ -1051,6 +1069,7 @@ async function startServer() {
 
   // Public config (plans, disabled tools, overrides, SEO, announcements, optional env-configured analytics IDs)
   app.get('/api/config/public', (_req, res) => {
+    checkAndAutoLaunchIfDue();
     const gaMeasurementId = (process.env.GA_MEASUREMENT_ID || '').trim();
     const gscVerification = (process.env.GSC_VERIFICATION || '').trim();
     const bingVerification = (process.env.BING_VERIFICATION || '').trim();
@@ -1080,6 +1099,8 @@ async function startServer() {
       siteTitle: store.siteSettings.siteTitle,
       maintenanceMode: store.siteSettings.maintenanceMode,
       comingSoonMode: Boolean(store.siteSettings.comingSoonMode),
+      autoLaunchedAt: store.siteSettings.comingSoonAutoLaunchedAt || null,
+      serverNow: new Date().toISOString(),
       siteSettings: {
         siteTitle: store.siteSettings.siteTitle,
         tagline: store.siteSettings.tagline,
@@ -1097,6 +1118,7 @@ async function startServer() {
         comingSoonTitle: store.siteSettings.comingSoonTitle,
         comingSoonMessage: store.siteSettings.comingSoonMessage,
         comingSoonLaunchAt: store.siteSettings.comingSoonLaunchAt,
+        comingSoonAutoLaunchedAt: store.siteSettings.comingSoonAutoLaunchedAt || null,
         comingSoonImageUrl: store.siteSettings.comingSoonImageUrl,
         comingSoonShowCountdown: store.siteSettings.comingSoonShowCountdown ?? true,
         comingSoonShowWaitlist: store.siteSettings.comingSoonShowWaitlist ?? true,
@@ -1493,6 +1515,7 @@ async function startServer() {
     res.json({
       configured: config.configured,
       authenticated: Boolean(req.user),
+      isAdminSession: Boolean(req.user?.role === 'admin' && req.isAdminSession),
       user: req.user ? sanitizeUser(req.user) : null,
     });
   });
@@ -1814,7 +1837,17 @@ async function startServer() {
       adminUser.lastLoginAt = nowIso;
     }
 
-    // Issue dedicated short-lived (4-hour) admin session token
+    // Rotate away any prior session cookie before issuing the dedicated admin session
+    const prevCookieToken =
+      typeof req.cookies?.[SESSION_COOKIE_NAME] === 'string'
+        ? req.cookies[SESSION_COOKIE_NAME].trim()
+        : '';
+    if (prevCookieToken) {
+      store.sessions = store.sessions.filter((s) => s.token !== prevCookieToken);
+    }
+
+    // Issue dedicated short-lived (4-hour) admin session token + HttpOnly cookie for refresh persistence
+    const ADMIN_SESSION_TTL_MS = 4 * 60 * 60 * 1000;
     const token = generateToken();
     store.sessions.push({
       id: crypto.randomUUID(),
@@ -1824,14 +1857,16 @@ async function startServer() {
       userAgent: ua,
       createdAt: nowIso,
       lastSeenAt: nowIso,
-      expiresAt: new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString(),
+      expiresAt: new Date(Date.now() + ADMIN_SESSION_TTL_MS).toISOString(),
       isAdminSession: true,
       authMethod: 'admin',
     });
     recordLoginHistory(adminUser.email, 'admin', true, ip);
     addAudit(adminUser.email, 'admin.session_opened', ip);
     saveStore(store);
-    res.json({ token, user: sanitizeUser(adminUser) });
+    res.cookie(SESSION_COOKIE_NAME, token, getSessionCookieOptions(req, ADMIN_SESSION_TTL_MS));
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ token, isAdminSession: true, user: sanitizeUser(adminUser) });
   });
 
   // Enterprise Control Center Router (RBAC-enforced across all modules)
@@ -2435,6 +2470,7 @@ async function startServer() {
   }
 
   app.get('/api/v1/status', requireDeveloperApiKey('status:read'), (req: Request & { apiKeyRecord?: StoredApiKey }, res) => {
+    checkAndAutoLaunchIfDue();
     saveStore(store);
     res.json({
       ok: true,
@@ -2712,6 +2748,10 @@ async function startServer() {
       res.status(404).sendFile(indexPath);
     });
   }
+
+  checkAndAutoLaunchIfDue();
+  const autoLaunchInterval = setInterval(checkAndAutoLaunchIfDue, 10_000);
+  autoLaunchInterval.unref?.();
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`AAHORA server running on http://0.0.0.0:${PORT}`);

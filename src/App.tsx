@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Lock, Rocket } from 'lucide-react';
 import { BrandEmblem } from './components/BrandLogo';
 import { HomeView } from './components/HomeView';
@@ -9,6 +9,7 @@ import {
   ComingSoonScreen,
   PreLaunchPreviewBanner,
 } from './components/ComingSoonScreen';
+import { LaunchCelebration } from './components/LaunchCelebration';
 import {
   AdminMaintenanceStrip,
   CookieNoticeBar,
@@ -265,6 +266,8 @@ function applyOptionalAnalytics(analytics?: PublicConfig['analytics']) {
 export default function App() {
   const [route, setRoute] = useState<AppRoute>(() => parseRouteFromLocation());
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [isAdminSession, setIsAdminSession] = useState(false);
+  const [authChecking, setAuthChecking] = useState(true);
   const [localFavorites, setLocalFavorites] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('aahora-favs') ?? localStorage.getItem('toolnova-favs');
@@ -286,6 +289,11 @@ export default function App() {
       return false;
     }
   });
+  const [serverClockOffsetMs, setServerClockOffsetMs] = useState(0);
+  const [showLaunchCelebration, setShowLaunchCelebration] = useState(false);
+  const celebrationKeyRef = useRef<string | null>(null);
+  const autoLaunchInFlightRef = useRef(false);
+  const autoLaunchRetryTimerRef = useRef<number | null>(null);
   const [adminGate, setAdminGate] = useState<{ slug: string; allowed: boolean; tab?: AdminTabId } | null>(null);
   const [adminGateChecking, setAdminGateChecking] = useState(false);
   const [verifiedAdminSlug, setVerifiedAdminSlug] = useState<string>('admin');
@@ -553,39 +561,153 @@ export default function App() {
     }
   }, [route, seoSettings]);
 
+  const markLaunchCelebrated = useCallback((key: string | null | undefined) => {
+    if (!key) return;
+    try {
+      localStorage.setItem(`aahora-launch-celebrated:${key}`, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const hasCelebratedLaunch = useCallback((key: string | null | undefined) => {
+    if (!key) return false;
+    try {
+      return localStorage.getItem(`aahora-launch-celebrated:${key}`) === '1';
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const triggerLaunchCelebration = useCallback((key: string) => {
+    if (hasCelebratedLaunch(key)) return;
+    celebrationKeyRef.current = key;
+    setShowLaunchCelebration(true);
+  }, [hasCelebratedLaunch]);
+
+  const applyPublicConfig = useCallback(
+    (cfg: PublicConfig, options?: { celebrateIfRecentlyAutoLaunched?: boolean }) => {
+      if (cfg.serverNow) {
+        const srvMs = new Date(cfg.serverNow).getTime();
+        if (Number.isFinite(srvMs)) {
+          setServerClockOffsetMs(srvMs - Date.now());
+        }
+      }
+      if (cfg.plans?.length) setPlans(cfg.plans);
+      setDisabledTools(cfg.disabledTools || []);
+      setToolOverrides(cfg.toolOverrides || {});
+      setAnnouncements(cfg.announcements || []);
+      setMaintenanceMode(Boolean(cfg.maintenanceMode));
+      setComingSoonMode(Boolean(cfg.comingSoonMode));
+      setSiteSettings(cfg.siteSettings);
+      setRegistrationOpen(cfg.siteSettings?.registrationOpen !== false);
+      setSeoSettings(cfg.seoSettings);
+      setAnalyticsConfig(cfg.analytics);
+      applyOptionalAnalytics(cfg.analytics);
+
+      if (
+        options?.celebrateIfRecentlyAutoLaunched &&
+        !cfg.comingSoonMode &&
+        !cfg.maintenanceMode &&
+        cfg.autoLaunchedAt
+      ) {
+        const autoMs = new Date(cfg.autoLaunchedAt).getTime();
+        const ageMs = Date.now() - autoMs;
+        if (Number.isFinite(autoMs) && ageMs >= -60_000 && ageMs <= 10 * 60_000) {
+          triggerLaunchCelebration(cfg.autoLaunchedAt);
+        }
+      }
+    },
+    [triggerLaunchCelebration]
+  );
+
   const loadPublicConfig = useCallback(() => {
     api
       .getPublicConfig()
-      .then((cfg) => {
-        if (cfg.plans?.length) setPlans(cfg.plans);
-        setDisabledTools(cfg.disabledTools || []);
-        setToolOverrides(cfg.toolOverrides || {});
-        setAnnouncements(cfg.announcements || []);
-        setMaintenanceMode(Boolean(cfg.maintenanceMode));
-        setComingSoonMode(Boolean(cfg.comingSoonMode));
-        setSiteSettings(cfg.siteSettings);
-        setRegistrationOpen(cfg.siteSettings?.registrationOpen !== false);
-        setSeoSettings(cfg.seoSettings);
-        setAnalyticsConfig(cfg.analytics);
-        applyOptionalAnalytics(cfg.analytics);
-      })
+      .then((cfg) => applyPublicConfig(cfg, { celebrateIfRecentlyAutoLaunched: true }))
       .catch(() => {});
-  }, []);
+  }, [applyPublicConfig]);
 
   useEffect(() => {
     loadPublicConfig();
   }, [loadPublicConfig]);
 
-  // Restore active cookie session (Google OAuth or email/password) on mount
+  const handleAutoLaunch = useCallback(
+    async (launchAtIso: string, attempt = 0) => {
+      if (autoLaunchInFlightRef.current) return;
+      autoLaunchInFlightRef.current = true;
+      try {
+        const cfg = await api.getPublicConfig();
+        applyPublicConfig(cfg);
+        if (!cfg.comingSoonMode) {
+          setComingSoonMode(false);
+          setPreLaunchPreview(false);
+          try {
+            sessionStorage.removeItem('aahora-prelaunch-preview');
+          } catch {
+            // Ignore
+          }
+          const celebKey = cfg.autoLaunchedAt || launchAtIso;
+          triggerLaunchCelebration(celebKey);
+        } else if (attempt < 6) {
+          autoLaunchRetryTimerRef.current = window.setTimeout(() => {
+            autoLaunchInFlightRef.current = false;
+            void handleAutoLaunch(launchAtIso, attempt + 1);
+          }, 1200);
+          return;
+        }
+      } catch {
+        if (attempt < 4) {
+          autoLaunchRetryTimerRef.current = window.setTimeout(() => {
+            autoLaunchInFlightRef.current = false;
+            void handleAutoLaunch(launchAtIso, attempt + 1);
+          }, 2000);
+          return;
+        }
+      }
+      autoLaunchInFlightRef.current = false;
+    },
+    [applyPublicConfig, triggerLaunchCelebration]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (autoLaunchRetryTimerRef.current !== null) {
+        window.clearTimeout(autoLaunchRetryTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Also monitor auto-launch while browsing in Pre-Launch Preview Mode
+  useEffect(() => {
+    if (!comingSoonMode || !preLaunchPreview) return;
+    const launchAtIso = siteSettings?.comingSoonLaunchAt;
+    if (!launchAtIso) return;
+    const targetMs = new Date(launchAtIso).getTime();
+    if (!Number.isFinite(targetMs)) return;
+    const id = window.setInterval(() => {
+      if (Date.now() + serverClockOffsetMs >= targetMs) {
+        window.clearInterval(id);
+        void handleAutoLaunch(launchAtIso);
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [comingSoonMode, preLaunchPreview, siteSettings?.comingSoonLaunchAt, serverClockOffsetMs, handleAutoLaunch]);
+
+  // Restore active cookie session (Admin, Google OAuth, or email/password) on mount
   useEffect(() => {
     api
       .getGoogleAuthStatus()
       .then((res) => {
         if (res.authenticated && res.user) {
           setUser((prev) => prev || res.user);
+          setIsAdminSession((prev) => prev || Boolean(res.isAdminSession));
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        setAuthChecking(false);
+      });
   }, []);
 
   useEffect(() => {
@@ -632,6 +754,7 @@ export default function App() {
     await api.logout().catch(() => {});
     setAuthToken(null);
     setUser(null);
+    setIsAdminSession(false);
     navigate({ page: 'home' });
   };
 
@@ -691,9 +814,14 @@ export default function App() {
       >
         <AdminConsole
           user={user}
+          isAdminSession={isAdminSession}
+          sessionChecking={authChecking}
           initialTab={adminGate.tab || (route.page === 'admin' ? route.tab : 'overview')}
           adminSlug={adminGate.slug}
-          onAuthSuccess={handleAuthSuccess}
+          onAuthSuccess={(token, u) => {
+            setIsAdminSession(true);
+            handleAuthSuccess(token, u);
+          }}
           onLogout={handleLogout}
           onConfigChanged={loadPublicConfig}
           onNavigate={navigate}
@@ -706,12 +834,19 @@ export default function App() {
     return <MaintenanceScreen settings={siteSettings} onNavigate={navigate} />;
   }
 
+  const dismissLaunchCelebration = () => {
+    setShowLaunchCelebration(false);
+    markLaunchCelebrated(celebrationKeyRef.current);
+  };
+
   if (isComingSoonBlocked) {
     return (
       <ComingSoonScreen
         settings={siteSettings}
         onNavigate={navigate}
         onPreviewWebsite={allowVisitorPreview ? enterPreLaunchPreview : undefined}
+        onAutoLaunch={(iso) => void handleAutoLaunch(iso)}
+        serverClockOffsetMs={serverClockOffsetMs}
         theme={theme}
         onToggleTheme={toggleTheme}
       />
@@ -908,6 +1043,19 @@ export default function App() {
           <CookieNoticeBar settings={siteSettings} onNavigate={navigate} />
         </>
       )}
+      <LaunchCelebration
+        open={showLaunchCelebration && !isVerifiedAdminRoute}
+        siteTitle={siteSettings?.siteTitle || BRAND_NAME}
+        onEnter={() => {
+          dismissLaunchCelebration();
+          if (route.page === 'not-found') navigate({ page: 'home' });
+        }}
+        onExploreTools={() => {
+          dismissLaunchCelebration();
+          navigate({ page: 'tools', category: 'all' });
+        }}
+        onClose={dismissLaunchCelebration}
+      />
     </>
   );
 }

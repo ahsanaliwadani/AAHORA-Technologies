@@ -31,6 +31,93 @@ const SeoNetworkToolView = lazy(() =>
 const TextDataToolView = lazy(() =>
   import('./tools/TextDataViews').then((m) => ({ default: m.TextDataToolView }))
 );
+const SignatureStudio = lazy(() =>
+  import('./tools/SignatureStudio').then((m) => ({ default: m.SignatureStudio }))
+);
+const PassportPhotoStudio = lazy(() =>
+  import('./tools/PassportPhotoStudio').then((m) => ({ default: m.PassportPhotoStudio }))
+);
+const IdCardMakerStudio = lazy(() =>
+  import('./tools/IdCardMakerStudio').then((m) => ({ default: m.IdCardMakerStudio }))
+);
+const ImageEditorStudio = lazy(() =>
+  import('./tools/ImageEditorWatermarkStudio').then((m) => ({ default: m.ImageEditorStudio }))
+);
+const ImageWatermarkStudio = lazy(() =>
+  import('./tools/ImageEditorWatermarkStudio').then((m) => ({ default: m.ImageWatermarkStudio }))
+);
+const StylishFontsView = lazy(() =>
+  import('./tools/StylishFontsView').then((m) => ({ default: m.StylishFontsView }))
+);
+const InvoicePdfStudio = lazy(() =>
+  import('./tools/DocumentBuildersStudio').then((m) => ({ default: m.InvoicePdfStudio }))
+);
+const ResumeBuilderStudio = lazy(() =>
+  import('./tools/DocumentBuildersStudio').then((m) => ({ default: m.ResumeBuilderStudio }))
+);
+const RecorderStudio = lazy(() =>
+  import('./tools/RecorderStudio').then((m) => ({ default: m.RecorderStudio }))
+);
+const EmiCalculatorStudio = lazy(() =>
+  import('./tools/UtilityStudios').then((m) => ({ default: m.EmiCalculatorStudio }))
+);
+const CssGradientShadowStudio = lazy(() =>
+  import('./tools/UtilityStudios').then((m) => ({ default: m.CssGradientShadowStudio }))
+);
+const PomodoroTimerStudio = lazy(() =>
+  import('./tools/UtilityStudios').then((m) => ({ default: m.PomodoroTimerStudio }))
+);
+const PdfWatermarkStudio = lazy(() =>
+  import('./tools/PdfWatermarkStudio').then((m) => ({ default: m.PdfWatermarkStudio }))
+);
+const PdfSignerStudio = lazy(() =>
+  import('./tools/PdfSignerStudio').then((m) => ({ default: m.PdfSignerStudio }))
+);
+const MemePosterStudio = lazy(() =>
+  import('./tools/MediaCreatorStudios').then((m) => ({ default: m.MemePosterStudio }))
+);
+const VideoFrameExtractorStudio = lazy(() =>
+  import('./tools/MediaCreatorStudios').then((m) => ({ default: m.VideoFrameExtractorStudio }))
+);
+const AgeCalculatorStudio = lazy(() =>
+  import('./tools/MoreUtilityStudios').then((m) => ({ default: m.AgeCalculatorStudio }))
+);
+const TypingTestStudio = lazy(() =>
+  import('./tools/MoreUtilityStudios').then((m) => ({ default: m.TypingTestStudio }))
+);
+const SpinWheelStudio = lazy(() =>
+  import('./tools/MoreUtilityStudios').then((m) => ({ default: m.SpinWheelStudio }))
+);
+const ColorContrastStudio = lazy(() =>
+  import('./tools/MoreUtilityStudios').then((m) => ({ default: m.ColorContrastStudio }))
+);
+const TextToSpeechStudio = lazy(() =>
+  import('./tools/MoreUtilityStudios').then((m) => ({ default: m.TextToSpeechStudio }))
+);
+
+const STANDALONE_TOOL_IDS = new Set([
+  'name-signature-maker',
+  'passport-photo-sheet',
+  'id-card-maker',
+  'image-editor-pro',
+  'image-watermark',
+  'stylish-bio-fonts',
+  'invoice-pdf-generator',
+  'resume-builder',
+  'screen-camera-recorder',
+  'emi-calculator',
+  'css-gradient-shadow',
+  'pomodoro-timer',
+  'watermark-pdf',
+  'pdf-signer',
+  'meme-poster-maker',
+  'video-frame-extractor',
+  'age-calculator',
+  'typing-test',
+  'spin-wheel',
+  'color-contrast-wcag',
+  'text-to-speech',
+]);
 
 interface ToolRunnerProps {
   toolId: string;
@@ -302,18 +389,43 @@ export function ToolRunner({
           }
         >
           <div>
-            {tool.category === 'developer' && <DevToolView toolId={tool.id} onSaveProject={handleSaveProject} />}
-            {(tool.category === 'pdf' ||
-              tool.category === 'image' ||
-              ['txt-to-pdf', 'text-file-merger', 'file-size-converter', 'file-metadata-viewer'].includes(tool.id)) && (
-              <FileForgeToolView toolId={tool.id} />
+            {tool.id === 'name-signature-maker' && <SignatureStudio />}
+            {tool.id === 'passport-photo-sheet' && <PassportPhotoStudio />}
+            {tool.id === 'id-card-maker' && <IdCardMakerStudio />}
+            {tool.id === 'image-editor-pro' && <ImageEditorStudio />}
+            {tool.id === 'image-watermark' && <ImageWatermarkStudio />}
+            {tool.id === 'stylish-bio-fonts' && <StylishFontsView />}
+            {tool.id === 'invoice-pdf-generator' && <InvoicePdfStudio />}
+            {tool.id === 'resume-builder' && <ResumeBuilderStudio />}
+            {tool.id === 'screen-camera-recorder' && <RecorderStudio />}
+            {tool.id === 'emi-calculator' && <EmiCalculatorStudio />}
+            {tool.id === 'css-gradient-shadow' && <CssGradientShadowStudio />}
+            {tool.id === 'pomodoro-timer' && <PomodoroTimerStudio />}
+            {tool.id === 'watermark-pdf' && <PdfWatermarkStudio />}
+            {tool.id === 'pdf-signer' && <PdfSignerStudio />}
+            {tool.id === 'meme-poster-maker' && <MemePosterStudio />}
+            {tool.id === 'video-frame-extractor' && <VideoFrameExtractorStudio />}
+            {tool.id === 'age-calculator' && <AgeCalculatorStudio />}
+            {tool.id === 'typing-test' && <TypingTestStudio />}
+            {tool.id === 'spin-wheel' && <SpinWheelStudio />}
+            {tool.id === 'color-contrast-wcag' && <ColorContrastStudio />}
+            {tool.id === 'text-to-speech' && <TextToSpeechStudio />}
+            {!STANDALONE_TOOL_IDS.has(tool.id) && (
+              <>
+                {tool.category === 'developer' && <DevToolView toolId={tool.id} onSaveProject={handleSaveProject} />}
+                {(tool.category === 'pdf' ||
+                  tool.category === 'image' ||
+                  ['txt-to-pdf', 'text-file-merger', 'file-size-converter', 'file-metadata-viewer'].includes(tool.id)) && (
+                  <FileForgeToolView toolId={tool.id} />
+                )}
+                {(tool.category === 'text' || tool.category === 'data' || tool.id === 'csv-to-json' || tool.id === 'json-to-csv') && (
+                  <TextDataToolView toolId={tool.id} />
+                )}
+                {tool.category === 'qr' && <QrGeneratorToolView toolId={tool.id} />}
+                {(tool.category === 'seo' || tool.category === 'network') && <SeoNetworkToolView toolId={tool.id} />}
+                {tool.category === 'productivity' && <ProductivityToolView toolId={tool.id} />}
+              </>
             )}
-            {(tool.category === 'text' || tool.category === 'data' || tool.id === 'csv-to-json' || tool.id === 'json-to-csv') && (
-              <TextDataToolView toolId={tool.id} />
-            )}
-            {tool.category === 'qr' && <QrGeneratorToolView toolId={tool.id} />}
-            {(tool.category === 'seo' || tool.category === 'network') && <SeoNetworkToolView toolId={tool.id} />}
-            {tool.category === 'productivity' && <ProductivityToolView toolId={tool.id} />}
           </div>
         </Suspense>
       )}

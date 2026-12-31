@@ -2,9 +2,11 @@ import crypto from 'node:crypto';
 import { z } from 'zod';
 import {
   extractAmountPkrFromText,
+  extractDigitRuns,
   extractDigitRunsLast11,
   extractDigitsLast11,
   extractTransactionIdFromText,
+  tidDigitsMatchInSequence,
 } from '../src/lib/paymentHelpers.ts';
 import { NAYAPAY_BENEFICIARY_IBAN } from '../src/lib/emvQr.ts';
 import { normalizePaymentId, verifyHmacWebhookSignature } from './security.ts';
@@ -53,6 +55,11 @@ export function pickStrongerTid(primary: string, fallback: string): string {
   const b = (fallback || '').trim().toUpperCase();
   if (!a) return b;
   if (!b) return a;
+  const digitsA = a.replace(/\D/g, '').length;
+  const digitsB = b.replace(/\D/g, '').length;
+  if (digitsB >= 11 && digitsA < 11) return b;
+  if (digitsA >= 11 && digitsB < 11) return a;
+  if (digitsB !== digitsA) return digitsB > digitsA ? b : a;
   const aHasLetters = /[A-Z]/.test(a);
   const bHasLetters = /[A-Z]/.test(b);
   if (bHasLetters && !aHasLetters) return b;
@@ -294,14 +301,18 @@ export function findMatchingOrderForGmailEvent(
 
   if (candidates.length === 0) return undefined;
 
+  const excludes = getReceiverExcludeNumbersFromStore(store);
   const normEventTid = normalizePaymentId(evt.extractedTid || '');
-  const eventLast11 = evt.extractedTidLast11 || extractDigitsLast11(evt.extractedTid || '');
+  const eventLast11 = extractDigitsLast11(evt.extractedTid || '') || evt.extractedTidLast11 || '';
   const combinedHaystack = `${evt.subject}\n${evt.snippet}`.toUpperCase();
   const combinedNormHaystack = normalizePaymentId(combinedHaystack);
-  const bodyLast11Runs = new Set(
-    extractDigitRunsLast11(combinedHaystack, getReceiverExcludeNumbersFromStore(store))
-  );
+  const bodyDigitRuns = extractDigitRuns(combinedHaystack, excludes);
+  const bodyLast11Runs = new Set(extractDigitRunsLast11(combinedHaystack, excludes));
   if (eventLast11) bodyLast11Runs.add(eventLast11);
+  if (evt.extractedTid) {
+    const evtDigits = evt.extractedTid.replace(/\D/g, '');
+    if (evtDigits.length >= 11) bodyDigitRuns.push(evtDigits);
+  }
   const normEventRef = (evt.extractedReference || '').trim().toUpperCase();
 
   const evtAmount = evt.extractedAmountPkr;
@@ -324,7 +335,17 @@ export function findMatchingOrderForGmailEvent(
     if (last11Match) return last11Match;
   }
 
-  // 2. Secondary: exact / substring normalized TID match
+  // 2. Sequential 11+ digit match (matches exact digit sequence even if prefix differs or extra trailing digits exist)
+  if (bodyDigitRuns.length > 0 || normEventTid.length >= 11) {
+    const seqMatch = sortedCandidates.find((o) => {
+      if (!o.tid) return false;
+      if (evt.extractedTid && tidDigitsMatchInSequence(o.tid, evt.extractedTid)) return true;
+      return bodyDigitRuns.some((run) => tidDigitsMatchInSequence(o.tid, run));
+    });
+    if (seqMatch) return seqMatch;
+  }
+
+  // 3. Secondary: exact / substring normalized TID match
   if (normEventTid.length >= 5) {
     const tidMatch = sortedCandidates.find((o) => {
       const orderTid = normalizePaymentId(o.tid || '');
@@ -378,6 +399,11 @@ export function findMatchingGmailEventForOrder(
       if (evtLast11 && evtLast11 === orderLast11) return true;
       const runs = extractDigitRunsLast11(fullText, excludedNumbers);
       if (runs.includes(orderLast11)) return true;
+    }
+    if (order.tid) {
+      if (g.extractedTid && tidDigitsMatchInSequence(order.tid, g.extractedTid)) return true;
+      const digitRuns = extractDigitRuns(fullText, excludedNumbers);
+      if (digitRuns.some((run) => tidDigitsMatchInSequence(order.tid, run))) return true;
     }
 
     const gHaystack = normalizePaymentId(fullText);
@@ -476,8 +502,8 @@ export function processAppsScriptWebhookPayload(
   const serverRecoveredTid = extractTransactionIdFromText(combinedText, excludes);
   const cleanExtractedTid = pickStrongerTid(payload.extractedTid || '', serverRecoveredTid);
   const derivedLast11 =
-    extractDigitsLast11(payload.extractedTidLast11 || '') ||
     extractDigitsLast11(cleanExtractedTid) ||
+    extractDigitsLast11(payload.extractedTidLast11 || '') ||
     extractDigitRunsLast11(combinedText, excludes)[0] ||
     '';
   const derivedAmountPkr =

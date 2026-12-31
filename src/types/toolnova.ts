@@ -430,6 +430,7 @@ export interface SiteSettingsConfig {
   comingSoonTitle?: string;
   comingSoonMessage?: string;
   comingSoonLaunchAt?: string | null;
+  comingSoonAutoLaunchedAt?: string | null;
   comingSoonImageUrl?: string;
   comingSoonShowCountdown?: boolean;
   comingSoonShowWaitlist?: boolean;
@@ -491,6 +492,8 @@ export interface PublicConfig {
   siteTitle: string;
   maintenanceMode: boolean;
   comingSoonMode?: boolean;
+  autoLaunchedAt?: string | null;
+  serverNow?: string;
   siteSettings?: Partial<SiteSettingsConfig>;
   seoSettings?: Partial<SeoSettings>;
   analytics?: {
@@ -686,10 +689,19 @@ export interface StudioDocument {
   };
   watermark: {
     enabled: boolean;
+    mode?: 'text' | 'image';
     text: string;
     opacity: number;
     color: string;
     fontSize: number;
+    fontFamily?: 'Helvetica' | 'Times' | 'Courier';
+    angle?: number;
+    position?: 'center' | 'tiled' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+    imageDataUrl?: string | null;
+    imageScale?: number;
+    pageScope?: 'all' | 'odd' | 'even' | 'first' | 'custom';
+    pageRange?: string;
+    tileDensity?: number;
   };
   flattenFormsOnExport: boolean;
   updatedAt: string;

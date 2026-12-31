@@ -2028,7 +2028,11 @@ export function createAdminRouter(ctx: AdminRouterContext) {
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid settings.' });
       return;
     }
+    const wasComingSoon = Boolean(store.siteSettings.comingSoonMode);
     Object.assign(store.siteSettings, parsed.data);
+    if (parsed.data.comingSoonMode === true && !wasComingSoon) {
+      store.siteSettings.comingSoonAutoLaunchedAt = null;
+    }
     addAudit(
       req.user!.email,
       'settings.update',

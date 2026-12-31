@@ -48,7 +48,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { downloadBlob } from '../../lib/devUtils';
-import { base64ToBytes, createSampleStudioPdf } from '../../lib/pdfOperations';
+import { base64ToBytes, createSampleStudioPdf, shouldWatermarkPage } from '../../lib/pdfOperations';
 import {
   buildTextEditPayload,
   captureBgPatchFromCanvas,
@@ -60,6 +60,7 @@ import type { getPdfJs } from '../../lib/pdfWorker';
 import { useStudioStore } from '../../lib/studioStore';
 import type { AppRoute, StudioDocument, StudioObject, StudioPoint, StudioToolMode } from '../../types/toolnova';
 import { BrandEmblem, BrandLogo } from '../BrandLogo';
+import { PdfWatermarkModal } from './PdfWatermarkModal';
 import { SignatureModal } from './SignatureModal';
 
 interface PdfStudioProps {
@@ -129,6 +130,7 @@ function computeArrowHead(x1: number, y1: number, x2: number, y2: number, stroke
 export function PdfStudio({ onNavigate }: PdfStudioProps) {
   const store = useStudioStore();
   const [showSigModal, setShowSigModal] = useState(false);
+  const [showWatermarkModal, setShowWatermarkModal] = useState(false);
   const [showMobileInspector, setShowMobileInspector] = useState(false);
   const [showLeftSidebar, setShowLeftSidebar] = useState(true);
   const [showMobilePages, setShowMobilePages] = useState(false);
@@ -1214,55 +1216,47 @@ export function PdfStudio({ onNavigate }: PdfStudioProps) {
         </div>
 
         <div className="pt-3 border-t border-white/[0.08] space-y-2.5">
-          <label className="flex items-center justify-between font-medium text-white cursor-pointer">
-            <span>Watermark</span>
-            <input
-              type="checkbox"
-              checked={activeDoc.watermark.enabled}
-              onChange={(e) => store.updateDocOptions({ watermark: { ...activeDoc.watermark, enabled: e.target.checked } })}
-              className="accent-[#7654F6]"
-            />
-          </label>
-          {activeDoc.watermark.enabled && (
-            <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="flex items-center gap-2 font-medium text-white cursor-pointer">
               <input
-                value={activeDoc.watermark.text}
-                onChange={(e) => store.updateDocOptions({ watermark: { ...activeDoc.watermark, text: e.target.value } })}
-                className="aa-input w-full h-8 px-2.5 rounded-lg"
-                placeholder="Watermark text"
+                type="checkbox"
+                checked={activeDoc.watermark.enabled}
+                onChange={(e) => store.updateDocOptions({ watermark: { ...activeDoc.watermark, enabled: e.target.checked } })}
+                className="accent-[#7654F6]"
               />
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={activeDoc.watermark.color}
-                  onChange={(e) => store.updateDocOptions({ watermark: { ...activeDoc.watermark, color: e.target.value } })}
-                  className="h-8 w-10 rounded cursor-pointer bg-transparent"
-                />
-                <input
-                  type="range"
-                  min={0.05}
-                  max={0.6}
-                  step={0.05}
-                  value={activeDoc.watermark.opacity}
-                  onChange={(e) => store.updateDocOptions({ watermark: { ...activeDoc.watermark, opacity: Number(e.target.value) } })}
-                  className="flex-1 accent-[#7654F6]"
-                  title="Watermark opacity"
-                />
+              <span>Watermark</span>
+            </label>
+            <button
+              type="button"
+              onClick={() => setShowWatermarkModal(true)}
+              className="text-[11px] text-[#A78BFA] hover:text-white font-medium cursor-pointer"
+            >
+              Configure
+            </button>
+          </div>
+          {activeDoc.watermark.enabled && (
+            <div className="p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.07] space-y-1 text-[11px] text-slate-300">
+              <div className="flex justify-between">
+                <span className="text-slate-400">Type</span>
+                <span className="capitalize">{activeDoc.watermark.mode || 'text'}</span>
               </div>
-              <div>
-                <label className="text-slate-400 block mb-1">Size ({activeDoc.watermark.fontSize}pt)</label>
-                <input
-                  type="range"
-                  min={20}
-                  max={110}
-                  step={2}
-                  value={activeDoc.watermark.fontSize}
-                  onChange={(e) => store.updateDocOptions({ watermark: { ...activeDoc.watermark, fontSize: Number(e.target.value) } })}
-                  className="w-full accent-[#7654F6]"
-                />
+              <div className="flex justify-between">
+                <span className="text-slate-400">Placement</span>
+                <span className="capitalize">{(activeDoc.watermark.position || 'center').replace('-', ' ')}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Pages</span>
+                <span className="capitalize">{activeDoc.watermark.pageScope || 'all'}</span>
               </div>
             </div>
           )}
+          <button
+            type="button"
+            onClick={() => setShowWatermarkModal(true)}
+            className="w-full py-1.5 rounded-lg border border-white/[0.12] hover:bg-white/[0.06] text-xs text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <Stamp className="w-3.5 h-3.5 text-[#A78BFA]" /> Open Watermark Studio
+          </button>
         </div>
 
         <div className="pt-3 border-t border-white/[0.08] space-y-2.5">
@@ -1399,9 +1393,22 @@ export function PdfStudio({ onNavigate }: PdfStudioProps) {
             Sample
           </button>
           {activeDoc && (
-            <button onClick={() => mergeInputRef.current?.click()} className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border border-white/[0.09] hover:bg-white/[0.06] text-slate-300 cursor-pointer whitespace-nowrap shrink-0">
-              <Layers className="w-3.5 h-3.5" /> Merge
-            </button>
+            <>
+              <button onClick={() => mergeInputRef.current?.click()} className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border border-white/[0.09] hover:bg-white/[0.06] text-slate-300 cursor-pointer whitespace-nowrap shrink-0">
+                <Layers className="w-3.5 h-3.5" /> Merge
+              </button>
+              <button
+                onClick={() => setShowWatermarkModal(true)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                  activeDoc.watermark.enabled
+                    ? 'border-[#7654F6]/50 bg-[#7654F6]/15 text-[#C4B5FD]'
+                    : 'border-white/[0.09] hover:bg-white/[0.06] text-slate-300'
+                }`}
+              >
+                <Stamp className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Watermark</span>
+              </button>
+            </>
           )}
         </div>
 
@@ -2276,20 +2283,74 @@ export function PdfStudio({ onNavigate }: PdfStudioProps) {
                 />
               )}
 
-              {/* Live Watermark Preview */}
-              {activeDoc.watermark.enabled && activeDoc.watermark.text && (
-                <div
-                  className="absolute inset-0 flex items-center justify-center pointer-events-none overflow-hidden"
-                  style={{ opacity: activeDoc.watermark.opacity }}
-                >
-                  <span
-                    className="font-bold whitespace-nowrap -rotate-35"
-                    style={{ color: activeDoc.watermark.color, fontSize: activeDoc.watermark.fontSize * store.zoom }}
-                  >
-                    {activeDoc.watermark.text}
-                  </span>
-                </div>
-              )}
+              {/* Live Watermark Preview (matches export placement, image/text, rotation, tiling & page scope) */}
+              {activeDoc.watermark.enabled &&
+                shouldWatermarkPage(
+                  activePageIdx,
+                  activeDoc.pages.length,
+                  activeDoc.watermark.pageScope || 'all',
+                  activeDoc.watermark.pageRange || ''
+                ) &&
+                (() => {
+                  const wm = activeDoc.watermark;
+                  const pos = wm.position || 'center';
+                  const rot = -(wm.angle ?? 35);
+                  const isImg = wm.mode === 'image' && Boolean(wm.imageDataUrl);
+                  if (!isImg && !wm.text?.trim()) return null;
+                  const cols = Math.max(2, Math.min(4, Math.round(wm.tileDensity ?? 3)));
+                  const rows = Math.max(2, Math.min(5, Math.round(cols * (displayH / displayW))));
+                  const stampEl = isImg ? (
+                    <img
+                      src={wm.imageDataUrl!}
+                      alt=""
+                      style={{
+                        width: pos === 'tiled' ? `${Math.min((wm.imageScale ?? 0.35) * 100, 28)}%` : `${(wm.imageScale ?? 0.35) * 100}%`,
+                        opacity: wm.opacity,
+                        transform: `rotate(${rot}deg)`,
+                      }}
+                      className="object-contain pointer-events-none select-none max-w-[92%]"
+                    />
+                  ) : (
+                    <span
+                      className="font-bold whitespace-nowrap pointer-events-none select-none"
+                      style={{
+                        color: wm.color,
+                        opacity: wm.opacity,
+                        fontSize: (pos === 'tiled' ? Math.max(12, Math.min(wm.fontSize || 48, 42)) : wm.fontSize || 48) * store.zoom,
+                        fontFamily:
+                          wm.fontFamily === 'Times' ? 'Georgia, serif' : wm.fontFamily === 'Courier' ? 'monospace' : 'sans-serif',
+                        transform: `rotate(${rot}deg)`,
+                      }}
+                    >
+                      {wm.text}
+                    </span>
+                  );
+                  if (pos === 'tiled') {
+                    return (
+                      <div
+                        className="absolute inset-0 grid pointer-events-none overflow-hidden"
+                        style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, gridTemplateRows: `repeat(${rows}, 1fr)` }}
+                      >
+                        {Array.from({ length: cols * rows }).map((_, i) => (
+                          <div key={i} className="flex items-center justify-center overflow-hidden">
+                            {stampEl}
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  }
+                  const alignCls =
+                    pos === 'top-left'
+                      ? 'items-start justify-start p-7'
+                      : pos === 'top-right'
+                        ? 'items-start justify-end p-7'
+                        : pos === 'bottom-left'
+                          ? 'items-end justify-start p-7'
+                          : pos === 'bottom-right'
+                            ? 'items-end justify-end p-7'
+                            : 'items-center justify-center';
+                  return <div className={`absolute inset-0 flex pointer-events-none overflow-hidden ${alignCls}`}>{stampEl}</div>;
+                })()}
 
               {/* Live Page Number Preview (matches exact export position) */}
               {activeDoc.pageNumbers.enabled && (
@@ -2700,6 +2761,19 @@ export function PdfStudio({ onNavigate }: PdfStudioProps) {
             store.setToolMode('signature');
             notify('Click anywhere on the PDF page to place your signature.');
           }}
+        />
+      )}
+
+      {showWatermarkModal && activeDoc && (
+        <PdfWatermarkModal
+          open={showWatermarkModal}
+          pageCount={activeDoc.pages.length}
+          value={activeDoc.watermark}
+          onChange={(next) => {
+            store.updateDocOptions({ watermark: next });
+            notify(next.enabled ? 'Watermark applied to document.' : 'Watermark removed.');
+          }}
+          onClose={() => setShowWatermarkModal(false)}
         />
       )}
     </div>

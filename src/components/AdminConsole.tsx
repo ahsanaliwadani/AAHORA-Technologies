@@ -49,6 +49,8 @@ import { WebsiteSettingsSection } from './admin/WebsiteSettingsSection';
 
 interface AdminConsoleProps {
   user: UserProfile | null;
+  isAdminSession?: boolean;
+  sessionChecking?: boolean;
   initialTab?: AdminTabId;
   adminSlug?: string;
   onAuthSuccess: (token: string, u: UserProfile) => void;
@@ -102,6 +104,8 @@ function NavIcon({ iconKey, className }: { iconKey: AdminNavItem['iconKey']; cla
 
 export function AdminConsole({
   user,
+  isAdminSession = false,
+  sessionChecking = false,
   initialTab = 'overview',
   adminSlug = 'admin',
   onAuthSuccess,
@@ -145,7 +149,7 @@ export function AdminConsole({
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [inspectUserId, setInspectUserId] = useState<string | null>(null);
 
-  const isAdmin = user?.role === 'admin';
+  const isAdmin = user?.role === 'admin' && isAdminSession;
 
   const pushToast = useCallback((tone: ToastItem['tone'], message: string) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -242,6 +246,21 @@ export function AdminConsole({
       setTab(permittedItems[0].id);
     }
   }, [isAdmin, permittedItems, tab]);
+
+  // Wait briefly for HttpOnly session cookie restoration before showing login gate
+  if (!isAdmin && sessionChecking) {
+    return (
+      <div className="aahora-cc min-h-screen flex flex-col items-center justify-center px-4 py-12" data-theme={adminTheme}>
+        <div className="flex flex-col items-center gap-4 text-center">
+          <BrandLogo size="md" />
+          <div className="inline-flex items-center gap-2 text-xs" style={{ color: 'var(--cc-muted)' }}>
+            <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#A78BFA]" />
+            Restoring session...
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Isolated Admin Authentication Gate
   if (!isAdmin) {
