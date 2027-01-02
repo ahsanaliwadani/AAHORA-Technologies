@@ -996,50 +996,80 @@ export const api = {
     return finalResult;
   },
 
-  uploadHumanizerPdf: async (payload: {
+  uploadHumanizerPdf: (payload: {
     fileName: string;
     bytes: Uint8Array;
     mode?: HumanizerControls['mode'];
-  }): Promise<{ job: HumanizerJobSummary }> => {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/pdf',
-      'X-File-Name': encodeURIComponent(payload.fileName || 'document.pdf'),
-    };
-    if (payload.mode) headers['X-Humanizer-Mode'] = payload.mode;
-    if (authToken) headers.Authorization = `Bearer ${authToken}`;
-    const res = await fetch('/api/humanizer/jobs', {
-      method: 'POST',
-      credentials: 'include',
-      headers,
-      body: new Blob([payload.bytes.slice()], { type: 'application/pdf' }),
-    });
-    const rawText = await res.text();
-    let data: { job?: HumanizerJobSummary; error?: string; code?: string } = {};
-    let parsedJson = false;
-    if (rawText) {
-      try {
-        data = JSON.parse(rawText);
-        parsedJson = true;
-      } catch {
-        parsedJson = false;
-      }
-    }
-    if (!res.ok) {
-      const errMsg =
-        (parsedJson && data.error) ||
-        (res.status === 413
-          ? 'PDF exceeds the server upload limit. Try a smaller file.'
-          : `Upload failed with status ${res.status}.`);
-      const err = new Error(errMsg) as Error & { status?: number; code?: string };
-      err.status = res.status;
-      if (parsedJson && data.code) err.code = data.code;
-      throw err;
-    }
-    if (!parsedJson || !data.job || !data.job.id) {
-      throw new Error('Server did not return a valid PDF job record. Please refresh and try again.');
-    }
-    return { job: data.job };
-  },
+    onProgress?: (percent: number) => void;
+    timeoutMs?: number;
+  }): Promise<{ job: HumanizerJobSummary }> =>
+    new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/humanizer/jobs', true);
+      xhr.withCredentials = true;
+      xhr.timeout = payload.timeoutMs ?? 60_000;
+      xhr.setRequestHeader('Content-Type', 'application/pdf');
+      xhr.setRequestHeader('X-File-Name', encodeURIComponent(payload.fileName || 'document.pdf'));
+      if (payload.mode) xhr.setRequestHeader('X-Humanizer-Mode', payload.mode);
+      if (authToken) xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
+
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && ev.total > 0) {
+          payload.onProgress?.(Math.min(100, Math.round((ev.loaded / ev.total) * 100)));
+        }
+      };
+
+      xhr.ontimeout = () => {
+        const err = new Error('Upload timed out. Check your internet connection or try a smaller PDF.') as Error & {
+          status?: number;
+          code?: string;
+        };
+        err.status = 408;
+        err.code = 'UPLOAD_TIMEOUT';
+        reject(err);
+      };
+
+      xhr.onerror = () => {
+        const err = new Error('Network error while uploading PDF. Please try again.') as Error & {
+          code?: string;
+        };
+        err.code = 'UPLOAD_NETWORK_ERROR';
+        reject(err);
+      };
+
+      xhr.onload = () => {
+        const rawText = xhr.responseText || '';
+        let data: { job?: HumanizerJobSummary; error?: string; code?: string } = {};
+        let parsedJson = false;
+        if (rawText) {
+          try {
+            data = JSON.parse(rawText);
+            parsedJson = true;
+          } catch {
+            parsedJson = false;
+          }
+        }
+        if (xhr.status < 200 || xhr.status >= 300) {
+          const errMsg =
+            (parsedJson && data.error) ||
+            (xhr.status === 413
+              ? 'PDF exceeds the server upload limit. Try a smaller file.'
+              : `Upload failed with status ${xhr.status}.`);
+          const err = new Error(errMsg) as Error & { status?: number; code?: string };
+          err.status = xhr.status;
+          if (parsedJson && data.code) err.code = data.code;
+          reject(err);
+          return;
+        }
+        if (!parsedJson || !data.job || !data.job.id) {
+          reject(new Error('Server did not return a valid PDF job record. Please refresh and try again.'));
+          return;
+        }
+        resolve({ job: data.job });
+      };
+
+      xhr.send(new Blob([payload.bytes.slice()], { type: 'application/pdf' }));
+    }),
 
   listHumanizerJobs: () => request<{ jobs: HumanizerJobSummary[] }>('/api/humanizer/jobs'),
 
@@ -1069,88 +1099,170 @@ export const api = {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
     if (options.accessToken) headers['X-Humanizer-Token'] = options.accessToken;
-    const res = await fetch(`/api/humanizer/jobs/${encodeURIComponent(jobId)}/transform-blocks`, {
-      method: 'POST',
-      credentials: 'include',
-      headers,
-      body: JSON.stringify({ ...payload, stream: true }),
-      signal: options.signal,
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      const err = new Error(data.error || `Request failed with status ${res.status}`) as Error & {
-        status?: number;
-        code?: string;
-      };
-      err.status = res.status;
-      err.code = data.code;
-      throw err;
-    }
-    if (!res.body) {
-      throw new Error('Streaming response body unavailable.');
-    }
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    let finalResult: {
-      results: Array<{ id: string; transformedText: string; error?: string }>;
-      provider: string;
-      model: string;
-      durationMs: number;
-    } | null = null;
 
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let sepIdx = buffer.indexOf('\n\n');
-      while (sepIdx !== -1) {
-        const frame = buffer.slice(0, sepIdx);
-        buffer = buffer.slice(sepIdx + 2);
-        let eventName = 'message';
-        let dataLine = '';
-        for (const line of frame.split('\n')) {
-          if (line.startsWith('event:')) eventName = line.slice(6).trim();
-          else if (line.startsWith('data:')) dataLine += line.slice(5).trim();
-        }
-        if (dataLine) {
-          const parsed = JSON.parse(dataLine);
-          if (eventName === 'progress') options.onProgress?.(parsed);
-          else if (eventName === 'done') finalResult = parsed;
-          else if (eventName === 'error') {
-            const err = new Error(parsed.error || 'PDF transformation failed.') as Error & {
-              status?: number;
-              code?: string;
-            };
-            err.status = parsed.status || 500;
-            err.code = parsed.code;
-            throw err;
-          }
-        }
-        sepIdx = buffer.indexOf('\n\n');
+    // Protect against stalled proxy/SSE streams with a rolling 90s idle timeout
+    const internalAbort = new AbortController();
+    let timedOut = false;
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+    const resetIdleTimer = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        timedOut = true;
+        internalAbort.abort();
+      }, 90_000);
+    };
+    const onExternalAbort = () => internalAbort.abort();
+    options.signal?.addEventListener('abort', onExternalAbort, { once: true });
+    resetIdleTimer();
+
+    try {
+      const res = await fetch(`/api/humanizer/jobs/${encodeURIComponent(jobId)}/transform-blocks`, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ ...payload, stream: true }),
+        signal: internalAbort.signal,
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        const err = new Error(data.error || `Request failed with status ${res.status}`) as Error & {
+          status?: number;
+          code?: string;
+        };
+        err.status = res.status;
+        err.code = data.code;
+        throw err;
       }
+      if (!res.body) {
+        throw new Error('Streaming response body unavailable.');
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let finalResult: {
+        results: Array<{ id: string; transformedText: string; error?: string }>;
+        provider: string;
+        model: string;
+        durationMs: number;
+      } | null = null;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        resetIdleTimer();
+        buffer += decoder.decode(value, { stream: true });
+        let sepIdx = buffer.indexOf('\n\n');
+        while (sepIdx !== -1) {
+          const frame = buffer.slice(0, sepIdx);
+          buffer = buffer.slice(sepIdx + 2);
+          let eventName = 'message';
+          let dataLine = '';
+          for (const line of frame.split('\n')) {
+            if (line.startsWith('event:')) eventName = line.slice(6).trim();
+            else if (line.startsWith('data:')) dataLine += line.slice(5).trim();
+          }
+          if (dataLine) {
+            const parsed = JSON.parse(dataLine);
+            if (eventName === 'progress') options.onProgress?.(parsed);
+            else if (eventName === 'done') finalResult = parsed;
+            else if (eventName === 'error') {
+              const err = new Error(parsed.error || 'PDF transformation failed.') as Error & {
+                status?: number;
+                code?: string;
+              };
+              err.status = parsed.status || 500;
+              err.code = parsed.code;
+              throw err;
+            }
+          }
+          sepIdx = buffer.indexOf('\n\n');
+        }
+      }
+      if (!finalResult) {
+        throw new Error('PDF transformation stream ended before completion.');
+      }
+      return finalResult;
+    } catch (err) {
+      if (timedOut) {
+        const timeoutErr = new Error('Server transformation timed out after 90 seconds. Please retry with fewer pages.') as Error & {
+          code?: string;
+        };
+        timeoutErr.code = 'STREAM_TIMEOUT';
+        throw timeoutErr;
+      }
+      throw err;
+    } finally {
+      if (idleTimer) clearTimeout(idleTimer);
+      options.signal?.removeEventListener('abort', onExternalAbort);
     }
-    if (!finalResult) {
-      throw new Error('PDF transformation stream ended before completion.');
-    }
-    return finalResult;
   },
 
-  saveProcessedHumanizerPdf: (
+  saveProcessedHumanizerPdf: async (
     jobId: string,
     payload: {
-      pdfBase64: string;
+      bytes?: Uint8Array;
+      pdfBase64?: string;
       report?: HumanizerPdfValidationReport;
       pagesProcessed?: number;
       warningsCount?: number;
     },
     accessToken?: string
-  ) =>
-    request<{ job: HumanizerJobSummary }>(`/api/humanizer/jobs/${encodeURIComponent(jobId)}/processed`, {
-      method: 'PUT',
-      headers: accessToken ? { 'X-Humanizer-Token': accessToken } : {},
-      body: JSON.stringify(payload),
-    }),
+  ): Promise<{ job: HumanizerJobSummary }> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 60_000);
+    try {
+      if (payload.bytes) {
+        const headers: Record<string, string> = { 'Content-Type': 'application/pdf' };
+        if (authToken) headers.Authorization = `Bearer ${authToken}`;
+        if (accessToken) headers['X-Humanizer-Token'] = accessToken;
+        if (typeof payload.pagesProcessed === 'number') {
+          headers['X-Pages-Processed'] = String(payload.pagesProcessed);
+        }
+        if (typeof payload.warningsCount === 'number') {
+          headers['X-Warnings-Count'] = String(payload.warningsCount);
+        }
+        const res = await fetch(`/api/humanizer/jobs/${encodeURIComponent(jobId)}/processed`, {
+          method: 'PUT',
+          credentials: 'include',
+          headers,
+          body: new Blob([payload.bytes.slice()], { type: 'application/pdf' }),
+          signal: controller.signal,
+        });
+        const raw = await res.text();
+        let parsed: { job?: HumanizerJobSummary; error?: string } = {};
+        try {
+          parsed = raw ? JSON.parse(raw) : {};
+        } catch {
+          parsed = {};
+        }
+        if (!res.ok || !parsed.job) {
+          throw new Error(parsed.error || `Failed to save processed PDF (HTTP ${res.status}).`);
+        }
+        if (payload.report) {
+          void fetch(`/api/humanizer/jobs/${encodeURIComponent(jobId)}/report`, {
+            method: 'PUT',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+              ...(accessToken ? { 'X-Humanizer-Token': accessToken } : {}),
+            },
+            body: JSON.stringify({ report: payload.report }),
+          }).catch(() => {});
+        }
+        return { job: parsed.job };
+      }
+
+      return await request<{ job: HumanizerJobSummary }>(`/api/humanizer/jobs/${encodeURIComponent(jobId)}/processed`, {
+        method: 'PUT',
+        headers: accessToken ? { 'X-Humanizer-Token': accessToken } : {},
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  },
 
   cancelHumanizerJob: (jobId: string, accessToken?: string) =>
     request<{ ok: boolean; job: HumanizerJobSummary }>(`/api/humanizer/jobs/${encodeURIComponent(jobId)}/cancel`, {

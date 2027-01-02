@@ -24,9 +24,18 @@ function createMaskStore(): MaskStore {
   };
   const restore = (text: string): string => {
     let out = text;
-    // Restore in reverse order so nested placeholders resolve cleanly
-    for (let i = tokens.length - 1; i >= 0; i -= 1) {
-      out = out.split(`@@AAHOLD${i}@@`).join(tokens[i]);
+    // Single-pass O(n) restore; repeat briefly only if a restored token itself holds a nested placeholder
+    for (let pass = 0; pass < 3 && out.includes('@@AAHOLD'); pass += 1) {
+      let replaced = false;
+      out = out.replace(/@@AAHOLD(\d+)@@/g, (match, idxStr: string) => {
+        const idx = Number(idxStr);
+        if (idx >= 0 && idx < tokens.length) {
+          replaced = true;
+          return tokens[idx];
+        }
+        return match;
+      });
+      if (!replaced) break;
     }
     return out;
   };
@@ -52,13 +61,17 @@ function protectSpans(input: string, store: MaskStore, controls: HumanizerContro
   // 1. Inline code
   text = text.replace(/`[^`\n]+`/g, (m) => store.mask(m));
 
-  // 2. URLs & Emails
-  text = text.replace(/https?:\/\/[^\s)>"']+/gi, (m) => {
-    const trailing = m.match(/[.,;:!?]+$/)?.[0] || '';
-    const core = trailing ? m.slice(0, -trailing.length) : m;
-    return `${store.mask(core)}${trailing}`;
-  });
-  text = text.replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, (m) => store.mask(m));
+  // 2. URLs & Emails (guard '@' and bound lengths to prevent quadratic backtracking on dotted/numeric PDF text)
+  if (/https?:\/\//i.test(text)) {
+    text = text.replace(/https?:\/\/[^\s)>"']+/gi, (m) => {
+      const trailing = m.match(/[.,;:!?]+$/)?.[0] || '';
+      const core = trailing ? m.slice(0, -trailing.length) : m;
+      return `${store.mask(core)}${trailing}`;
+    });
+  }
+  if (text.includes('@')) {
+    text = text.replace(/\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}\b/g, (m) => store.mask(m));
+  }
 
   // 3. Citations (bracketed [1], [2, 3] and author-year (Smith, 2024))
   if (controls.preserveCitations) {

@@ -431,7 +431,7 @@ export function createHumanizerRouter(ctx: HumanizerRouterContext): Router {
     const onClose = () => {
       if (!res.writableEnded) controller.abort();
     };
-    req.on('close', onClose);
+    res.on('close', onClose);
     activeTransformCount += 1;
 
     if (stream) {
@@ -499,7 +499,7 @@ export function createHumanizerRouter(ctx: HumanizerRouterContext): Router {
         res.status(status === 499 ? 400 : status).json({ code, error: message });
       }
     } finally {
-      req.off('close', onClose);
+      res.off('close', onClose);
       activeTransformCount = Math.max(0, activeTransformCount - 1);
     }
   });
@@ -582,7 +582,7 @@ export function createHumanizerRouter(ctx: HumanizerRouterContext): Router {
 
     let pageCount = 0;
     try {
-      const pdfDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: false });
+      const pdfDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: false, updateMetadata: false });
       pageCount = pdfDoc.getPageCount();
     } catch (err) {
       if (isEncryptedPdfError(err)) {
@@ -618,7 +618,7 @@ export function createHumanizerRouter(ctx: HumanizerRouterContext): Router {
     const jobId = crypto.randomUUID();
     const safeFileName = path.basename(uploadedFileName).replace(/[^\w.\s-]+/g, '_').slice(0, 120) || 'document.pdf';
     const origPath = safeTempPath(tmpDir, `${jobId}.orig.pdf`);
-    fs.writeFileSync(origPath, pdfBytes);
+    await fs.promises.writeFile(origPath, pdfBytes);
 
     const now = new Date();
     const expiresAt = new Date(now.getTime() + Math.max(10, settings.retentionMinutes) * 60_000).toISOString();
@@ -763,7 +763,7 @@ export function createHumanizerRouter(ctx: HumanizerRouterContext): Router {
     const onClose = () => {
       if (!res.writableEnded) controller.abort();
     };
-    req.on('close', onClose);
+    res.on('close', onClose);
     activeTransformCount += 1;
 
     const { stream } = parsed.data;
@@ -777,6 +777,7 @@ export function createHumanizerRouter(ctx: HumanizerRouterContext): Router {
     }
 
     try {
+      let lastSseAt = 0;
       const outcome = await rewritePdfBlocksBatch({
         blocks: parsed.data.blocks,
         controls,
@@ -785,7 +786,11 @@ export function createHumanizerRouter(ctx: HumanizerRouterContext): Router {
           const pct = Math.max(5, Math.min(95, Math.round((doneCount / Math.max(1, total)) * 95)));
           job.progress = pct;
           if (stream) {
-            writeSse(res, 'progress', { doneCount, total, blockId: id, percent: pct });
+            const now = Date.now();
+            if (doneCount === 1 || doneCount === total || now - lastSseAt >= 60) {
+              lastSseAt = now;
+              writeSse(res, 'progress', { doneCount, total, blockId: id, percent: pct });
+            }
           }
         },
       });
@@ -830,43 +835,60 @@ export function createHumanizerRouter(ctx: HumanizerRouterContext): Router {
       }
     } finally {
       activeAbortControllers.delete(job.id);
-      req.off('close', onClose);
+      res.off('close', onClose);
       activeTransformCount = Math.max(0, activeTransformCount - 1);
     }
   });
 
-  // 7) Persist finalized processed PDF & validation report for secure preview/download
-  router.put('/jobs/:jobId/processed', largeJsonParser, async (req: AuthedRequest, res) => {
+  // 7) Persist finalized processed PDF (accepts raw binary application/pdf or legacy JSON base64)
+  router.put('/jobs/:jobId/processed', pdfUploadParser, async (req: AuthedRequest, res) => {
     const job = findAuthorizedJob(req, res, String(req.params.jobId));
     if (!job) return;
 
-    const parsed = z
-      .object({
-        pdfBase64: z.string().min(10),
-        report: z.record(z.string(), z.unknown()).optional(),
-        pagesProcessed: z.number().int().min(0).max(500).optional(),
-        warningsCount: z.number().int().min(0).max(500).optional(),
-      })
-      .safeParse(req.body);
+    let outBytes: Buffer;
+    let reportPayload: Record<string, unknown> | undefined;
+    let pagesProcessed: number | undefined;
+    let warningsCount: number | undefined;
 
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid processed PDF payload.' });
-      return;
+    if (Buffer.isBuffer(req.body)) {
+      outBytes = req.body;
+      const pp = Number(req.headers['x-pages-processed']);
+      const wc = Number(req.headers['x-warnings-count']);
+      if (Number.isFinite(pp) && pp >= 0 && pp <= 500) pagesProcessed = Math.floor(pp);
+      if (Number.isFinite(wc) && wc >= 0 && wc <= 500) warningsCount = Math.floor(wc);
+    } else {
+      const parsed = z
+        .object({
+          pdfBase64: z.string().min(10),
+          report: z.record(z.string(), z.unknown()).optional(),
+          pagesProcessed: z.number().int().min(0).max(500).optional(),
+          warningsCount: z.number().int().min(0).max(500).optional(),
+        })
+        .safeParse(req.body);
+
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid processed PDF payload.' });
+        return;
+      }
+
+      let rawBase64 = parsed.data.pdfBase64.trim();
+      const commaIdx = rawBase64.indexOf(',');
+      if (rawBase64.startsWith('data:') && commaIdx !== -1) {
+        rawBase64 = rawBase64.slice(commaIdx + 1);
+      }
+      outBytes = Buffer.from(rawBase64, 'base64');
+      reportPayload = parsed.data.report;
+      pagesProcessed = parsed.data.pagesProcessed;
+      warningsCount = parsed.data.warningsCount;
     }
 
-    let rawBase64 = parsed.data.pdfBase64.trim();
-    const commaIdx = rawBase64.indexOf(',');
-    if (rawBase64.startsWith('data:') && commaIdx !== -1) {
-      rawBase64 = rawBase64.slice(commaIdx + 1);
-    }
-    const outBytes = Buffer.from(rawBase64, 'base64');
     if (!hasPdfMagicBytes(outBytes)) {
       res.status(422).json({ error: 'Generated output is not a valid PDF document.' });
       return;
     }
 
     try {
-      const checkDoc = await PDFDocument.load(outBytes);
+      const checkDoc = await PDFDocument.load(outBytes, { updateMetadata: false });
       const outPageCount = checkDoc.getPageCount();
       if (outPageCount !== job.pageCount) {
         res.status(422).json({
@@ -880,17 +902,17 @@ export function createHumanizerRouter(ctx: HumanizerRouterContext): Router {
     }
 
     const outPath = safeTempPath(tmpDir, `${job.id}.out.pdf`);
-    fs.writeFileSync(outPath, outBytes);
+    await fs.promises.writeFile(outPath, outBytes);
     job.hasProcessedFile = true;
 
-    if (parsed.data.report) {
+    if (reportPayload) {
       const repPath = safeTempPath(tmpDir, `${job.id}.report.json`);
-      fs.writeFileSync(repPath, JSON.stringify(parsed.data.report, null, 2), 'utf8');
+      await fs.promises.writeFile(repPath, JSON.stringify(reportPayload, null, 2), 'utf8');
       job.hasReport = true;
     }
 
-    job.pagesProcessed = parsed.data.pagesProcessed ?? job.pageCount;
-    job.warningsCount = parsed.data.warningsCount ?? 0;
+    job.pagesProcessed = pagesProcessed ?? job.pageCount;
+    job.warningsCount = warningsCount ?? 0;
     job.status = 'completed';
     job.progress = 100;
     job.error = undefined;
@@ -903,6 +925,26 @@ export function createHumanizerRouter(ctx: HumanizerRouterContext): Router {
     ctx.saveStore(ctx.store);
 
     res.json({ job: sanitizePublicJob(job) });
+  });
+
+  // 7b) Save lightweight validation report JSON separately after binary PDF upload
+  router.put('/jobs/:jobId/report', express.json({ limit: '1mb' }), async (req: AuthedRequest, res) => {
+    const job = findAuthorizedJob(req, res, String(req.params.jobId));
+    if (!job) return;
+    const parsed = z
+      .object({
+        report: z.record(z.string(), z.unknown()),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid report payload.' });
+      return;
+    }
+    const repPath = safeTempPath(tmpDir, `${job.id}.report.json`);
+    await fs.promises.writeFile(repPath, JSON.stringify(parsed.data.report, null, 2), 'utf8');
+    job.hasReport = true;
+    ctx.saveStore(ctx.store);
+    res.json({ ok: true });
   });
 
   // 8) Cancel active PDF transformation

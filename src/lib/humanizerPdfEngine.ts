@@ -7,12 +7,20 @@ import type {
   HumanizerPdfValidationReport,
   HumanizerValidationCheck,
 } from '../types/humanizer';
-import { captureBgPatchFromCanvas, extractPdfTextRuns, type ExtractedPdfTextRun } from './pdfTextExtractor';
+import {
+  captureBgPatchFromImageData,
+  extractPdfTextRuns,
+  type ExtractedPdfTextRun,
+} from './pdfTextExtractor';
 
 const loadPdfJs = async () => (await import('./pdfWorker')).getPdfJs();
 const loadPdfLib = async () => await import('pdf-lib');
 
 const renderTaskByCanvas = new WeakMap<HTMLCanvasElement, { cancel: () => void; promise: Promise<unknown> }>();
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const cachedPdfDocByBytes = new WeakMap<Uint8Array, Promise<any>>();
+
+const yieldToBrowser = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 function hexToRgbNorm(hex: string): { r: number; g: number; b: number } {
   const clean = (hex || '#111827').replace('#', '').trim();
@@ -159,7 +167,7 @@ function groupRunsIntoBlocks(
   pageNumber: number,
   pageWidth: number,
   pageHeight: number,
-  canvas: HTMLCanvasElement
+  pageImg: ImageData | null
 ): HumanizerPdfBlock[] {
   if (!runs.length) return [];
 
@@ -257,18 +265,22 @@ function groupRunsIntoBlocks(
     const width = Math.max(12, Number((g.right - g.x).toFixed(2)));
     const height = Math.max(g.fontSize * 1.15, Number((g.bottom - g.y).toFixed(2)));
 
-    const patch = captureBgPatchFromCanvas(canvas, pageWidth, pageHeight, {
-      x: g.x,
-      y: g.y,
-      width,
-      height,
-    });
-
     const skip = shouldSkipBlock(text, finalKind, {
       preserveHeadings: true,
       preserveBullets: true,
       preserveNumberedLists: true,
     });
+
+    // Only synthesize a background reconstruction patch for transformable blocks (huge CPU/RAM savings)
+    const patch =
+      !skip.skip && pageImg
+        ? captureBgPatchFromImageData(pageImg, pageWidth, pageHeight, {
+            x: g.x,
+            y: g.y,
+            width,
+            height,
+          })
+        : { bgColor: g.runs[0]?.bgColor || '#FFFFFF', bgIsUniform: true, bgPatchDataUrl: undefined };
 
     return {
       id: `p${pageNumber}_b${idx + 1}`,
@@ -300,6 +312,7 @@ export async function analyzePdfDocument(
   bytes: Uint8Array,
   opts?: {
     maxPages?: number;
+    signal?: AbortSignal;
     onProgress?: (pageNum: number, totalPages: number) => void;
   }
 ): Promise<{ pageCount: number; pages: HumanizerPdfPageAnalysis[] }> {
@@ -324,76 +337,103 @@ export async function analyzePdfDocument(
 
   const pages: HumanizerPdfPageAnalysis[] = [];
 
-  for (let p = 1; p <= totalPages; p += 1) {
-    const page = await pdfDoc.getPage(p);
-    const vp1 = page.getViewport({ scale: 1 });
-    const renderScale = 1.35;
-    const vp = page.getViewport({ scale: renderScale });
-
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.ceil(vp.width));
-    canvas.height = Math.max(1, Math.ceil(vp.height));
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (ctx) {
-      await page.render({ canvasContext: ctx, viewport: vp, canvas }).promise;
-    }
-
-    // Build crisp thumbnail for sidebar page navigator
-    const thumbMaxW = 160;
-    const thumbScale = thumbMaxW / Math.max(1, canvas.width);
-    const thumbCanvas = document.createElement('canvas');
-    thumbCanvas.width = Math.max(1, Math.round(canvas.width * thumbScale));
-    thumbCanvas.height = Math.max(1, Math.round(canvas.height * thumbScale));
-    const tCtx = thumbCanvas.getContext('2d');
-    if (tCtx) {
-      tCtx.drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
-    }
-    const thumbnailDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.72);
-
-    // Inspect operator list for image content (for honest scanned/OCR detection)
-    let imageOpCount = 0;
-    try {
-      const opList = await page.getOperatorList();
-      for (const fn of opList.fnArray || []) {
-        if (imageOpCodes.has(fn)) imageOpCount += 1;
+  try {
+    for (let p = 1; p <= totalPages; p += 1) {
+      if (opts?.signal?.aborted) {
+        throw new Error('PDF analysis was cancelled.');
       }
-    } catch {
-      // Optional operator inspection
+
+      const page = await pdfDoc.getPage(p);
+      const vp1 = page.getViewport({ scale: 1 });
+      const renderScale = 1.0;
+      const vp = page.getViewport({ scale: renderScale });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.ceil(vp.width));
+      canvas.height = Math.max(1, Math.ceil(vp.height));
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (ctx) {
+        await page.render({ canvasContext: ctx, viewport: vp, canvas }).promise;
+      }
+
+      // Capture page pixels ONCE instead of hundreds of per-run/per-block readbacks
+      let pageImg: ImageData | null = null;
+      if (ctx && canvas.width > 0 && canvas.height > 0) {
+        try {
+          pageImg = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        } catch {
+          pageImg = null;
+        }
+      }
+
+      // Build crisp thumbnail for sidebar page navigator
+      const thumbMaxW = 140;
+      const thumbScale = thumbMaxW / Math.max(1, canvas.width);
+      const thumbCanvas = document.createElement('canvas');
+      thumbCanvas.width = Math.max(1, Math.round(canvas.width * thumbScale));
+      thumbCanvas.height = Math.max(1, Math.round(canvas.height * thumbScale));
+      const tCtx = thumbCanvas.getContext('2d');
+      if (tCtx) {
+        tCtx.drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
+      }
+      const thumbnailDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.68);
+
+      const runs = await extractPdfTextRuns(page, pdfjs, canvas, page.rotate || 0, pageImg || undefined);
+      const blocks = groupRunsIntoBlocks(runs, p, vp1.width, vp1.height, pageImg);
+      const textCharCount = runs.reduce((sum, r) => sum + r.text.trim().length, 0);
+
+      // Only inspect PDF operator list on sparse pages to detect scanned/image-only content
+      let imageOpCount = 0;
+      if (textCharCount < 25) {
+        try {
+          const opList = await page.getOperatorList();
+          for (const fn of opList.fnArray || []) {
+            if (imageOpCodes.has(fn)) imageOpCount += 1;
+          }
+        } catch {
+          // Optional operator inspection
+        }
+      }
+
+      const isScannedLike = textCharCount < 25 && imageOpCount > 0;
+      const warnings: string[] = [];
+      if (isScannedLike) {
+        warnings.push(
+          'This page appears to be scanned or image-only. Built-in OCR conversion is not active on this server; the original page image is preserved intact.'
+        );
+      }
+
+      pages.push({
+        pageNumber: p,
+        width: Number(vp1.width.toFixed(1)),
+        height: Number(vp1.height.toFixed(1)),
+        rotation: page.rotate || 0,
+        textCharCount,
+        imageOpCount,
+        isScannedLike,
+        ocrRequired: isScannedLike,
+        ocrStatus: isScannedLike ? 'needs_ocr' : 'not_needed',
+        blocks,
+        thumbnailDataUrl,
+        status: isScannedLike ? 'needs_review' : 'ready',
+        warnings,
+      });
+
+      // Immediately release canvas buffers to keep memory low on mobile/25-page PDFs
+      canvas.width = 0;
+      canvas.height = 0;
+      thumbCanvas.width = 0;
+      thumbCanvas.height = 0;
+      page.cleanup?.();
+      opts?.onProgress?.(p, totalPages);
+
+      // Yield to browser event loop so progress bar paints smoothly and tab never freezes
+      await yieldToBrowser();
     }
-
-    const runs = await extractPdfTextRuns(page, pdfjs, canvas, page.rotate || 0);
-    const blocks = groupRunsIntoBlocks(runs, p, vp1.width, vp1.height, canvas);
-    const textCharCount = runs.reduce((sum, r) => sum + r.text.trim().length, 0);
-
-    const isScannedLike = textCharCount < 25 && imageOpCount > 0;
-    const warnings: string[] = [];
-    if (isScannedLike) {
-      warnings.push(
-        'This page appears to be scanned or image-only. Built-in OCR conversion is not active on this server; the original page image is preserved intact.'
-      );
-    }
-
-    pages.push({
-      pageNumber: p,
-      width: Number(vp1.width.toFixed(1)),
-      height: Number(vp1.height.toFixed(1)),
-      rotation: page.rotate || 0,
-      textCharCount,
-      imageOpCount,
-      isScannedLike,
-      ocrRequired: isScannedLike,
-      ocrStatus: isScannedLike ? 'needs_ocr' : 'not_needed',
-      blocks,
-      thumbnailDataUrl,
-      status: isScannedLike ? 'needs_review' : 'ready',
-      warnings,
-    });
-
-    page.cleanup?.();
-    opts?.onProgress?.(p, totalPages);
+  } finally {
+    await loadingTask.destroy().catch(() => {});
   }
 
-  await loadingTask.destroy();
   return { pageCount: totalPages, pages };
 }
 
@@ -471,16 +511,19 @@ async function pickStandardFont(
 export async function reconstructNaturalizedPdf(
   origBytes: Uint8Array,
   pages: HumanizerPdfPageAnalysis[],
-  controls: HumanizerControls
+  controls: HumanizerControls,
+  opts?: { onProgress?: (pageNum: number, totalPages: number) => void }
 ): Promise<{
   outputBytes: Uint8Array;
   report: HumanizerPdfValidationReport;
   updatedPages: HumanizerPdfPageAnalysis[];
 }> {
   const { PDFDocument, StandardFonts, rgb } = await loadPdfLib();
-  const pdfDoc = await PDFDocument.load(origBytes);
+  const pdfDoc = await PDFDocument.load(origBytes, { updateMetadata: false });
   const pdfPages = pdfDoc.getPages();
   const fontCache = new Map<string, PDFFont>();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const pngCache = new Map<string, any>();
 
   let blocksTransformed = 0;
   let blocksSkipped = 0;
@@ -552,8 +595,12 @@ export async function reconstructNaturalizedPdf(
       let paintedPatch = false;
       if (!block.bgIsUniform && block.bgPatchDataUrl) {
         try {
-          const pngBytes = dataUrlToUint8Array(block.bgPatchDataUrl);
-          const pngImg = await pdfDoc.embedPng(pngBytes);
+          let pngImg = pngCache.get(block.bgPatchDataUrl);
+          if (!pngImg) {
+            const pngBytes = dataUrlToUint8Array(block.bgPatchDataUrl);
+            pngImg = await pdfDoc.embedPng(pngBytes);
+            pngCache.set(block.bgPatchDataUrl, pngImg);
+          }
           pdfPage.drawImage(pngImg, {
             x: boxX,
             y: pdfBoxY,
@@ -636,15 +683,18 @@ export async function reconstructNaturalizedPdf(
       warnings: pageWarnings,
       status: pageNeedsReview ? 'needs_review' : pageHadChange ? 'processed' : 'ready',
     });
+
+    opts?.onProgress?.(pageMeta.pageNumber, pages.length);
+    await yieldToBrowser();
   }
 
-  const outputBytes = await pdfDoc.save();
+  const outputBytes = await pdfDoc.save({ useObjectStreams: true });
 
   // Structural verification: re-open output PDF
   let processedPageCount = 0;
   let structureValid = true;
   try {
-    const checkDoc = await PDFDocument.load(outputBytes);
+    const checkDoc = await PDFDocument.load(outputBytes, { updateMetadata: false });
     processedPageCount = checkDoc.getPageCount();
   } catch {
     structureValid = false;
@@ -754,8 +804,15 @@ export async function renderPdfPageToCanvas(
   }
 
   const pdfjs = await loadPdfJs();
-  const loadingTask = pdfjs.getDocument({ data: bytes.slice() });
-  const doc = await loadingTask.promise;
+  let docPromise = cachedPdfDocByBytes.get(bytes);
+  if (!docPromise) {
+    docPromise = pdfjs.getDocument({ data: bytes.slice() }).promise.catch((err) => {
+      cachedPdfDocByBytes.delete(bytes);
+      throw err;
+    });
+    cachedPdfDocByBytes.set(bytes, docPromise);
+  }
+  const doc = await docPromise;
   const page = await doc.getPage(Math.max(1, Math.min(doc.numPages, pageNumber)));
   const vp = page.getViewport({ scale });
 
@@ -763,7 +820,6 @@ export async function renderPdfPageToCanvas(
   canvas.height = Math.max(1, Math.ceil(vp.height));
   const ctx = canvas.getContext('2d');
   if (!ctx) {
-    await loadingTask.destroy();
     return { width: vp.width, height: vp.height };
   }
 
@@ -776,7 +832,6 @@ export async function renderPdfPageToCanvas(
       renderTaskByCanvas.delete(canvas);
     }
     page.cleanup?.();
-    await loadingTask.destroy();
   }
   return { width: vp.width, height: vp.height };
 }

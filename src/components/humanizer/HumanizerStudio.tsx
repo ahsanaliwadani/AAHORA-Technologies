@@ -90,16 +90,6 @@ const QUICK_INSTRUCTIONS = [
   'Preserve technical terminology.',
 ];
 
-function uint8ToBase64(bytes: Uint8Array): string {
-  const chunkSize = 0x8000;
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const slice = bytes.subarray(i, i + chunkSize);
-    binary += String.fromCharCode(...slice);
-  }
-  return btoa(binary);
-}
-
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -454,20 +444,33 @@ export function HumanizerStudio({
         return;
       }
 
+      pdfAbortRef.current?.abort();
+      const analyzeController = new AbortController();
+      pdfAbortRef.current = analyzeController;
+
       setPdfAnalyzing(true);
-      setPdfProgress({ percent: 10, label: 'Reading PDF document...' });
+      setPdfProgress({ percent: 8, label: 'Reading PDF document...' });
 
       try {
         const buffer = await file.arrayBuffer();
         const bytes = new Uint8Array(buffer);
 
-        // 1) Fast binary upload + server-side structural validation (%PDF magic bytes, encryption, page cap)
-        setPdfProgress({ percent: 20, label: 'Validating PDF structure on server...' });
+        // 1) Fast binary upload with live progress + server-side structural validation
+        setPdfProgress({ percent: 10, label: 'Uploading PDF for validation (0%)...' });
         const uploadRes = await api.uploadHumanizerPdf({
           fileName: file.name,
           bytes,
           mode: controls.mode,
+          onProgress: (pct) => {
+            setPdfProgress({
+              percent: 10 + Math.round(pct * 0.2),
+              label: pct < 100 ? `Uploading PDF (${pct}%)...` : 'Validating PDF structure on server...',
+            });
+          },
         });
+        if (analyzeController.signal.aborted) {
+          throw new Error('PDF analysis was cancelled.');
+        }
         const job = uploadRes?.job;
         if (!job || !job.id) {
           throw new Error('Could not initialize PDF validation job on the server. Please try again.');
@@ -476,15 +479,16 @@ export function HumanizerStudio({
         setPdfAccessToken(job.accessToken);
         setPdfFile({ name: file.name, size: file.size, bytes });
 
-        // 2) Client-side layout-aware extraction & thumbnail rendering
-        setPdfProgress({ percent: 35, label: `Analyzing layout across ${job.pageCount} page(s)...` });
+        // 2) Fast single-pass client-side layout extraction & thumbnail rendering
+        setPdfProgress({ percent: 32, label: `Analyzing layout across ${job.pageCount} page(s)...` });
         const { analyzePdfDocument } = await loadHumanizerPdfEngine();
         const analysis = await analyzePdfDocument(bytes, {
           maxPages,
+          signal: analyzeController.signal,
           onProgress: (p, total) => {
             setPdfProgress({
-              percent: 30 + Math.round((p / Math.max(1, total)) * 65),
-              label: `Extracting text & layout map: page ${p} / ${total}`,
+              percent: 32 + Math.round((p / Math.max(1, total)) * 65),
+              label: `Mapping page ${p} / ${total}...`,
             });
           },
         });
@@ -509,6 +513,7 @@ export function HumanizerStudio({
       } finally {
         setPdfAnalyzing(false);
         setPdfProgress(null);
+        if (pdfAbortRef.current === analyzeController) pdfAbortRef.current = null;
       }
     },
     [controls.mode, maxFileMb, maxPages, pushToast]
@@ -582,9 +587,16 @@ export function HumanizerStudio({
         }),
       }));
 
-      setPdfProgress({ percent: 88, label: 'Reconstructing layout-preserving PDF...' });
+      setPdfProgress({ percent: 84, label: 'Reconstructing layout-preserving PDF...' });
       const { reconstructNaturalizedPdf } = await loadHumanizerPdfEngine();
-      const rebuilt = await reconstructNaturalizedPdf(pdfFile.bytes, mergedPages, controls);
+      const rebuilt = await reconstructNaturalizedPdf(pdfFile.bytes, mergedPages, controls, {
+        onProgress: (p, total) => {
+          setPdfProgress({
+            percent: 84 + Math.round((p / Math.max(1, total)) * 10),
+            label: `Rebuilding page ${p} / ${total}...`,
+          });
+        },
+      });
 
       setPdfPages(rebuilt.updatedPages);
       setPdfProcessedBytes(rebuilt.outputBytes);
@@ -592,18 +604,22 @@ export function HumanizerStudio({
       setPdfViewMode('split');
 
       setPdfProgress({ percent: 96, label: 'Saving verified output to workspace...' });
-      const outBase64 = uint8ToBase64(rebuilt.outputBytes);
-      const saved = await api.saveProcessedHumanizerPdf(
-        pdfJob.id,
-        {
-          pdfBase64: outBase64,
-          report: rebuilt.report,
-          pagesProcessed: rebuilt.report.pagesProcessed,
-          warningsCount: rebuilt.report.warnings.length,
-        },
-        pdfAccessToken
-      );
-      if (saved?.job) setPdfJob(saved.job);
+      try {
+        const saved = await api.saveProcessedHumanizerPdf(
+          pdfJob.id,
+          {
+            bytes: rebuilt.outputBytes,
+            report: rebuilt.report,
+            pagesProcessed: rebuilt.report.pagesProcessed,
+            warningsCount: rebuilt.report.warnings.length,
+          },
+          pdfAccessToken
+        );
+        if (saved?.job) setPdfJob(saved.job);
+      } catch {
+        // Keep locally generated PDF available immediately even if background server sync fails
+        pushToast('info', 'PDF is ready to preview and download locally (workspace sync skipped).');
+      }
       pushToast(
         rebuilt.report.overallStatus === 'verified' ? 'success' : 'info',
         rebuilt.report.overallStatus === 'verified'
@@ -630,22 +646,33 @@ export function HumanizerStudio({
     setPdfProgress({ percent: 40, label: 'Rebuilding PDF from block edits...' });
     try {
       const { reconstructNaturalizedPdf } = await loadHumanizerPdfEngine();
-      const rebuilt = await reconstructNaturalizedPdf(pdfFile.bytes, pdfPages, controls);
+      const rebuilt = await reconstructNaturalizedPdf(pdfFile.bytes, pdfPages, controls, {
+        onProgress: (p, total) => {
+          setPdfProgress({
+            percent: 40 + Math.round((p / Math.max(1, total)) * 50),
+            label: `Rebuilding page ${p} / ${total}...`,
+          });
+        },
+      });
       setPdfPages(rebuilt.updatedPages);
       setPdfProcessedBytes(rebuilt.outputBytes);
       setPdfReport(rebuilt.report);
       if (pdfJob) {
-        const saved = await api.saveProcessedHumanizerPdf(
-          pdfJob.id,
-          {
-            pdfBase64: uint8ToBase64(rebuilt.outputBytes),
-            report: rebuilt.report,
-            pagesProcessed: rebuilt.report.pagesProcessed,
-            warningsCount: rebuilt.report.warnings.length,
-          },
-          pdfAccessToken
-        );
-        if (saved?.job) setPdfJob(saved.job);
+        try {
+          const saved = await api.saveProcessedHumanizerPdf(
+            pdfJob.id,
+            {
+              bytes: rebuilt.outputBytes,
+              report: rebuilt.report,
+              pagesProcessed: rebuilt.report.pagesProcessed,
+              warningsCount: rebuilt.report.warnings.length,
+            },
+            pdfAccessToken
+          );
+          if (saved?.job) setPdfJob(saved.job);
+        } catch {
+          // Local rebuilt output stays usable even if server sync times out
+        }
       }
       setPdfViewMode('split');
       pushToast('success', 'PDF rebuilt with your updated block wording.');
@@ -1659,7 +1686,18 @@ export function HumanizerStudio({
                         <span>{pdfError.message}</span>
                       </div>
                     )}
-                    {!pdfAnalyzing && (
+                    {pdfAnalyzing ? (
+                      <div className="flex flex-wrap items-center justify-center gap-3">
+                        <button
+                          type="button"
+                          onClick={handleCancelPdf}
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-300 text-xs font-semibold cursor-pointer"
+                        >
+                          <Square className="w-3 h-3 fill-current" />
+                          <span>Cancel</span>
+                        </button>
+                      </div>
+                    ) : (
                       <div className="flex flex-wrap items-center justify-center gap-3">
                         <button
                           type="button"
