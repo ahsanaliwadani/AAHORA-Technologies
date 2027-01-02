@@ -146,7 +146,7 @@ map \$http_upgrade \$connection_upgrade {
 server {
     listen 80;
     server_name ${DOMAIN};
-    client_max_body_size 30m;
+    client_max_body_size 35m;
 
     location /.well-known/acme-challenge/ {
         root /var/www/certbot;
@@ -161,7 +161,7 @@ server {
     listen 443 ssl;
     http2 on;
     server_name ${DOMAIN};
-    client_max_body_size 30m;
+    client_max_body_size 35m;
 
     ssl_certificate     ${FULLCHAIN};
     ssl_certificate_key ${PRIVKEY};
@@ -234,7 +234,7 @@ map \$http_upgrade \$connection_upgrade {
 server {
     listen 80;
     server_name ${DOMAIN};
-    client_max_body_size 30m;
+    client_max_body_size 35m;
 
     location /.well-known/acme-challenge/ {
         root /var/www/certbot;

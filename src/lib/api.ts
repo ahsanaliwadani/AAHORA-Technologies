@@ -64,11 +64,30 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.Authorization = `Bearer ${authToken}`;
   }
   const res = await fetch(path, { credentials: 'include', ...init, headers });
-  const data = await res.json().catch(() => ({}));
+  const rawText = await res.text();
+  let data: Record<string, unknown> = {};
+  let parsedJson = false;
+  if (rawText) {
+    try {
+      data = JSON.parse(rawText) as Record<string, unknown>;
+      parsedJson = true;
+    } catch {
+      parsedJson = false;
+    }
+  }
   if (!res.ok) {
-    const err = new Error(data.error || `Request failed with status ${res.status}`) as Error & { status?: number };
+    const errMsg =
+      (parsedJson && typeof data.error === 'string' && data.error) ||
+      (res.status === 413
+        ? 'Uploaded file is too large for the server limit.'
+        : `Request failed with status ${res.status}`);
+    const err = new Error(errMsg) as Error & { status?: number; code?: string };
     err.status = res.status;
+    if (parsedJson && typeof data.code === 'string') err.code = data.code;
     throw err;
+  }
+  if (!parsedJson && rawText.trim().length > 0) {
+    throw new Error('Server returned an unexpected non-JSON response. Please refresh and try again.');
   }
   return data as T;
 }
@@ -977,11 +996,50 @@ export const api = {
     return finalResult;
   },
 
-  uploadHumanizerPdf: (payload: { fileName: string; pdfBase64: string; mode?: HumanizerControls['mode'] }) =>
-    request<{ job: HumanizerJobSummary }>('/api/humanizer/jobs', {
+  uploadHumanizerPdf: async (payload: {
+    fileName: string;
+    bytes: Uint8Array;
+    mode?: HumanizerControls['mode'];
+  }): Promise<{ job: HumanizerJobSummary }> => {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/pdf',
+      'X-File-Name': encodeURIComponent(payload.fileName || 'document.pdf'),
+    };
+    if (payload.mode) headers['X-Humanizer-Mode'] = payload.mode;
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+    const res = await fetch('/api/humanizer/jobs', {
       method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+      credentials: 'include',
+      headers,
+      body: new Blob([payload.bytes.slice()], { type: 'application/pdf' }),
+    });
+    const rawText = await res.text();
+    let data: { job?: HumanizerJobSummary; error?: string; code?: string } = {};
+    let parsedJson = false;
+    if (rawText) {
+      try {
+        data = JSON.parse(rawText);
+        parsedJson = true;
+      } catch {
+        parsedJson = false;
+      }
+    }
+    if (!res.ok) {
+      const errMsg =
+        (parsedJson && data.error) ||
+        (res.status === 413
+          ? 'PDF exceeds the server upload limit. Try a smaller file.'
+          : `Upload failed with status ${res.status}.`);
+      const err = new Error(errMsg) as Error & { status?: number; code?: string };
+      err.status = res.status;
+      if (parsedJson && data.code) err.code = data.code;
+      throw err;
+    }
+    if (!parsedJson || !data.job || !data.job.id) {
+      throw new Error('Server did not return a valid PDF job record. Please refresh and try again.');
+    }
+    return { job: data.job };
+  },
 
   listHumanizerJobs: () => request<{ jobs: HumanizerJobSummary[] }>('/api/humanizer/jobs'),
 

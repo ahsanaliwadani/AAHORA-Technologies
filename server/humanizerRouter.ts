@@ -263,8 +263,16 @@ export function createHumanizerRouter(ctx: HumanizerRouterContext): Router {
   const router = Router();
   const tmpDir = getHumanizerTmpDir(ctx.dataDir);
 
-  // Route-scoped JSON parser only for PDF upload/save endpoints
+  // Route-scoped parsers for large PDF upload/save endpoints
   const largeJsonParser = express.json({ limit: '40mb' });
+  const rawPdfParser = express.raw({ type: 'application/pdf', limit: '30mb' });
+  const pdfUploadParser = (req: AuthedRequest, res: Response, next: express.NextFunction) => {
+    if (req.is('application/pdf')) {
+      rawPdfParser(req, res, next);
+      return;
+    }
+    largeJsonParser(req, res, next);
+  };
 
   // Per-caller sliding window rate limit map
   const rateBuckets = new Map<string, number[]>();
@@ -496,8 +504,8 @@ export function createHumanizerRouter(ctx: HumanizerRouterContext): Router {
     }
   });
 
-  // 3) Upload & structurally validate PDF (max 25 pages by default)
-  router.post('/jobs', largeJsonParser, async (req: AuthedRequest, res) => {
+  // 3) Upload & structurally validate PDF (max 25 pages by default; supports raw binary PDF or JSON base64)
+  router.post('/jobs', pdfUploadParser, async (req: AuthedRequest, res) => {
     const settings = ensureFeatureAccessible(req, res);
     if (!settings) return;
 
@@ -509,26 +517,46 @@ export function createHumanizerRouter(ctx: HumanizerRouterContext): Router {
       return;
     }
 
-    const parsed = z
-      .object({
-        fileName: z.string().trim().min(1).max(160),
-        pdfBase64: z.string().min(10),
-        mode: controlsSchema.unwrap().shape.mode.optional(),
-      })
-      .safeParse(req.body);
+    let uploadedFileName = 'document.pdf';
+    let uploadedMode: HumanizerControls['mode'] | undefined;
+    let pdfBytes: Buffer;
 
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid PDF upload payload.' });
-      return;
+    if (Buffer.isBuffer(req.body)) {
+      pdfBytes = req.body;
+      const rawName = String(req.headers['x-file-name'] || 'document.pdf');
+      try {
+        uploadedFileName = decodeURIComponent(rawName).trim() || 'document.pdf';
+      } catch {
+        uploadedFileName = rawName.trim() || 'document.pdf';
+      }
+      const modeHeader = String(req.headers['x-humanizer-mode'] || '').trim();
+      const modeCheck = controlsSchema.unwrap().shape.mode.optional().safeParse(modeHeader || undefined);
+      if (modeCheck.success) uploadedMode = modeCheck.data;
+    } else {
+      const parsed = z
+        .object({
+          fileName: z.string().trim().min(1).max(160),
+          pdfBase64: z.string().min(10),
+          mode: controlsSchema.unwrap().shape.mode.optional(),
+        })
+        .safeParse(req.body);
+
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid PDF upload payload.' });
+        return;
+      }
+
+      uploadedFileName = parsed.data.fileName;
+      uploadedMode = parsed.data.mode;
+
+      let rawBase64 = parsed.data.pdfBase64.trim();
+      const commaIdx = rawBase64.indexOf(',');
+      if (rawBase64.startsWith('data:') && commaIdx !== -1) {
+        rawBase64 = rawBase64.slice(commaIdx + 1);
+      }
+      pdfBytes = Buffer.from(rawBase64, 'base64');
     }
 
-    let rawBase64 = parsed.data.pdfBase64.trim();
-    const commaIdx = rawBase64.indexOf(',');
-    if (rawBase64.startsWith('data:') && commaIdx !== -1) {
-      rawBase64 = rawBase64.slice(commaIdx + 1);
-    }
-
-    const pdfBytes = Buffer.from(rawBase64, 'base64');
     if (pdfBytes.length < 16) {
       res.status(400).json({ code: 'PDF_INVALID', error: 'Uploaded file is empty or invalid.' });
       return;
@@ -588,7 +616,7 @@ export function createHumanizerRouter(ctx: HumanizerRouterContext): Router {
     }
 
     const jobId = crypto.randomUUID();
-    const safeFileName = path.basename(parsed.data.fileName).replace(/[^\w.\s-]+/g, '_').slice(0, 120) || 'document.pdf';
+    const safeFileName = path.basename(uploadedFileName).replace(/[^\w.\s-]+/g, '_').slice(0, 120) || 'document.pdf';
     const origPath = safeTempPath(tmpDir, `${jobId}.orig.pdf`);
     fs.writeFileSync(origPath, pdfBytes);
 
@@ -604,7 +632,7 @@ export function createHumanizerRouter(ctx: HumanizerRouterContext): Router {
       fileSizeBytes: pdfBytes.length,
       pageCount,
       pagesProcessed: 0,
-      mode: parsed.data.mode || DEFAULT_HUMANIZER_CONTROLS.mode,
+      mode: uploadedMode || DEFAULT_HUMANIZER_CONTROLS.mode,
       status: 'uploaded',
       progress: 0,
       durationMs: 0,

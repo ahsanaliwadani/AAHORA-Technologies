@@ -455,25 +455,29 @@ export function HumanizerStudio({
       }
 
       setPdfAnalyzing(true);
-      setPdfProgress({ percent: 10, label: 'Validating PDF structure on server...' });
+      setPdfProgress({ percent: 10, label: 'Reading PDF document...' });
 
       try {
         const buffer = await file.arrayBuffer();
         const bytes = new Uint8Array(buffer);
-        const pdfBase64 = uint8ToBase64(bytes);
 
-        // 1) Server-side structural validation (%PDF magic bytes, encryption, corruption, page cap)
-        const { job } = await api.uploadHumanizerPdf({
+        // 1) Fast binary upload + server-side structural validation (%PDF magic bytes, encryption, page cap)
+        setPdfProgress({ percent: 20, label: 'Validating PDF structure on server...' });
+        const uploadRes = await api.uploadHumanizerPdf({
           fileName: file.name,
-          pdfBase64,
+          bytes,
           mode: controls.mode,
         });
+        const job = uploadRes?.job;
+        if (!job || !job.id) {
+          throw new Error('Could not initialize PDF validation job on the server. Please try again.');
+        }
         setPdfJob(job);
         setPdfAccessToken(job.accessToken);
         setPdfFile({ name: file.name, size: file.size, bytes });
 
         // 2) Client-side layout-aware extraction & thumbnail rendering
-        setPdfProgress({ percent: 30, label: `Analyzing layout across ${job.pageCount} page(s)...` });
+        setPdfProgress({ percent: 35, label: `Analyzing layout across ${job.pageCount} page(s)...` });
         const { analyzePdfDocument } = await loadHumanizerPdfEngine();
         const analysis = await analyzePdfDocument(bytes, {
           maxPages,
@@ -599,7 +603,7 @@ export function HumanizerStudio({
         },
         pdfAccessToken
       );
-      setPdfJob(saved.job);
+      if (saved?.job) setPdfJob(saved.job);
       pushToast(
         rebuilt.report.overallStatus === 'verified' ? 'success' : 'info',
         rebuilt.report.overallStatus === 'verified'
@@ -641,7 +645,7 @@ export function HumanizerStudio({
           },
           pdfAccessToken
         );
-        setPdfJob(saved.job);
+        if (saved?.job) setPdfJob(saved.job);
       }
       setPdfViewMode('split');
       pushToast('success', 'PDF rebuilt with your updated block wording.');

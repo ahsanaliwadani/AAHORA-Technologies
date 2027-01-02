@@ -1143,14 +1143,19 @@ async function startServer() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
-  app.use(
-    express.json({
-      limit: '4mb',
-      verify: (req, _res, buf) => {
-        (req as Request & { rawBody?: string }).rawBody = buf.toString('utf8');
-      },
-    })
-  );
+  const defaultJsonParser = express.json({
+    limit: '4mb',
+    verify: (req, _res, buf) => {
+      (req as Request & { rawBody?: string }).rawBody = buf.toString('utf8');
+    },
+  });
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/api/humanizer/jobs')) {
+      next();
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
 
   app.use(cookieParser());
 
@@ -3031,6 +3036,35 @@ async function startServer() {
   // Ensure unknown API routes always return JSON 404 rather than HTML fallback
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  // Always return clean JSON errors for body-parser limits / invalid JSON on API routes
+  app.use((err: Error & { type?: string; status?: number }, req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    if (req.path.startsWith('/api')) {
+      if (err?.type === 'entity.too.large' || err?.status === 413) {
+        res.status(413).json({
+          code: 'PAYLOAD_TOO_LARGE',
+          error: 'Upload payload exceeds the server limit. Try a smaller PDF (under 20 MB).',
+        });
+        return;
+      }
+      if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+        res.status(400).json({
+          code: 'INVALID_JSON',
+          error: 'Malformed request payload.',
+        });
+        return;
+      }
+      res.status(err?.status && err.status >= 400 && err.status < 600 ? err.status : 500).json({
+        error: err?.message || 'Unexpected server error.',
+      });
+      return;
+    }
+    next(err);
   });
 
   // Vite dev middleware or static serving
