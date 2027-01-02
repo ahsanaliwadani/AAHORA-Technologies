@@ -17,6 +17,7 @@ interface ErrorBoundaryState {
 }
 
 const CHUNK_RELOAD_KEY = 'aahora-chunk-reload-once';
+const CHUNK_RELOAD_TS_KEY = 'aahora-chunk-reload-ts';
 
 export function isChunkLoadError(err: unknown): boolean {
   if (!err) return false;
@@ -26,6 +27,78 @@ export function isChunkLoadError(err: unknown): boolean {
   );
 }
 
+function triggerSingleChunkReload(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const lastTs = Number(window.sessionStorage.getItem(CHUNK_RELOAD_TS_KEY) || '0');
+    const now = Date.now();
+    // Allow at most one automatic reload per 15 seconds to avoid any reload loop
+    if (lastTs && now - lastTs < 15_000) return false;
+    window.sessionStorage.setItem(CHUNK_RELOAD_TS_KEY, String(now));
+    window.sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
+    // Bypass stale cached index.html cleanly with reload
+    window.location.reload();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Wraps any dynamic import() (pdf-lib, jszip, PDF worker, etc.) so stale hashed
+ * bundles after a live deploy retry once or trigger a single safe page reload.
+ */
+export async function importWithChunkRetry<T>(factory: () => Promise<T>): Promise<T> {
+  try {
+    const mod = await factory();
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
+    return mod;
+  } catch (err) {
+    if (typeof window !== 'undefined' && isChunkLoadError(err)) {
+      // Retry once after brief jitter (handles transient proxy/deploy switch)
+      await new Promise((r) => setTimeout(r, 250));
+      try {
+        return await factory();
+      } catch (retryErr) {
+        if (isChunkLoadError(retryErr) && triggerSingleChunkReload()) {
+          return await new Promise<T>(() => {});
+        }
+        throw retryErr;
+      }
+    }
+    throw err;
+  }
+}
+
+let chunkRecoveryInstalled = false;
+
+/**
+ * Installs global recovery for Vite preload errors & unhandled dynamic-import rejections.
+ */
+export function installGlobalChunkErrorRecovery(): void {
+  if (typeof window === 'undefined' || chunkRecoveryInstalled) return;
+  chunkRecoveryInstalled = true;
+
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    triggerSingleChunkReload();
+  });
+
+  window.addEventListener('unhandledrejection', (event) => {
+    if (isChunkLoadError(event.reason)) {
+      if (triggerSingleChunkReload()) {
+        event.preventDefault();
+      }
+    }
+  });
+}
+
 /**
  * Wraps React.lazy() so stale hashed chunks after a VPS deploy trigger a single
  * safe hard reload instead of crashing into a blank screen.
@@ -33,33 +106,7 @@ export function isChunkLoadError(err: unknown): boolean {
 export function lazyWithRetry<T extends ComponentType<any>>(
   factory: () => Promise<{ default: T }>
 ) {
-  return lazy(async () => {
-    try {
-      const mod = await factory();
-      if (typeof window !== 'undefined') {
-        try {
-          window.sessionStorage.removeItem(CHUNK_RELOAD_KEY);
-        } catch {
-          // Ignore storage restrictions
-        }
-      }
-      return mod;
-    } catch (err) {
-      if (typeof window !== 'undefined' && isChunkLoadError(err)) {
-        try {
-          const alreadyRetried = window.sessionStorage.getItem(CHUNK_RELOAD_KEY) === '1';
-          if (!alreadyRetried) {
-            window.sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
-            window.location.reload();
-            return await new Promise<{ default: T }>(() => {});
-          }
-        } catch {
-          // Fall through to ErrorBoundary UI
-        }
-      }
-      throw err;
-    }
-  });
+  return lazy(() => importWithChunkRetry(factory));
 }
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {

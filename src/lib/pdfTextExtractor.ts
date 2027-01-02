@@ -257,9 +257,9 @@ export function captureBgPatchFromImageData(
     const leftX = Math.max(0, bx - 1);
     const rightX = Math.min(canvasW - 1, bx + bw);
 
-    // Downsample reconstructed patch to compact dimensions (smooth gradient scales identically in PDF)
-    const patchW = Math.max(4, Math.min(64, bw));
-    const patchH = Math.max(4, Math.min(32, bh));
+    // Compact HD gradient patch (up to 192x96) preserves smooth gradients sharply without bloating PDF size
+    const patchW = Math.max(8, Math.min(192, bw));
+    const patchH = Math.max(6, Math.min(96, bh));
 
     const topStrip: Rgb[] = [];
     const botStrip: Rgb[] = [];
@@ -270,7 +270,7 @@ export function captureBgPatchFromImageData(
       const b = readGlobal(gx, botY);
       topStrip.push(t);
       botStrip.push(b);
-      if (i % 3 === 0) allSamples.push(t, b);
+      if (i % 4 === 0) allSamples.push(t, b);
     }
 
     const leftStrip: Rgb[] = [];
@@ -281,12 +281,12 @@ export function captureBgPatchFromImageData(
       const r = readGlobal(rightX, gy);
       leftStrip.push(l);
       rightStrip.push(r);
-      if (j % 2 === 0) allSamples.push(l, r);
+      if (j % 3 === 0) allSamples.push(l, r);
     }
 
     const { rgb: dominantRgb, spread } = dominantBgCluster(allSamples);
     const bgColor = rgbToHex(dominantRgb[0], dominantRgb[1], dominantRgb[2]);
-    const bgIsUniform = spread < 16;
+    const bgIsUniform = spread < 12;
 
     if (bgIsUniform) {
       return { bgColor, bgIsUniform: true };

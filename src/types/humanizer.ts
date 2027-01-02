@@ -244,6 +244,19 @@ export interface HumanizerValidationCheck {
   severity: 'ok' | 'warning' | 'error';
 }
 
+export interface HumanizerPdfPageReportRow {
+  pageNumber: number;
+  widthPt: number;
+  heightPt: number;
+  totalBlocks: number;
+  transformedBlocks: number;
+  preservedBlocks: number;
+  overflowBlocks: number;
+  isScannedLike: boolean;
+  status: 'processed' | 'preserved' | 'needs_review';
+  notes: string[];
+}
+
 export interface HumanizerPdfValidationReport {
   originalPageCount: number;
   processedPageCount: number;
@@ -257,6 +270,15 @@ export interface HumanizerPdfValidationReport {
   overallStatus: 'verified' | 'review_required' | 'failed';
   warnings: string[];
   integrity?: HumanizerIntegrityReport;
+  generatedAt?: string;
+  mode?: HumanizerModeId;
+  providerLabel?: string;
+  durationMs?: number;
+  originalSizeBytes?: number;
+  outputSizeBytes?: number;
+  totalBlocks?: number;
+  qualityMode?: string;
+  pageBreakdown?: HumanizerPdfPageReportRow[];
 }
 
 export interface HumanizerJobSummary {

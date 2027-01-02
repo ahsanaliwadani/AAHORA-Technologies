@@ -46,13 +46,17 @@ import {
   computeTextStats,
   computeWordDiff,
   buildPdfReportText,
+  downloadPdfReportAsJson,
+  downloadPdfReportAsPdf,
   downloadTextAsDocx,
   downloadTextAsPdf,
   downloadTextAsTxt,
   sanitizeDownloadFilename,
   triggerBlobDownload,
 } from '../../lib/humanizerExport';
-const loadHumanizerPdfEngine = () => import('../../lib/humanizerPdfEngine');
+import { importWithChunkRetry } from '../ErrorBoundary';
+import { PdfReportPanel } from './PdfReportPanel';
+const loadHumanizerPdfEngine = () => importWithChunkRetry(() => import('../../lib/humanizerPdfEngine'));
 import {
   DEFAULT_HUMANIZER_CONTROLS,
   HUMANIZER_MODES,
@@ -590,6 +594,8 @@ export function HumanizerStudio({
       setPdfProgress({ percent: 84, label: 'Reconstructing layout-preserving PDF...' });
       const { reconstructNaturalizedPdf } = await loadHumanizerPdfEngine();
       const rebuilt = await reconstructNaturalizedPdf(pdfFile.bytes, mergedPages, controls, {
+        providerLabel: status?.providerLabel || outcome.provider,
+        durationMs: outcome.durationMs,
         onProgress: (p, total) => {
           setPdfProgress({
             percent: 84 + Math.round((p / Math.max(1, total)) * 10),
@@ -647,6 +653,7 @@ export function HumanizerStudio({
     try {
       const { reconstructNaturalizedPdf } = await loadHumanizerPdfEngine();
       const rebuilt = await reconstructNaturalizedPdf(pdfFile.bytes, pdfPages, controls, {
+        providerLabel: status?.providerLabel || 'AAHORA Built-In Engine (Free)',
         onProgress: (p, total) => {
           setPdfProgress({
             percent: 40 + Math.round((p / Math.max(1, total)) * 50),
@@ -708,8 +715,13 @@ export function HumanizerStudio({
       return;
     }
     if (kind === 'report' && pdfReport) {
-      const reportText = buildPdfReportText(pdfFile.name, pdfReport);
-      downloadTextAsTxt(reportText, sanitizeDownloadFilename(pdfFile.name, 'report', 'txt'));
+      try {
+        await downloadPdfReportAsPdf(pdfFile.name, pdfReport);
+        pushToast('success', 'Executive PDF report downloaded.');
+      } catch {
+        const reportText = buildPdfReportText(pdfFile.name, pdfReport);
+        downloadTextAsTxt(reportText, sanitizeDownloadFilename(pdfFile.name, 'report', 'txt'));
+      }
       return;
     }
     // Fallback to server file if available
@@ -1905,42 +1917,21 @@ export function HumanizerStudio({
                           )}
                         </div>
 
-                        {/* Validation Report Summary */}
+                        {/* Executive Validation & Transformation Report */}
                         {pdfReport && (
-                          <div className="mt-6 max-w-4xl mx-auto p-4 rounded-xl border border-[var(--aa-border)] bg-[var(--aa-surface)] space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                {pdfReport.overallStatus === 'verified' ? (
-                                  <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                                ) : (
-                                  <AlertTriangle className="w-4 h-4 text-amber-500" />
-                                )}
-                                <span className="font-display text-xs font-semibold text-[var(--aa-text)]">
-                                  Quality Validation Report — {pdfReport.overallStatus.replace('_', ' ').toUpperCase()}
-                                </span>
-                              </div>
-                              <div className="flex flex-wrap gap-2 text-[11px] text-[var(--aa-muted)] font-mono">
-                                <span>{pdfReport.blocksTransformed} transformed</span>
-                                <span>{pdfReport.blocksSkipped} preserved</span>
-                                {pdfReport.overflowCount > 0 && <span className="text-amber-500">{pdfReport.overflowCount} reflow</span>}
-                              </div>
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                              {pdfReport.checks.map((chk) => (
-                                <div key={chk.id} className="p-2.5 rounded-lg border border-[var(--aa-border)] bg-[var(--aa-bg)] space-y-0.5">
-                                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--aa-text)]">
-                                    {chk.severity === 'ok' ? (
-                                      <Check className="w-3.5 h-3.5 text-emerald-500" />
-                                    ) : (
-                                      <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
-                                    )}
-                                    <span>{chk.label}</span>
-                                  </div>
-                                  <div className="text-[10px] text-[var(--aa-muted)]">{chk.detail}</div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
+                          <PdfReportPanel
+                            fileName={pdfFile.name}
+                            report={pdfReport}
+                            onJumpToPage={(pageNum) => setPdfActivePage(pageNum)}
+                            onDownloadPdfReport={() => void downloadPdfKind('report')}
+                            onDownloadTxtReport={() => {
+                              downloadTextAsTxt(
+                                buildPdfReportText(pdfFile.name, pdfReport),
+                                sanitizeDownloadFilename(pdfFile.name, 'report', 'txt')
+                              );
+                            }}
+                            onDownloadJsonReport={() => downloadPdfReportAsJson(pdfFile.name, pdfReport)}
+                          />
                         )}
                       </div>
 
