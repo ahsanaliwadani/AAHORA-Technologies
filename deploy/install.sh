@@ -175,8 +175,34 @@ server {
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy strict-origin-when-cross-origin always;
 
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/json application/javascript application/xml image/svg+xml application/wasm;
+
     location /.well-known/acme-challenge/ {
         root /var/www/certbot;
+    }
+
+    location /assets/ {
+        proxy_pass http://aahora:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    location /api/humanizer/ {
+        proxy_pass http://aahora:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 120s;
     }
 
     location / {
@@ -189,6 +215,10 @@ server {
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_read_timeout 60s;
+        add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
     }
 }
 EOF
@@ -307,18 +337,38 @@ has_ssl_certs() {
 
 ARCH="$(uname -m)"
 RAM_MB="$(free -m | awk '/^Mem:/{print $2}')"
+SWAP_MB="$(free -m | awk '/^Swap:/{print $2}')"
 DISK_GB="$(df -BG / | awk 'NR==2 {gsub(/G/,""); print $4}')"
 
 echo "Architecture: ${ARCH}"
 echo "Total RAM:    ${RAM_MB} MB"
+echo "Active Swap:  ${SWAP_MB} MB"
 echo "Free Disk:    ${DISK_GB} GB"
 
-if [[ "${RAM_MB}" -lt 2048 ]]; then
-  echo "Warning: Less than 2 GB RAM detected. Recommended: 4+ GB RAM."
-fi
 if [[ "${DISK_GB}" -lt 10 ]]; then
   echo "Error: At least 10 GB free disk space required."
   exit 1
+fi
+
+# Prevent Linux OOM killer from dropping SSH during Docker rebuilds on small VPS servers
+if [[ "${RAM_MB}" -lt 4096 && "${SWAP_MB}" -lt 1024 ]]; then
+  if [[ ! -f /swapfile ]] && command -v swapon >/dev/null 2>&1; then
+    echo "Low RAM detected (${RAM_MB} MB RAM, ${SWAP_MB} MB swap). Creating 2 GB /swapfile to prevent build OOM disconnects..."
+    if ${SUDO} fallocate -l 2G /swapfile 2>/dev/null || ${SUDO} dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none; then
+      ${SUDO} chmod 600 /swapfile
+      ${SUDO} mkswap /swapfile >/dev/null
+      ${SUDO} swapon /swapfile || true
+      if ! grep -q '^/swapfile ' /etc/fstab 2>/dev/null; then
+        echo '/swapfile none swap sw 0 0' | ${SUDO} tee -a /etc/fstab >/dev/null || true
+      fi
+      SWAP_MB="$(free -m | awk '/^Swap:/{print $2}')"
+      echo "Swap enabled: ${SWAP_MB} MB"
+    else
+      echo "Warning: Could not create /swapfile automatically. Continuing anyway."
+    fi
+  elif [[ "${RAM_MB}" -lt 2048 ]]; then
+    echo "Warning: Less than 2 GB RAM detected and /swapfile already exists without being active."
+  fi
 fi
 
 if ! command -v docker >/dev/null 2>&1; then
@@ -398,7 +448,8 @@ else
 fi
 
 echo "Building and starting AAHORA stack..."
-${DOCKER} compose --env-file .env -f deploy/docker-compose.yml up -d --build --remove-orphans
+COMPOSE_DOCKER_CLI_BUILD=1 DOCKER_BUILDKIT=1 ${DOCKER} compose --env-file .env -f deploy/docker-compose.yml build --pull=false
+${DOCKER} compose --env-file .env -f deploy/docker-compose.yml up -d --remove-orphans
 
 if [[ "${HAS_SSL}" == true ]]; then
   echo "Force-recreating nginx to mount latest TLS certs and configuration..."

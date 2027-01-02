@@ -52,11 +52,7 @@ import {
   sanitizeDownloadFilename,
   triggerBlobDownload,
 } from '../../lib/humanizerExport';
-import {
-  analyzePdfDocument,
-  reconstructNaturalizedPdf,
-  renderPdfPageToCanvas,
-} from '../../lib/humanizerPdfEngine';
+const loadHumanizerPdfEngine = () => import('../../lib/humanizerPdfEngine');
 import {
   DEFAULT_HUMANIZER_CONTROLS,
   HUMANIZER_MODES,
@@ -229,12 +225,21 @@ export function HumanizerStudio({
   // Re-render PDF canvases when page / zoom / bytes / view mode change
   useEffect(() => {
     if (workspace !== 'pdf' || !pdfFile) return;
-    if ((pdfViewMode === 'original' || pdfViewMode === 'split') && origCanvasRef.current) {
-      void renderPdfPageToCanvas(pdfFile.bytes, pdfActivePage, origCanvasRef.current, pdfZoom).catch(() => {});
-    }
-    if ((pdfViewMode === 'processed' || pdfViewMode === 'split') && pdfProcessedBytes && outCanvasRef.current) {
-      void renderPdfPageToCanvas(pdfProcessedBytes, pdfActivePage, outCanvasRef.current, pdfZoom).catch(() => {});
-    }
+    let cancelled = false;
+    void loadHumanizerPdfEngine()
+      .then(({ renderPdfPageToCanvas }) => {
+        if (cancelled) return;
+        if ((pdfViewMode === 'original' || pdfViewMode === 'split') && origCanvasRef.current) {
+          void renderPdfPageToCanvas(pdfFile.bytes, pdfActivePage, origCanvasRef.current, pdfZoom).catch(() => {});
+        }
+        if ((pdfViewMode === 'processed' || pdfViewMode === 'split') && pdfProcessedBytes && outCanvasRef.current) {
+          void renderPdfPageToCanvas(pdfProcessedBytes, pdfActivePage, outCanvasRef.current, pdfZoom).catch(() => {});
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [workspace, pdfFile, pdfProcessedBytes, pdfActivePage, pdfZoom, pdfViewMode]);
 
   // Computed stats & diffs
@@ -469,6 +474,7 @@ export function HumanizerStudio({
 
         // 2) Client-side layout-aware extraction & thumbnail rendering
         setPdfProgress({ percent: 30, label: `Analyzing layout across ${job.pageCount} page(s)...` });
+        const { analyzePdfDocument } = await loadHumanizerPdfEngine();
         const analysis = await analyzePdfDocument(bytes, {
           maxPages,
           onProgress: (p, total) => {
@@ -573,6 +579,7 @@ export function HumanizerStudio({
       }));
 
       setPdfProgress({ percent: 88, label: 'Reconstructing layout-preserving PDF...' });
+      const { reconstructNaturalizedPdf } = await loadHumanizerPdfEngine();
       const rebuilt = await reconstructNaturalizedPdf(pdfFile.bytes, mergedPages, controls);
 
       setPdfPages(rebuilt.updatedPages);
@@ -618,6 +625,7 @@ export function HumanizerStudio({
     setPdfProcessing(true);
     setPdfProgress({ percent: 40, label: 'Rebuilding PDF from block edits...' });
     try {
+      const { reconstructNaturalizedPdf } = await loadHumanizerPdfEngine();
       const rebuilt = await reconstructNaturalizedPdf(pdfFile.bytes, pdfPages, controls);
       setPdfPages(rebuilt.updatedPages);
       setPdfProcessedBytes(rebuilt.outputBytes);
@@ -1198,7 +1206,7 @@ export function HumanizerStudio({
             <div className="flex items-center gap-2 text-amber-800 dark:text-amber-200 min-w-0">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span className="truncate sm:whitespace-normal">
-                <strong>AI provider setup required:</strong> Configure <code className="font-mono text-[11px]">GEMINI_API_KEY</code> (recommended) or <code className="font-mono text-[11px]">OPENAI_API_KEY</code> in the server environment to run live rewriting. No fake output is generated.
+                <strong>Engine temporarily unavailable:</strong> Click Recheck to connect to the built-in free rewriting engine.
               </span>
             </div>
             <button

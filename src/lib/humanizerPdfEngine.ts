@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
+import type { PDFFont, PDFDocument } from 'pdf-lib';
 import type {
   HumanizerControls,
   HumanizerIntegrityReport,
@@ -8,7 +8,9 @@ import type {
   HumanizerValidationCheck,
 } from '../types/humanizer';
 import { captureBgPatchFromCanvas, extractPdfTextRuns, type ExtractedPdfTextRun } from './pdfTextExtractor';
-import { getPdfJs } from './pdfWorker';
+
+const loadPdfJs = async () => (await import('./pdfWorker')).getPdfJs();
+const loadPdfLib = async () => await import('pdf-lib');
 
 const renderTaskByCanvas = new WeakMap<HTMLCanvasElement, { cancel: () => void; promise: Promise<unknown> }>();
 
@@ -301,7 +303,7 @@ export async function analyzePdfDocument(
     onProgress?: (pageNum: number, totalPages: number) => void;
   }
 ): Promise<{ pageCount: number; pages: HumanizerPdfPageAnalysis[] }> {
-  const pdfjs = getPdfJs();
+  const pdfjs = await loadPdfJs();
   const loadingTask = pdfjs.getDocument({ data: bytes.slice() });
   const pdfDoc = await loadingTask.promise;
   const totalPages = pdfDoc.numPages;
@@ -433,6 +435,7 @@ function toWinAnsiSafe(text: string): string {
 
 async function pickStandardFont(
   pdfDoc: PDFDocument,
+  standardFonts: typeof import('pdf-lib').StandardFonts,
   cache: Map<string, PDFFont>,
   family: HumanizerPdfBlock['fontFamily'],
   bold: boolean,
@@ -442,22 +445,22 @@ async function pickStandardFont(
   const existing = cache.get(key);
   if (existing) return existing;
 
-  let fontName = StandardFonts.Helvetica;
+  let fontName = standardFonts.Helvetica;
   if (family === 'Times') {
-    if (bold && italic) fontName = StandardFonts.TimesRomanBoldItalic;
-    else if (bold) fontName = StandardFonts.TimesRomanBold;
-    else if (italic) fontName = StandardFonts.TimesRomanItalic;
-    else fontName = StandardFonts.TimesRoman;
+    if (bold && italic) fontName = standardFonts.TimesRomanBoldItalic;
+    else if (bold) fontName = standardFonts.TimesRomanBold;
+    else if (italic) fontName = standardFonts.TimesRomanItalic;
+    else fontName = standardFonts.TimesRoman;
   } else if (family === 'Courier') {
-    if (bold && italic) fontName = StandardFonts.CourierBoldOblique;
-    else if (bold) fontName = StandardFonts.CourierBold;
-    else if (italic) fontName = StandardFonts.CourierOblique;
-    else fontName = StandardFonts.Courier;
+    if (bold && italic) fontName = standardFonts.CourierBoldOblique;
+    else if (bold) fontName = standardFonts.CourierBold;
+    else if (italic) fontName = standardFonts.CourierOblique;
+    else fontName = standardFonts.Courier;
   } else {
-    if (bold && italic) fontName = StandardFonts.HelveticaBoldOblique;
-    else if (bold) fontName = StandardFonts.HelveticaBold;
-    else if (italic) fontName = StandardFonts.HelveticaOblique;
-    else fontName = StandardFonts.Helvetica;
+    if (bold && italic) fontName = standardFonts.HelveticaBoldOblique;
+    else if (bold) fontName = standardFonts.HelveticaBold;
+    else if (italic) fontName = standardFonts.HelveticaOblique;
+    else fontName = standardFonts.Helvetica;
   }
 
   const embedded = await pdfDoc.embedFont(fontName);
@@ -474,6 +477,7 @@ export async function reconstructNaturalizedPdf(
   report: HumanizerPdfValidationReport;
   updatedPages: HumanizerPdfPageAnalysis[];
 }> {
+  const { PDFDocument, StandardFonts, rgb } = await loadPdfLib();
   const pdfDoc = await PDFDocument.load(origBytes);
   const pdfPages = pdfDoc.getPages();
   const fontCache = new Map<string, PDFFont>();
@@ -573,7 +577,7 @@ export async function reconstructNaturalizedPdf(
       }
 
       // 2) Auto-scale font down cleanly to avoid overlapping neighboring layout elements
-      const font = await pickStandardFont(pdfDoc, fontCache, block.fontFamily, block.bold, block.italic);
+      const font = await pickStandardFont(pdfDoc, StandardFonts, fontCache, block.fontFamily, block.bold, block.italic);
       let appliedFontSize = block.fontSize;
       const minFontSize = Math.max(5.5, Number((block.fontSize * 0.68).toFixed(1)));
       const usableW = Math.max(block.width, pageW - block.x - 16);
@@ -749,7 +753,7 @@ export async function renderPdfPageToCanvas(
     }
   }
 
-  const pdfjs = getPdfJs();
+  const pdfjs = await loadPdfJs();
   const loadingTask = pdfjs.getDocument({ data: bytes.slice() });
   const doc = await loadingTask.promise;
   const page = await doc.getPage(Math.max(1, Math.min(doc.numPages, pageNumber)));

@@ -47,7 +47,7 @@ function getGeminiClient(apiKey: string): GoogleGenAI {
 }
 
 export function getHumanizerProviderInfo(): ProviderInfo {
-  const pref = (process.env.HUMANIZER_PROVIDER || 'auto').trim().toLowerCase();
+  const pref = (process.env.HUMANIZER_PROVIDER || 'builtin').trim().toLowerCase();
   const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
   const openaiKey = (process.env.OPENAI_API_KEY || '').trim();
   const openaiModel = (process.env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL).trim();

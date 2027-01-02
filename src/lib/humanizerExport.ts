@@ -1,6 +1,4 @@
 import { diffWords, diffLines } from 'diff';
-import JSZip from 'jszip';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { HumanizerPdfValidationReport } from '../types/humanizer';
 
 export interface TextDocumentStats {
@@ -64,6 +62,7 @@ function escapeXml(text: string): string {
  * that opens cleanly in Microsoft Word, Google Docs, and LibreOffice.
  */
 export async function buildDocxBytes(text: string, title = 'AAHORA Humanized Document'): Promise<Uint8Array> {
+  const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
   const safeTitle = escapeXml(title.slice(0, 120));
 
@@ -169,6 +168,7 @@ function sanitizePdfWinAnsi(text: string): string {
 }
 
 export async function buildCleanTextPdfBytes(text: string, title = 'AAHORA Humanized Document'): Promise<Uint8Array> {
+  const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
   const pdfDoc = await PDFDocument.create();
   pdfDoc.setTitle(title);
   pdfDoc.setProducer('AAHORA Humanizer Studio');

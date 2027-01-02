@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Lock, Rocket } from 'lucide-react';
 import { BrandEmblem } from './components/BrandLogo';
+import { ErrorBoundary, lazyWithRetry } from './components/ErrorBoundary';
 import { HomeView } from './components/HomeView';
 import { ContactView, DeployKitView, HelpView, LegalView } from './components/InfoPages';
 import { Layout } from './components/Layout';
@@ -17,28 +18,28 @@ import {
 } from './components/SiteOverlays';
 import { Button } from './components/ui';
 
-const AdminConsole = lazy(() =>
+const AdminConsole = lazyWithRetry(() =>
   import('./components/AdminConsole').then((m) => ({ default: m.AdminConsole }))
 );
-const PricingView = lazy(() =>
+const PricingView = lazyWithRetry(() =>
   import('./components/DashboardViews').then((m) => ({ default: m.PricingView }))
 );
-const AuthView = lazy(() =>
+const AuthView = lazyWithRetry(() =>
   import('./components/DashboardViews').then((m) => ({ default: m.AuthView }))
 );
-const UserDashboard = lazy(() =>
+const UserDashboard = lazyWithRetry(() =>
   import('./components/DashboardViews').then((m) => ({ default: m.UserDashboard }))
 );
-const PdfStudio = lazy(() =>
+const PdfStudio = lazyWithRetry(() =>
   import('./components/pdf-studio/PdfStudio').then((m) => ({ default: m.PdfStudio }))
 );
-const HumanizerStudio = lazy(() =>
+const HumanizerStudio = lazyWithRetry(() =>
   import('./components/humanizer/HumanizerStudio').then((m) => ({ default: m.HumanizerStudio }))
 );
-const ToolDirectory = lazy(() =>
+const ToolDirectory = lazyWithRetry(() =>
   import('./components/ToolDirectory').then((m) => ({ default: m.ToolDirectory }))
 );
-const ToolRunner = lazy(() =>
+const ToolRunner = lazyWithRetry(() =>
   import('./components/ToolRunner').then((m) => ({ default: m.ToolRunner }))
 );
 import { getCategoryMeta, TOOL_BY_ID } from './data/toolRegistry';
@@ -856,28 +857,30 @@ export default function App() {
 
   if (isVerifiedAdminRoute && adminGate) {
     return (
-      <Suspense
-        fallback={
-          <div className="min-h-screen flex items-center justify-center bg-[#090811] text-sm text-[#A9A2C4]">
-            Loading portal...
-          </div>
-        }
-      >
-        <AdminConsole
-          user={user}
-          isAdminSession={isAdminSession}
-          sessionChecking={authChecking}
-          initialTab={adminGate.tab || (route.page === 'admin' ? route.tab : 'overview')}
-          adminSlug={adminGate.slug}
-          onAuthSuccess={(token, u) => {
-            setIsAdminSession(true);
-            handleAuthSuccess(token, u);
-          }}
-          onLogout={handleLogout}
-          onConfigChanged={loadPublicConfig}
-          onNavigate={navigate}
-        />
-      </Suspense>
+      <ErrorBoundary resetKey={adminGate.slug} onNavigateHome={() => navigate({ page: 'home' })}>
+        <Suspense
+          fallback={
+            <div className="min-h-screen flex items-center justify-center bg-[#090811] text-sm text-[#A9A2C4]">
+              Loading portal...
+            </div>
+          }
+        >
+          <AdminConsole
+            user={user}
+            isAdminSession={isAdminSession}
+            sessionChecking={authChecking}
+            initialTab={adminGate.tab || (route.page === 'admin' ? route.tab : 'overview')}
+            adminSlug={adminGate.slug}
+            onAuthSuccess={(token, u) => {
+              setIsAdminSession(true);
+              handleAuthSuccess(token, u);
+            }}
+            onLogout={handleLogout}
+            onConfigChanged={loadPublicConfig}
+            onNavigate={navigate}
+          />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
@@ -924,6 +927,11 @@ export default function App() {
         siteSettings={siteSettings}
         theme={theme}
         onToggleTheme={toggleTheme}
+      >
+      <ErrorBoundary
+        resetKey={`${route.page}-${'toolId' in route ? route.toolId : ''}`}
+        compact={route.page !== 'pdf-studio' && route.page !== 'humanizer-studio'}
+        onNavigateHome={() => navigate({ page: 'home' })}
       >
       <Suspense
         fallback={
@@ -1104,6 +1112,7 @@ export default function App() {
         </div>
       )}
       </Suspense>
+      </ErrorBoundary>
       </Layout>
       {route.page !== 'admin' && route.page !== 'pdf-studio' && route.page !== 'humanizer-studio' && route.page !== 'auth' && (
         <>
