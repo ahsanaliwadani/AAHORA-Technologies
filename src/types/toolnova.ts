@@ -553,13 +553,15 @@ export type AdminTabId =
   | 'integrations'
   | 'settings'
   | 'backups'
-  | 'developer';
+  | 'developer'
+  | 'humanizer';
 
 export type AppRoute =
   | { page: 'home' }
   | { page: 'tools'; category?: ToolCategoryId | 'all'; query?: string }
   | { page: 'tool'; toolId: string }
   | { page: 'pdf-studio' }
+  | { page: 'humanizer-studio' }
   | { page: 'pricing' }
   | { page: 'auth'; mode: 'login' | 'register' | 'forgot' }
   | { page: 'dashboard'; tab?: 'overview' | 'projects' | 'history' | 'favorites' | 'billing' | 'settings' }

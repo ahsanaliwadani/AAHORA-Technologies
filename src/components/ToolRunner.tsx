@@ -500,7 +500,13 @@ export function ToolRunner({
                   key={rel.id}
                   type="button"
                   onClick={() =>
-                    onNavigate(rel.id === 'pdf-studio' ? { page: 'pdf-studio' } : { page: 'tool', toolId: rel.id })
+                    onNavigate(
+                      rel.id === 'pdf-studio'
+                        ? { page: 'pdf-studio' }
+                        : rel.id === 'humanizer-studio'
+                          ? { page: 'humanizer-studio' }
+                          : { page: 'tool', toolId: rel.id }
+                    )
                   }
                   className="group text-left py-4 px-3 border-b border-[var(--aa-border)] hover:bg-[var(--aa-hover)] transition-colors cursor-pointer flex items-start gap-3"
                 >

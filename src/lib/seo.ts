@@ -268,6 +268,7 @@ const KNOWN_STATIC_SPA_PATHS = new Set([
   '/',
   '/tools',
   '/pdf-studio',
+  '/humanizer-studio',
   '/pricing',
   '/help',
   '/contact',

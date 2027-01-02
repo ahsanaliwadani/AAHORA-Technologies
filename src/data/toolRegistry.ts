@@ -90,7 +90,7 @@ function tool(
     description,
     keywords: opts.keywords || [name.toLowerCase(), subcategory.toLowerCase(), category],
     icon,
-    route: `/tools/${id}`,
+    route: opts.route || `/tools/${id}`,
     processing: opts.processing || 'browser',
     tier: opts.tier || 'free',
     popular: opts.popular || false,
@@ -109,6 +109,22 @@ function tool(
 export const TOOL_REGISTRY: ToolDefinition[] = [
   // === PDF TOOLS (FileForge + Studio) ===
   tool('pdf-studio', 'PDF Studio Editor', 'pdf', 'Studio', 'Browser-based PDF editor with visual text replacement overlays, annotations, shapes, signatures, forms, and page management.', 'PenTool', { popular: true, isNew: true, route: '/pdf-studio' }),
+  tool('humanizer-studio', 'AAHORA Humanizer Studio', 'text', 'Studio', 'Advanced AI writing and layout-aware PDF document naturalizer with 12 editorial modes, semantic rewriting, diff inspection, and DOCX/PDF export.', 'Sparkles', {
+    popular: true,
+    isNew: true,
+    processing: 'hybrid',
+    route: '/humanizer-studio',
+    keywords: [
+      'humanizer studio',
+      'text humanizer',
+      'pdf humanizer',
+      'document naturalizer',
+      'rewrite text',
+      'clarity editor',
+      'editorial rewriting',
+      'natural writing',
+    ],
+  }),
   tool('merge-pdf', 'Merge PDF', 'pdf', 'Organize', 'Combine multiple PDF documents into a single ordered PDF directly in your browser.', 'Layers', { popular: true }),
   tool('split-pdf', 'Split PDF', 'pdf', 'Organize', 'Split a PDF into individual pages or custom page ranges exported as a ZIP archive.', 'Scissors', { popular: true }),
   tool('extract-pdf-pages', 'Extract PDF Pages', 'pdf', 'Organize', 'Extract selected pages or ranges (e.g. 1,3-5) into a new clean PDF.', 'FileOutput'),

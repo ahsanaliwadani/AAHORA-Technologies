@@ -236,7 +236,9 @@ export function ToolDirectory({
             const openTool = () =>
               t.id === 'pdf-studio'
                 ? onNavigate({ page: 'pdf-studio' })
-                : onNavigate({ page: 'tool', toolId: t.id });
+                : t.id === 'humanizer-studio'
+                  ? onNavigate({ page: 'humanizer-studio' })
+                  : onNavigate({ page: 'tool', toolId: t.id });
 
             return (
               <div

@@ -6,6 +6,7 @@ import {
   Menu,
   Moon,
   PenTool,
+  Sparkles,
   Sun,
   Wrench,
   X,
@@ -62,7 +63,7 @@ export function Layout({
     return counts;
   }, [disabledTools]);
 
-  const isStudio = route.page === 'pdf-studio';
+  const isStudio = route.page === 'pdf-studio' || route.page === 'humanizer-studio';
   const isAdmin = route.page === 'admin';
   const isMarketing = MARKETING_PAGES.has(route.page);
 
@@ -138,6 +139,7 @@ export function Layout({
                 onNavigate({ page: 'tools', category: 'all' }),
               )}
               {navItem('PDF Studio', false, () => onNavigate({ page: 'pdf-studio' }))}
+              {navItem('Humanizer', false, () => onNavigate({ page: 'humanizer-studio' }))}
               {navItem('Developer', route.page === 'tools' && route.category === 'developer', () =>
                 onNavigate({ page: 'tools', category: 'developer' }),
               )}
@@ -183,6 +185,7 @@ export function Layout({
               {[
                 { label: 'All Tools', target: { page: 'tools', category: 'all' } as AppRoute },
                 { label: 'PDF Studio', target: { page: 'pdf-studio' } as AppRoute },
+                { label: 'Humanizer Studio', target: { page: 'humanizer-studio' } as AppRoute },
                 { label: 'Developer Tools', target: { page: 'tools', category: 'developer' } as AppRoute },
                 { label: 'Converters', target: { page: 'tools', category: 'converter' } as AppRoute },
                 ...(showPricing ? [{ label: 'Pricing', target: { page: 'pricing' } as AppRoute }] : []),
@@ -225,6 +228,7 @@ export function Layout({
               <ul className="space-y-2.5 text-[var(--aa-muted)]">
                 <li><button type="button" onClick={() => onNavigate({ page: 'tools', category: 'all' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">All Tools</button></li>
                 <li><button type="button" onClick={() => onNavigate({ page: 'pdf-studio' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">PDF Studio</button></li>
+                <li><button type="button" onClick={() => onNavigate({ page: 'humanizer-studio' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Humanizer Studio</button></li>
                 <li><button type="button" onClick={() => onNavigate({ page: 'tools', category: 'developer' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Developer</button></li>
                 <li><button type="button" onClick={() => onNavigate({ page: 'tools', category: 'image' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Image Tools</button></li>
                 <li><button type="button" onClick={() => onNavigate({ page: 'pricing' })} className="hover:text-[var(--aa-text)] transition-colors cursor-pointer">Pricing</button></li>
@@ -320,6 +324,17 @@ export function Layout({
           >
             <PenTool className="w-4 h-4 shrink-0" />
             <span className="truncate">PDF Studio</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onNavigate({ page: 'humanizer-studio' });
+              setSidebarOpen(false);
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-[var(--aa-muted)] hover:bg-[var(--aa-hover)] hover:text-[var(--aa-text)] transition-colors cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4 shrink-0 text-[#7654F6] dark:text-[#A78BFA]" />
+            <span className="truncate">Humanizer Studio</span>
           </button>
           <button
             type="button"

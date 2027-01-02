@@ -22,7 +22,8 @@ export interface AdminNavItem {
     | 'audit'
     | 'settings'
     | 'backups'
-    | 'developer';
+    | 'developer'
+    | 'humanizer';
   badgeKey?: 'pendingPayments' | 'openTickets' | 'disabledTools' | 'unreadNotifications';
 }
 
@@ -55,6 +56,13 @@ export const ALL_NAV_ITEMS: AdminNavItem[] = [
     permission: 'tools.manage',
     iconKey: 'tools',
     badgeKey: 'disabledTools',
+  },
+  {
+    id: 'humanizer',
+    label: 'Humanizer Studio',
+    description: 'AI provider status, limits, usage metrics & temp PDF cleanup',
+    permission: 'tools.manage',
+    iconKey: 'humanizer',
   },
   {
     id: 'payments',

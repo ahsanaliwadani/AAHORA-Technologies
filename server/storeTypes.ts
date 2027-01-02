@@ -15,6 +15,11 @@ import type {
   WaitlistSubscriber,
   WebhookDelivery,
 } from '../src/types/toolnova.ts';
+import type {
+  HumanizerAdminSettings,
+  HumanizerJobSummary,
+  HumanizerUsageStats,
+} from '../src/types/humanizer.ts';
 
 export interface StoredUser {
   id: string;
@@ -289,6 +294,9 @@ export interface DataStore {
   jobs: StoredJob[];
   adminClaimedHash: string | null;
   siteSettings: SiteSettingsConfig;
+  humanizerSettings?: HumanizerAdminSettings;
+  humanizerStats?: HumanizerUsageStats;
+  humanizerJobs?: HumanizerJobSummary[];
 }
 
 export interface AuthedRequest extends Request {

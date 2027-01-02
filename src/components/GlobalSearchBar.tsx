@@ -129,7 +129,13 @@ export function GlobalSearchBar({
     setOpen(false);
     setQuery('');
     inputRef.current?.blur();
-    onNavigate(tool.id === 'pdf-studio' ? { page: 'pdf-studio' } : { page: 'tool', toolId: tool.id });
+    onNavigate(
+      tool.id === 'pdf-studio'
+        ? { page: 'pdf-studio' }
+        : tool.id === 'humanizer-studio'
+          ? { page: 'humanizer-studio' }
+          : { page: 'tool', toolId: tool.id }
+    );
   };
 
   const openAllResults = (term = query) => {

@@ -9,6 +9,13 @@ import { createServer as createViteServer } from 'vite';
 import { z } from 'zod';
 import { createAdminRouter } from './server/adminRouter.ts';
 import {
+  cleanupExpiredHumanizerFiles,
+  createHumanizerRouter,
+  DEFAULT_HUMANIZER_ADMIN_SETTINGS,
+  DEFAULT_HUMANIZER_USAGE_STATS,
+  ensureHumanizerStoreDefaults,
+} from './server/humanizerRouter.ts';
+import {
   buildGoogleAuthorizationUrl,
   buildAuthErrorRedirect,
   consumeGoogleOAuthState,
@@ -247,6 +254,9 @@ function createInitialStore(): DataStore {
         'AAHORA uses an HttpOnly authentication cookie when signed in and stores local UI and consent preferences in your browser.',
       accentColor: '#7654F6',
     },
+    humanizerSettings: { ...DEFAULT_HUMANIZER_ADMIN_SETTINGS },
+    humanizerStats: { ...DEFAULT_HUMANIZER_USAGE_STATS },
+    humanizerJobs: [],
   };
 }
 
@@ -330,6 +340,9 @@ function loadStore(): DataStore {
       waitlistBroadcasts: Array.isArray(parsed.waitlistBroadcasts) ? parsed.waitlistBroadcasts : [],
       announcements,
       siteSettings: mergedSettings,
+      humanizerSettings: { ...DEFAULT_HUMANIZER_ADMIN_SETTINGS, ...(parsed.humanizerSettings || {}) },
+      humanizerStats: { ...DEFAULT_HUMANIZER_USAGE_STATS, ...(parsed.humanizerStats || {}) },
+      humanizerJobs: Array.isArray(parsed.humanizerJobs) ? parsed.humanizerJobs : [],
     };
   } catch (err) {
     console.error('Failed to load store, starting fresh:', err);
@@ -2045,6 +2058,20 @@ async function startServer() {
       reprocessUnmatchedGmailEvents,
       rebuildPaymentIndices,
       runPlanExpiryCheck: checkPlanExpiriesAndReminders,
+      dataDir: DATA_DIR,
+    })
+  );
+
+  // AAHORA Humanizer Studio Router (Text & PDF Document Naturalizer)
+  ensureHumanizerStoreDefaults(store);
+  app.use(
+    '/api/humanizer',
+    createHumanizerRouter({
+      store,
+      saveStore,
+      addAudit,
+      dataDir: DATA_DIR,
+      safeSecretEqual,
     })
   );
 
@@ -3046,6 +3073,18 @@ async function startServer() {
   initialExpiryTimer.unref?.();
   const expiryInterval = setInterval(() => void checkPlanExpiriesAndReminders(), 5 * 60_000);
   expiryInterval.unref?.();
+
+  // Periodic cleanup for expired Humanizer Studio temporary PDF/report files
+  const initialHumanizerCleanup = setTimeout(
+    () => cleanupExpiredHumanizerFiles(store, saveStore, DATA_DIR),
+    12_000
+  );
+  initialHumanizerCleanup.unref?.();
+  const humanizerCleanupInterval = setInterval(
+    () => cleanupExpiredHumanizerFiles(store, saveStore, DATA_DIR),
+    15 * 60_000
+  );
+  humanizerCleanupInterval.unref?.();
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`AAHORA server running on http://0.0.0.0:${PORT}`);

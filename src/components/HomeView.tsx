@@ -183,7 +183,9 @@ export function HomeView({ onNavigate, plans, disabledTools, announcements }: Ho
                           onNavigate(
                             match.id === 'pdf-studio'
                               ? { page: 'pdf-studio' }
-                              : { page: 'tool', toolId: match.id },
+                              : match.id === 'humanizer-studio'
+                                ? { page: 'humanizer-studio' }
+                                : { page: 'tool', toolId: match.id },
                           );
                         } else {
                           onNavigate({ page: 'tools', category: 'all', query: search.trim() });
@@ -216,6 +218,7 @@ export function HomeView({ onNavigate, plans, disabledTools, announcements }: Ho
                         onClick={() => {
                           setSearch('');
                           if (t.id === 'pdf-studio') onNavigate({ page: 'pdf-studio' });
+                          else if (t.id === 'humanizer-studio') onNavigate({ page: 'humanizer-studio' });
                           else onNavigate({ page: 'tool', toolId: t.id });
                         }}
                         className="w-full px-3 py-2.5 rounded-lg flex items-center justify-between gap-3 text-left hover:bg-[var(--aa-hover)] transition-colors cursor-pointer group"
@@ -348,7 +351,9 @@ export function HomeView({ onNavigate, plans, disabledTools, announcements }: Ho
                     onNavigate(
                       rt.id === 'pdf-studio'
                         ? { page: 'pdf-studio' }
-                        : { page: 'tool', toolId: rt.id },
+                        : rt.id === 'humanizer-studio'
+                          ? { page: 'humanizer-studio' }
+                          : { page: 'tool', toolId: rt.id },
                     )
                   }
                   className="inline-flex items-center gap-1.5 font-medium text-[var(--aa-muted)] hover:text-[var(--aa-primary)] cursor-pointer transition-colors"
@@ -547,7 +552,9 @@ export function HomeView({ onNavigate, plans, disabledTools, announcements }: Ho
               onClick={() =>
                 t.id === 'pdf-studio'
                   ? onNavigate({ page: 'pdf-studio' })
-                  : onNavigate({ page: 'tool', toolId: t.id })
+                  : t.id === 'humanizer-studio'
+                    ? onNavigate({ page: 'humanizer-studio' })
+                    : onNavigate({ page: 'tool', toolId: t.id })
               }
               className="group p-6 sm:p-7 border-b border-[var(--aa-border)] md:odd:border-r lg:odd:border-r-0 lg:[&:not(:nth-child(3n))]:border-r text-left flex flex-col justify-between min-h-[188px] hover:bg-[var(--aa-hover)] transition-colors cursor-pointer"
             >
@@ -600,7 +607,9 @@ export function HomeView({ onNavigate, plans, disabledTools, announcements }: Ho
                     onClick={() =>
                       t.id === 'pdf-studio'
                         ? onNavigate({ page: 'pdf-studio' })
-                        : onNavigate({ page: 'tool', toolId: t.id })
+                        : t.id === 'humanizer-studio'
+                          ? onNavigate({ page: 'humanizer-studio' })
+                          : onNavigate({ page: 'tool', toolId: t.id })
                     }
                     className="group w-full py-3.5 flex items-center justify-between gap-4 text-left hover:pl-1.5 transition-all cursor-pointer"
                   >

@@ -34,6 +34,15 @@ import type {
   WebhookDelivery,
   WebhookEndpoint,
 } from '../types/toolnova';
+import type {
+  HumanizerAdminSettings,
+  HumanizerControls,
+  HumanizerIntegrityReport,
+  HumanizerJobSummary,
+  HumanizerPdfValidationReport,
+  HumanizerProviderStatus,
+  HumanizerUsageStats,
+} from '../types/humanizer';
 
 // Hold Bearer session token strictly in memory (never in localStorage/sessionStorage)
 let authToken: string | null = null;
@@ -862,5 +871,266 @@ export const api = {
     }>('/api/network/api-proxy', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+
+  // --- AAHORA Humanizer Studio ---
+  getHumanizerStatus: () => request<HumanizerProviderStatus>('/api/humanizer/status'),
+
+  humanizeText: (payload: { text: string; controls?: Partial<HumanizerControls> }, signal?: AbortSignal) =>
+    request<{
+      transformedText: string;
+      chunksProcessed: number;
+      provider: string;
+      model: string;
+      durationMs: number;
+      integrity: HumanizerIntegrityReport;
+    }>('/api/humanizer/text', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal,
+    }),
+
+  humanizeTextStream: async (
+    payload: { text: string; controls?: Partial<HumanizerControls> },
+    handlers: {
+      onStart?: (data: { provider?: string; model?: string }) => void;
+      onProgress?: (data: { chunkIndex: number; totalChunks: number; percent: number; partialText: string }) => void;
+      signal?: AbortSignal;
+    }
+  ): Promise<{
+    transformedText: string;
+    chunksProcessed: number;
+    provider: string;
+    model: string;
+    durationMs: number;
+    integrity: HumanizerIntegrityReport;
+  }> => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+    const res = await fetch('/api/humanizer/text', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({ ...payload, stream: true }),
+      signal: handlers.signal,
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const err = new Error(data.error || `Request failed with status ${res.status}`) as Error & {
+        status?: number;
+        code?: string;
+      };
+      err.status = res.status;
+      err.code = data.code;
+      throw err;
+    }
+    if (!res.body) {
+      throw new Error('Streaming response body unavailable.');
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let finalResult: {
+      transformedText: string;
+      chunksProcessed: number;
+      provider: string;
+      model: string;
+      durationMs: number;
+      integrity: HumanizerIntegrityReport;
+    } | null = null;
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let sepIdx = buffer.indexOf('\n\n');
+      while (sepIdx !== -1) {
+        const frame = buffer.slice(0, sepIdx);
+        buffer = buffer.slice(sepIdx + 2);
+        let eventName = 'message';
+        let dataLine = '';
+        for (const line of frame.split('\n')) {
+          if (line.startsWith('event:')) eventName = line.slice(6).trim();
+          else if (line.startsWith('data:')) dataLine += line.slice(5).trim();
+        }
+        if (dataLine) {
+          const parsed = JSON.parse(dataLine);
+          if (eventName === 'start') handlers.onStart?.(parsed);
+          else if (eventName === 'progress') handlers.onProgress?.(parsed);
+          else if (eventName === 'done') finalResult = parsed;
+          else if (eventName === 'error') {
+            const err = new Error(parsed.error || 'Transformation failed.') as Error & {
+              status?: number;
+              code?: string;
+            };
+            err.status = parsed.status || 500;
+            err.code = parsed.code;
+            throw err;
+          }
+        }
+        sepIdx = buffer.indexOf('\n\n');
+      }
+    }
+    if (!finalResult) {
+      throw new Error('Transformation stream ended before completion.');
+    }
+    return finalResult;
+  },
+
+  uploadHumanizerPdf: (payload: { fileName: string; pdfBase64: string; mode?: HumanizerControls['mode'] }) =>
+    request<{ job: HumanizerJobSummary }>('/api/humanizer/jobs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  listHumanizerJobs: () => request<{ jobs: HumanizerJobSummary[] }>('/api/humanizer/jobs'),
+
+  getHumanizerJob: (jobId: string, accessToken?: string) =>
+    request<{ job: HumanizerJobSummary; report?: HumanizerPdfValidationReport }>(
+      `/api/humanizer/jobs/${encodeURIComponent(jobId)}`,
+      { headers: accessToken ? { 'X-Humanizer-Token': accessToken } : {} }
+    ),
+
+  transformHumanizerPdfBlocksStream: async (
+    jobId: string,
+    payload: {
+      blocks: Array<{ id: string; text: string; kind: string }>;
+      controls?: Partial<HumanizerControls>;
+    },
+    options: {
+      accessToken?: string;
+      signal?: AbortSignal;
+      onProgress?: (data: { doneCount: number; total: number; blockId: string; percent: number }) => void;
+    } = {}
+  ): Promise<{
+    results: Array<{ id: string; transformedText: string; error?: string }>;
+    provider: string;
+    model: string;
+    durationMs: number;
+  }> => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+    if (options.accessToken) headers['X-Humanizer-Token'] = options.accessToken;
+    const res = await fetch(`/api/humanizer/jobs/${encodeURIComponent(jobId)}/transform-blocks`, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({ ...payload, stream: true }),
+      signal: options.signal,
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const err = new Error(data.error || `Request failed with status ${res.status}`) as Error & {
+        status?: number;
+        code?: string;
+      };
+      err.status = res.status;
+      err.code = data.code;
+      throw err;
+    }
+    if (!res.body) {
+      throw new Error('Streaming response body unavailable.');
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let finalResult: {
+      results: Array<{ id: string; transformedText: string; error?: string }>;
+      provider: string;
+      model: string;
+      durationMs: number;
+    } | null = null;
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let sepIdx = buffer.indexOf('\n\n');
+      while (sepIdx !== -1) {
+        const frame = buffer.slice(0, sepIdx);
+        buffer = buffer.slice(sepIdx + 2);
+        let eventName = 'message';
+        let dataLine = '';
+        for (const line of frame.split('\n')) {
+          if (line.startsWith('event:')) eventName = line.slice(6).trim();
+          else if (line.startsWith('data:')) dataLine += line.slice(5).trim();
+        }
+        if (dataLine) {
+          const parsed = JSON.parse(dataLine);
+          if (eventName === 'progress') options.onProgress?.(parsed);
+          else if (eventName === 'done') finalResult = parsed;
+          else if (eventName === 'error') {
+            const err = new Error(parsed.error || 'PDF transformation failed.') as Error & {
+              status?: number;
+              code?: string;
+            };
+            err.status = parsed.status || 500;
+            err.code = parsed.code;
+            throw err;
+          }
+        }
+        sepIdx = buffer.indexOf('\n\n');
+      }
+    }
+    if (!finalResult) {
+      throw new Error('PDF transformation stream ended before completion.');
+    }
+    return finalResult;
+  },
+
+  saveProcessedHumanizerPdf: (
+    jobId: string,
+    payload: {
+      pdfBase64: string;
+      report?: HumanizerPdfValidationReport;
+      pagesProcessed?: number;
+      warningsCount?: number;
+    },
+    accessToken?: string
+  ) =>
+    request<{ job: HumanizerJobSummary }>(`/api/humanizer/jobs/${encodeURIComponent(jobId)}/processed`, {
+      method: 'PUT',
+      headers: accessToken ? { 'X-Humanizer-Token': accessToken } : {},
+      body: JSON.stringify(payload),
+    }),
+
+  cancelHumanizerJob: (jobId: string, accessToken?: string) =>
+    request<{ ok: boolean; job: HumanizerJobSummary }>(`/api/humanizer/jobs/${encodeURIComponent(jobId)}/cancel`, {
+      method: 'POST',
+      headers: accessToken ? { 'X-Humanizer-Token': accessToken } : {},
+    }),
+
+  deleteHumanizerJob: (jobId: string, accessToken?: string) =>
+    request<{ ok: boolean }>(`/api/humanizer/jobs/${encodeURIComponent(jobId)}`, {
+      method: 'DELETE',
+      headers: accessToken ? { 'X-Humanizer-Token': accessToken } : {},
+    }),
+
+  adminGetHumanizer: () =>
+    request<{
+      settings: HumanizerAdminSettings;
+      stats: HumanizerUsageStats;
+      provider: {
+        configured: boolean;
+        activeProvider: 'builtin_free' | 'gemini' | 'openai' | 'none';
+        providerLabel: string;
+        model: string | null;
+        ocrSupport: 'detection_only';
+        disclosure: string;
+      };
+      activeTempJobs: number;
+      recentJobs: HumanizerJobSummary[];
+    }>('/api/admin/humanizer'),
+
+  adminUpdateHumanizer: (patch: Partial<HumanizerAdminSettings>) =>
+    request<{ settings: HumanizerAdminSettings }>('/api/admin/humanizer', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  adminCleanupHumanizer: (forceAll = false) =>
+    request<{ ok: boolean; removedJobs: number; removedFiles: number }>('/api/admin/humanizer/cleanup', {
+      method: 'POST',
+      body: JSON.stringify({ forceAll }),
     }),
 };

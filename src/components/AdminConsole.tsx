@@ -24,6 +24,7 @@ import {
   Settings,
   Shield,
   ShieldCheck,
+  Sparkles,
   Sun,
   Tag,
   Users,
@@ -40,6 +41,7 @@ import { CommandPalette } from './admin/CommandPalette';
 import { ContentSeoSection } from './admin/ContentSeoSection';
 import { DevIntegrationsSection } from './admin/DevIntegrationsSection';
 import { ExecutiveDashboard } from './admin/ExecutiveDashboard';
+import { HumanizerAdminSection } from './admin/HumanizerAdminSection';
 import { SupportSection } from './admin/SupportSection';
 import { SystemSecuritySection } from './admin/SystemSecuritySection';
 import { ToolsSection } from './admin/ToolsSection';
@@ -97,6 +99,8 @@ function NavIcon({ iconKey, className }: { iconKey: AdminNavItem['iconKey']; cla
       return <DatabaseBackup className={className} />;
     case 'developer':
       return <Code2 className={className} />;
+    case 'humanizer':
+      return <Sparkles className={className} />;
     default:
       return <Activity className={className} />;
   }
@@ -799,6 +803,10 @@ export function AdminConsole({
                     onConfigChanged();
                   }}
                 />
+              )}
+
+              {tab === 'humanizer' && (
+                <HumanizerAdminSection onToast={pushToast} />
               )}
 
               {(tab === 'payments' || tab === 'plans' || tab === 'coupons') && (

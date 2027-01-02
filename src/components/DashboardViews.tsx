@@ -971,7 +971,13 @@ export function UserDashboard({
                   key={id}
                   type="button"
                   onClick={() =>
-                    onNavigate(id === 'pdf-studio' ? { page: 'pdf-studio' } : { page: 'tool', toolId: id })
+                    onNavigate(
+                      id === 'pdf-studio'
+                        ? { page: 'pdf-studio' }
+                        : id === 'humanizer-studio'
+                          ? { page: 'humanizer-studio' }
+                          : { page: 'tool', toolId: id }
+                    )
                   }
                   className="text-left p-5 border-b border-[var(--aa-border)] hover:bg-[var(--aa-hover)] cursor-pointer transition-colors"
                 >

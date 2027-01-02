@@ -26,6 +26,8 @@ import {
   stripDangerousKeys,
   validateSafeExternalUrl,
 } from './security.ts';
+import { getHumanizerProviderInfo } from './humanizerEngine.ts';
+import { cleanupExpiredHumanizerFiles, ensureHumanizerStoreDefaults } from './humanizerRouter.ts';
 import type {
   AuthedRequest,
   DataStore,
@@ -74,6 +76,7 @@ export interface AdminRouterContext {
   reprocessUnmatchedGmailEvents: () => { rescanned: number; upgradedTids: number; autoMatched: number };
   rebuildPaymentIndices: () => void;
   runPlanExpiryCheck: () => Promise<{ downgraded: number; reminded: number; emailsSent: number }>;
+  dataDir: string;
 }
 
 const VALID_ROLES: AdminRoleId[] = [
@@ -2552,6 +2555,65 @@ export function createAdminRouter(ctx: AdminRouterContext) {
     addAudit(req.user!.email, 'backup.snapshot_deleted', id);
     saveStore(store);
     res.json({ ok: true });
+  });
+
+  // --- Humanizer Studio Management (zero secrets exposed) ---
+  router.get('/humanizer', requirePermission('tools.manage'), (_req: AuthedRequest, res) => {
+    const { settings, stats, jobs } = ensureHumanizerStoreDefaults(store);
+    const provider = getHumanizerProviderInfo();
+    const recentJobs = jobs.slice(0, 25).map(({ accessToken: _t, ...rest }) => rest);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      settings,
+      stats,
+      provider: {
+        configured: provider.configured,
+        activeProvider: provider.activeProvider,
+        providerLabel: provider.providerLabel,
+        model: provider.model,
+        ocrSupport: 'detection_only',
+        disclosure: provider.disclosure,
+      },
+      activeTempJobs: jobs.length,
+      recentJobs,
+    });
+  });
+
+  router.patch('/humanizer', requirePermission('tools.manage'), (req: AuthedRequest, res) => {
+    const parsed = z
+      .object({
+        enabled: z.boolean().optional(),
+        maxPages: z.number().int().min(1).max(25).optional(),
+        maxFileMb: z.number().int().min(1).max(50).optional(),
+        maxTextChars: z.number().int().min(1000).max(120_000).optional(),
+        rateLimitPerMin: z.number().int().min(1).max(120).optional(),
+        retentionMinutes: z.number().int().min(5).max(1440).optional(),
+        requireAuth: z.boolean().optional(),
+      })
+      .safeParse(req.body);
+
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid Humanizer settings.' });
+      return;
+    }
+
+    const { settings } = ensureHumanizerStoreDefaults(store);
+    Object.assign(settings, parsed.data);
+    store.humanizerSettings = settings;
+    addAudit(req.user!.email, 'humanizer.settings_updated', JSON.stringify(parsed.data));
+    saveStore(store);
+    res.json({ settings });
+  });
+
+  router.post('/humanizer/cleanup', requirePermission('tools.manage'), (req: AuthedRequest, res) => {
+    const forceAll = Boolean((req.body as { forceAll?: boolean } | undefined)?.forceAll);
+    const result = cleanupExpiredHumanizerFiles(store, saveStore, ctx.dataDir, forceAll);
+    addAudit(
+      req.user!.email,
+      'humanizer.cleanup',
+      `removedJobs=${result.removedJobs}, removedFiles=${result.removedFiles}, forceAll=${forceAll}`
+    );
+    res.json({ ok: true, ...result });
   });
 
   return router;

@@ -32,6 +32,9 @@ const UserDashboard = lazy(() =>
 const PdfStudio = lazy(() =>
   import('./components/pdf-studio/PdfStudio').then((m) => ({ default: m.PdfStudio }))
 );
+const HumanizerStudio = lazy(() =>
+  import('./components/humanizer/HumanizerStudio').then((m) => ({ default: m.HumanizerStudio }))
+);
 const ToolDirectory = lazy(() =>
   import('./components/ToolDirectory').then((m) => ({ default: m.ToolDirectory }))
 );
@@ -129,6 +132,7 @@ function parseRouteFromRaw(rawInput: string): AppRoute {
 
   if (!seg) return { page: 'home' };
   if (seg === 'pdf-studio') return { page: 'pdf-studio' };
+  if (seg === 'humanizer-studio') return { page: 'humanizer-studio' };
   if (seg === 'tools' && arg) {
     const validCat = getCategoryMeta(arg as ToolCategoryId);
     if (arg === 'all' || validCat.id === arg) {
@@ -171,6 +175,7 @@ function parseRouteFromRaw(rawInput: string): AppRoute {
       'settings',
       'backups',
       'developer',
+      'humanizer',
     ];
     const tab = arg && allowed.includes(arg as AdminTabId) ? (arg as AdminTabId) : 'overview';
     return { page: 'admin', tab };
@@ -205,6 +210,7 @@ function routeToHash(r: AppRoute): string {
   switch (r.page) {
     case 'home': return '#/';
     case 'pdf-studio': return '#/pdf-studio';
+    case 'humanizer-studio': return '#/humanizer-studio';
     case 'tools': {
       const base = r.category && r.category !== 'all' ? `#/tools/${r.category}` : '#/tools';
       return r.query ? `${base}?q=${encodeURIComponent(r.query)}` : base;
@@ -492,6 +498,25 @@ export default function App() {
                 { '@type': 'ListItem', position: 1, name: BRAND_NAME, item: `${origin}/` },
                 { '@type': 'ListItem', position: 2, name: 'AAHORA PDF Studio', item: `${origin}/pdf-studio` },
               ],
+            },
+          ],
+        });
+        break;
+      case 'humanizer-studio':
+        applyPageSeo({
+          title: `AAHORA Humanizer Studio – AI Writing & PDF Document Naturalizer | ${BRAND_NAME}`,
+          description:
+            'Refine prose and naturalize multi-page PDF documents while preserving layout, images, tables, headers, footers, and factual accuracy across 12 editorial modes.',
+          canonicalPath: '/humanizer-studio',
+          jsonLd: [
+            {
+              '@context': 'https://schema.org',
+              '@type': 'SoftwareApplication',
+              name: 'AAHORA Humanizer Studio',
+              applicationCategory: 'ProductivityApplication',
+              operatingSystem: 'Web Browser',
+              url: `${origin}/humanizer-studio`,
+              publisher: { '@type': 'Organization', name: COMPANY_NAME },
             },
           ],
         });
@@ -884,7 +909,7 @@ export default function App() {
       {!maintenanceMode && isPreLaunchVisitor && allowVisitorPreview && preLaunchPreview && (
         <PreLaunchPreviewBanner onBackToPoster={exitPreLaunchPreview} />
       )}
-      {route.page !== 'pdf-studio' && (
+      {route.page !== 'pdf-studio' && route.page !== 'humanizer-studio' && (
         <TopAnnouncementBar
           settings={siteSettings}
           announcements={announcements}
@@ -970,6 +995,37 @@ export default function App() {
         ) : (
           <PdfStudio onNavigate={navigate} />
         ))}
+      {route.page === 'humanizer-studio' &&
+        (isToolsLockedForLaunch ? (
+          <div className="max-w-3xl mx-auto px-6 py-20 sm:py-28 text-center space-y-6 aa-animate-in">
+            <div className="w-16 h-16 mx-auto rounded-2xl bg-[#7654F6]/15 border border-[#7654F6]/30 flex items-center justify-center text-[#7654F6] dark:text-[#A78BFA]">
+              <Lock className="w-7 h-7" />
+            </div>
+            <div className="space-y-2.5">
+              <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[var(--aa-text)]">
+                Humanizer Studio unlocks on launch day
+              </h1>
+              <p className="text-sm sm:text-base text-[var(--aa-muted)] leading-relaxed max-w-xl mx-auto">
+                Refine articles, reports, and layout-preserving PDF documents across 12 editorial modes. Join the launch list to be notified when AAHORA opens.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <Button variant="primary" size="lg" onClick={exitPreLaunchPreview} leftIcon={<Rocket className="w-4 h-4" />}>
+                Join Launch Waitlist
+              </Button>
+              <Button variant="secondary" size="lg" onClick={() => navigate({ page: 'tools' })}>
+                Browse Tools Catalog
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <HumanizerStudio
+            user={user}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onNavigate={navigate}
+          />
+        ))}
       {route.page === 'pricing' && (
         <PricingView
           plans={plans}
@@ -1049,7 +1105,7 @@ export default function App() {
       )}
       </Suspense>
       </Layout>
-      {route.page !== 'admin' && route.page !== 'pdf-studio' && route.page !== 'auth' && (
+      {route.page !== 'admin' && route.page !== 'pdf-studio' && route.page !== 'humanizer-studio' && route.page !== 'auth' && (
         <>
           <OpeningPopupModal
             settings={siteSettings}
